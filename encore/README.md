@@ -1,0 +1,87 @@
+# Encore
+
+End-to-end ROI analyses for transit prospects, runnable from Cowork or terminal. Self-contained: live NTD lookup against FTA's Socrata API, local 5-lever calculation engine matched to DS-tool to the cent, local PDF renderer that produces a HART-style branded report. Pairs with [showtime](../showtime) for the demo that precedes the deliverable.
+
+> **Beta.** Encore is in active development. Report issues in the SE channel; the maintainer fixes them on the next push.
+
+## What it does
+
+The standard ROI workflow at Spare goes intake -> calculation -> deliverable PDF. Historically that meant logging into the DS tool, pasting NTD aggregates by hand, picking a scenario, then waiting for the PDF render. Encore collapses the whole chain into one chat session.
+
+- *"Start an ROI for Whitehorse Transit"* -> agency-intake walks you through the 5-step setup, looks up the agency in the FTA's National Transit Database, saves a YAML profile, hands off.
+- *"Run the midpoint ROI"* -> roi-quick reads the profile, runs all five levers locally, prints the headline numbers in chat in milliseconds.
+- *"Give me the PDF"* -> download-report renders a HART-style branded PDF (cover, executive summary, lever breakdown, 5-year projection) to your outputs folder.
+
+## Skills
+
+- **`agency-intake`** - Friendly 5-step intake. Identify the prospect, look up FTA NTD data live, confirm the operational baseline (trips, vehicle hours, call volume, costs), capture strategic priorities, save a YAML profile to `~/.encore/prospects/<slug>.yaml`. Plain language, progress narration, sensible defaults. Designed so first-time users (AE, BDR) can finish without prior Spare knowledge.
+- **`roi-quick`** - Headline ROI numbers from a saved profile. Sub-second, offline. Default scenario is Midpoint; supports Conservative / Optimistic / "compare all three." No DS-tool auth required.
+- **`roi-detailed`** - Advanced Mode for when an agency provides a CSV of real operational data. Wraps DS tool's column detection + calculation. (DS tool auth still required for this skill until we replicate Advanced Mode locally.)
+- **`tune-assumptions`** - Override per-lever assumptions (productivity %, AI Voice eligibility, app adoption rates, etc.) before re-running.
+- **`download-report`** - Render the branded PDF locally with the bundled ReportLab renderer. HART-style: navy cover, KPI tiles, executive summary, methodology, lever breakdown, 5-year projection, risk assessment, conclusions, sources, disclaimer.
+- **`auth`** - Capture a DS-tool session token. Only needed for `roi-detailed` (Advanced Mode CSV) and the optional "verify against DS" cross-check.
+
+## Data sources
+
+**NTD lookup** uses FTA's verified Socrata datasets at `data.transportation.gov`:
+
+- `6y83-7vuw` - "NTD Annual Data View - Service (by Agency)" - all-mode rollup
+- `4fir-qbim` - "2022-2024 NTD Annual Data - Service (by Mode)" - per-mode breakdown for service-type inference
+
+Live data is cached for 30 days. If FTA is unreachable, encore falls back to a bundled snapshot at `lib/data/ntd_agencies.csv`. Canadian and other non-NTD-reporting agencies live entirely in the bundled snapshot.
+
+**ROI engine** (`lib/roi_engine.py`) is reverse-engineered from real DS-tool API responses across all three scenarios and validated to the cent. Five levers: optimization / dispatching, self-serve rider tools, AI voice, commingling (multi-service), open fleet / TNC. Year-1 figures account for adoption ramp; long-run figures reflect steady state.
+
+**PDF renderer** (`lib/pdf_report.py`) uses ReportLab to produce a HART-style branded report. Layout matches Chris Adams' canonical SE deliverable: navy cover with agency name + 4 KPI tiles, executive summary with 5-tile KPI strip, current state analysis, methodology, lever breakdown, 5-year projection, risk assessment, conclusions, sources, disclaimer.
+
+## Profile schema
+
+Every prospect that intake walks through gets one YAML file:
+
+```yaml
+agency:
+  name: Whitehorse Transit
+  ntd_id: "9001"
+  city: Whitehorse
+  state: YT
+  service_types: [paratransit]
+operational:
+  annual_ridership: 180000
+  annual_vehicle_hours: 65000
+  annual_call_volume: 1250000
+  cost_per_vehicle_hour: 95
+  cost_per_call: 5
+strategic:
+  top_priorities:
+    - Improve OTP from 88% to 92%
+    - Replace aging Trapeze platform
+  competitor: Trapeze
+metadata:
+  intake_completed_at: "2026-05-05T10:24:00"
+  ntd_source: fta_live   # fta_live | bundled | manual
+  intake_user: oskar.dunklee@spare.com
+  schema_version: 1
+```
+
+Every other skill reads from this file rather than re-prompting the user.
+
+## Companion to Showtime
+
+Encore is the post-demo deliverable plugin. Showtime puts vehicles on the live map for the prospect demo; encore turns the data + assumptions into the ROI PDF that follows. Two plugins, one SE workflow.
+
+```
+prospect call coming up
+  |
+  +-> showtime: spin up the SimCity sim, demo the live map
+  |
+  +-> encore: agency-intake -> profile -> roi-quick -> download-report
+                                                          |
+                                                          +-> branded PDF
+```
+
+## Roadmap
+
+- **v0.5 (current)** - End-to-end NTD -> intake -> calc -> PDF; verified FTA dataset IDs; HART-style local PDF.
+- **v0.6** - PPTX output; multi-scenario PDF (Conservative + Midpoint + Optimistic in one document); historical NTD multi-year trend pull.
+- **v0.7** - Local Advanced Mode (CSV column detection without DS-tool round-trip); commingling formula calibrated to a real paratransit + microtransit deployment.
+- **v1.0** - Full DS-tool feature parity. DS-tool auth becomes optional for power users only.

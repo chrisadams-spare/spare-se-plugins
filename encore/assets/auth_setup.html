@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Encore - DS Tool Auth Setup</title>
+  <style>
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      max-width: 720px;
+      margin: 40px auto;
+      padding: 0 24px;
+      color: #1f2937;
+      line-height: 1.5;
+    }
+    h1 { color: #6d28d9; margin-bottom: 4px; }
+    .sub { color: #6b7280; margin-top: 0; margin-bottom: 32px; font-size: 0.95rem; }
+    .bookmarklet {
+      display: inline-block;
+      padding: 12px 20px;
+      background: #6d28d9;
+      color: #fff;
+      border-radius: 6px;
+      font-weight: 600;
+      text-decoration: none;
+      cursor: grab;
+    }
+    .bookmarklet:active { cursor: grabbing; }
+    .step {
+      margin: 20px 0;
+      padding: 16px 20px;
+      background: #f3f4f6;
+      border-left: 3px solid #6d28d9;
+      border-radius: 0 6px 6px 0;
+    }
+    .step strong { color: #6d28d9; display: block; margin-bottom: 4px; }
+    code {
+      background: #e5e7eb;
+      padding: 2px 6px;
+      border-radius: 3px;
+      font-size: 0.9em;
+    }
+    footer {
+      margin-top: 48px;
+      padding-top: 16px;
+      border-top: 1px solid #e5e7eb;
+      color: #6b7280;
+      font-size: 0.85rem;
+    }
+  </style>
+</head>
+<body>
+  <h1>Encore - DS Tool Auth</h1>
+  <p class="sub">One-time bookmarklet install for capturing your DS tool session token.</p>
+
+  <div class="step">
+    <strong>Step 1 - Install the bookmarklet</strong>
+    Drag the button below into your bookmark bar. You only do this once.
+  </div>
+
+  <p>
+    <a class="bookmarklet"
+       href="javascript:(()=>{let c=false;const oF=window.fetch,oH=XMLHttpRequest.prototype.setRequestHeader;function r(){window.fetch=oF;XMLHttpRequest.prototype.setRequestHeader=oH;}function s(t){if(c)return;c=true;r();navigator.clipboard.writeText('Encore DS token: '+t).then(()=>alert('Encore: token copied to clipboard. Switch to your encore chat and paste.')).catch(e=>alert('Encore: clipboard write failed ('+e.message+'). Token: '+t.substring(0,20)+'...'));}function t(v){if(typeof v!=='string'||!v.startsWith('Bearer '))return;const tok=v.substring(7);if(tok.length<30)return;s(tok);}XMLHttpRequest.prototype.setRequestHeader=function(n,v){if(!c&&n&&n.toLowerCase()==='authorization')t(v);return oH.apply(this,arguments);};window.fetch=function(input,init){if(!c){let a=null;const h=(init&&init.headers)||(input&&input.headers);if(h instanceof Headers)a=h.get('authorization');else if(h&&typeof h==='object')a=h.Authorization||h.authorization;if(a)t(a);}return oF.apply(this,arguments);};['focus','visibilitychange','online'].forEach(e=>{try{window.dispatchEvent(new Event(e));}catch(x){}});setTimeout(()=>{if(!c){r();alert('Encore: no DS API request fired in 60 seconds. Click around to trigger one, then click the bookmarklet again.');}},60000);})();">
+      Send DS Token to Encore
+    </a>
+  </p>
+
+  <div class="step">
+    <strong>Step 2 - Go to DS tool</strong>
+    Open <code>https://ds-platform.int.sparelabs.ca</code> in any tab. Make sure you're logged in (Google OAuth).
+  </div>
+
+  <div class="step">
+    <strong>Step 3 - Click the bookmarklet</strong>
+    With the DS tool tab active, click the <em>Send DS Token to Encore</em> bookmarklet. It hooks the page's network layer, waits for the next API request (the SPA fires polls every few seconds), captures the Authorization header, and copies it to your clipboard. You'll see a confirmation alert.
+  </div>
+
+  <div class="step">
+    <strong>Step 4 - Paste in your encore chat</strong>
+    Switch to Cowork (or your terminal claude session) and paste (Cmd+V). Encore's paste parser will extract and store the token.
+  </div>
+
+  <footer>
+    The bookmarklet hooks <code>window.fetch</code> and <code>XMLHttpRequest.setRequestHeader</code> to capture the next outgoing <code>Authorization: Bearer</code> header from a DS tool API call. It writes the captured token to your OS clipboard via <code>navigator.clipboard.writeText</code> and restores the originals. Nothing is sent to remote servers; the bookmarklet doesn't run unless you click it.
+  </footer>
+</body>
+</html>

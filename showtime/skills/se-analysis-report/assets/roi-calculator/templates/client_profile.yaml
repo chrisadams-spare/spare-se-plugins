@@ -1,0 +1,197 @@
+# Spare ROI Calculator - Client Profile Template
+# =============================================
+#
+# This template defines all input parameters for an agency ROI calculation.
+# Copy this file and customize for each prospective client.
+#
+# REQUIRED fields must be filled in.
+# Optional fields will use sensible defaults if omitted.
+# See docs/INPUT_PARAMETERS.md for detailed documentation.
+
+# =============================================================================
+# METADATA
+# =============================================================================
+client:
+  name: "Example Transit Agency"           # Agency name
+  contact: "Jane Doe"                       # Primary contact
+  analysis_date: "2024-01-15"              # Date of analysis
+  prepared_by: "Spare Sales Team"          # Analyst name
+  notes: |                                  # Additional context
+    Initial discovery call notes, special circumstances, etc.
+
+# =============================================================================
+# AGENCY PROFILE (REQUIRED)
+# =============================================================================
+agency_profile:
+  # Ridership data - REQUIRED
+  # Specify the value and the period (daily, weekly, monthly, annual)
+  ridership: 150000                        # Number of trips
+  ridership_period: annual                 # Options: daily, weekly, monthly, annual
+  
+  # Vehicle hours - REQUIRED
+  vehicle_hours: 85000                     # Total vehicle service hours
+  vehicle_hours_period: annual             # Options: daily, weekly, monthly, annual
+  
+  # Service types
+  # Options: paratransit, microtransit
+  # Multiple types enable commingling savings calculation
+  service_types:
+    - paratransit
+    # - microtransit                       # Uncomment if applicable
+  
+  # Operating days (optional, defaults to 365)
+  # Affects daily-to-annual normalization
+  # operating_days_per_year: 312           # e.g., no Sundays = 312
+
+# =============================================================================
+# COST DRIVERS
+# =============================================================================
+cost_drivers:
+  # Cost per vehicle hour (fully loaded)
+  # Includes: driver wages, benefits, fuel, maintenance, insurance, overhead
+  # Default: $75 if omitted
+  cost_per_vehicle_hour: 75.00
+  
+  # Call center costs
+  # Default: $4/call if omitted (derived from $40/hr agent salary ÷ 10 calls/hr)
+  cost_per_call: 4.00
+
+# =============================================================================
+# CALL CENTER DATA (REQUIRED)
+# =============================================================================
+call_center:
+  # Call volume - REQUIRED
+  call_center_volume: 200000               # Number of calls
+  call_center_volume_period: annual        # Options: daily, weekly, monthly, annual
+  
+  # Optional: breakdown by call type (helps AI Voice estimates)
+  # call_type_breakdown:
+  #   new_bookings_percent: 40
+  #   cancellations_percent: 20
+  #   status_checks_percent: 25
+  #   modifications_percent: 10
+  #   other_percent: 5
+
+# =============================================================================
+# CURRENT PERFORMANCE METRICS
+# =============================================================================
+current_performance:
+  # On-time performance (%)
+  # Default: 85% if omitted
+  current_otp_percent: 85.0
+  
+  # Productivity (trips per vehicle hour)
+  # Default: 1.8 if omitted
+  current_productivity: 1.8
+  
+  # Current app adoption (%)
+  # Default: 0% if omitted (pre-Spare baseline)
+  current_app_adoption: 0.0
+  
+  # No-show rate (%)
+  # Default: 10% if omitted
+  current_no_show_rate: 10.0
+  
+  # Average wait time (minutes)
+  # Default: 15 if omitted
+  average_wait_time_minutes: 15.0
+
+# =============================================================================
+# SPARE IMPROVEMENT ASSUMPTIONS
+# =============================================================================
+# These control expected improvements. Use 'scenario' for presets,
+# or specify individual values for custom assumptions.
+spare_assumptions:
+  # Scenario preset: conservative, midpoint, optimistic
+  # If specified, individual values below are ignored
+  scenario: midpoint
+  
+  # --- OR specify individual values: ---
+  
+  # Productivity/OTP improvement (%)
+  # Range: 5-20%, Default: 12%
+  # productivity_improvement_percent: 12.0
+  
+  # Rider app adoption
+  # app_adoption_year1: 15.0              # % after Year 1
+  # app_adoption_long_run: 30.0           # % after Long Run (steady state)
+  
+  # AI Voice parameters
+  # ai_voice_eligible_percent: 66.0       # % of calls forwarded to AI
+  # ai_voice_resolution_year1: 50.0       # % of AI calls resolved Year 1
+  # ai_voice_resolution_long_run: 80.0    # % of AI calls resolved Long Run (AI improves significantly)
+  # ai_voice_cost_per_call: 0.75          # $ per AI interaction
+  # charge_failed_ai_calls: true          # Charge AI cost for escalated calls
+  
+  # Commingling (only if multiple service types)
+  # Primary approach: trip-based (more intuitive)
+  # commingling_eligible_percent: 10.0    # % of trips that could share vehicles
+  # commingling_efficiency: 50.0          # % of eligible trips resulting in VH savings
+  # Alternative: direct productivity override (advanced users)
+  # commingling_productivity_override: 5.0  # Direct % VH reduction (ignores above)
+  
+  # Open fleet / TNC parameters (fleet reduction model)
+  # fleet_reduction_percent: 10.0         # % reduction in dedicated fleet
+  # tnc_overflow_factor: 0.80             # Portion of reduced capacity that goes to TNC
+  #                                       # Higher = more conservative (0.7=optimistic, 0.9=conservative)
+  # tnc_cost_per_trip: 25.00              # Average TNC trip cost
+
+# =============================================================================
+# RIDER EXPERIENCE PARAMETERS
+# =============================================================================
+rider_experience:
+  # Value of rider time ($/hour)
+  # Default: $15 if omitted
+  value_of_rider_time_per_hour: 15.00
+  
+  # Cost of missed appointment
+  # Default: $75 if omitted
+  missed_appointment_cost: 75.00
+  
+  # Medical trip percentage (for appointment cost calculations)
+  # Default: 40% if omitted
+  medical_trip_percent: 40.0
+  
+  # Expected improvements (for rider experience value calculations)
+  # expected_wait_time_reduction_minutes: 5.0
+  # expected_otp_improvement_percent: 10.0
+  # expected_no_show_reduction_percent: 3.0
+
+# =============================================================================
+# OUTPUT PREFERENCES
+# =============================================================================
+output:
+  # Include rider experience value in outputs
+  include_rider_experience: true
+  
+  # Show sensitivity analysis
+  include_sensitivity: true
+  
+  # Show all three scenarios (conservative, midpoint, optimistic)
+  show_scenario_comparison: true
+  
+  # Currency formatting
+  currency_symbol: "$"
+  thousands_separator: ","
+  decimal_places: 0
+
+# =============================================================================
+# NOTES AND CAVEATS
+# =============================================================================
+analysis_notes:
+  data_sources: |
+    - Ridership: Agency provided (FY2023 actuals)
+    - Vehicle hours: Agency provided
+    - Call center: Estimated from staffing levels
+    - Costs: Agency provided rate of $X/VH
+  
+  special_considerations: |
+    - Agency is considering microtransit pilot in Q3
+    - Current vendor contract expires in 18 months
+    - Strong union presence may affect driver reduction messaging
+  
+  caveats: |
+    - Savings projections are estimates based on typical Spare implementations
+    - Actual results depend on implementation quality and agency adoption
+    - Does not include Spare implementation or licensing costs
+

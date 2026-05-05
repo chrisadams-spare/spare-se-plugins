@@ -1,33 +1,16 @@
-# macOS
-.DS_Store
-
-# Windows
-Thumbs.db
-desktop.ini
-
-# Editor/IDE
-.vscode/
-.idea/
-*.swp
-*.swo
-
-# Environment / secrets
-.env
-.env.local
-*.pem
-*.key
-
-# Logs
-*.log
-
-# Node (if any plugin bundles a JS MCP server)
-node_modules/
-
-# Python (if any plugin bundles a Python MCP server)
 __pycache__/
 *.pyc
-.venv/
-venv/
+*.pyo
+.DS_Store
+.env
+.env.local
 
-# Checkmate per-user session cache (rebuilt from Drive at fill time; never commit)
-checkmate/data/cache/
+# Per-plugin local data
+**/.cache/
+**/data/cache/
+**/lib/data/cache.json
+
+# OS / editor
+.idea/
+.vscode/
+*.swp

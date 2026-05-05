@@ -1,0 +1,18 @@
+{
+  "name": "showtime",
+  "version": "0.6.0",
+  "description": "Spin up Spare SimCity simulations from Cowork or terminal - vehicles on the live map for sales demos. Multi-token auth (superAdmin + per-org user) via paste-from-devtools or clipboard-bookmarklet. Audits sim health (broken duties, missing addresses, vehicle conflicts) before going live. SE-only, scoped to test-only orgs. ROI analysis lives in a separate plugin (encore).",
+  "author": {
+    "name": "Oskar Dunklee (SE)",
+    "email": "oskar.dunklee@spare.com"
+  },
+  "keywords": [
+    "simulation",
+    "demo",
+    "sales",
+    "roi",
+    "solutions-engineering",
+    "spare",
+    "simcity"
+  ]
+}

@@ -1,0 +1,18 @@
+{
+  "name": "encore",
+  "version": "0.5.0",
+  "description": "End-to-end ROI for transit prospects, runnable from Cowork or terminal. Friendly agency-intake gathers an NTD-grounded baseline (FTA live + historical fallback), saves a YAML profile, then any downstream skill - roi-quick, roi-detailed, download-report - reads from it. Local 5-lever calculation engine matches DS tool to the cent. Local PDF renderer produces a HART-style branded report (cover, executive summary, lever breakdown, 5-year projection). No DS-tool auth required for the standard flow.",
+  "author": {
+    "name": "Oskar Dunklee (SE)",
+    "email": "oskar.dunklee@spare.com"
+  },
+  "keywords": [
+    "roi",
+    "analysis",
+    "transit",
+    "sales",
+    "solutions-engineering",
+    "spare",
+    "ds-tool"
+  ]
+}

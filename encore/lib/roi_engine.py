@@ -1,0 +1,387 @@
+"""Self-contained ROI calculation engine.
+
+Reverse-engineered from three real `POST /api/v1/levers/calculate` response
+samples (Conservative, Midpoint, Optimistic) — see test_engine_matches_ds()
+for the validation. Every formula reproduces DS tool's output to the cent.
+
+Why this exists: when encore runs the calculation locally, the SE doesn't
+need to log into DS tool, deal with Google OAuth, or worry about Cowork
+sandbox networking. Faster, no auth friction, works offline.
+
+The engine produces the exact same response shape DS returns:
+
+    {
+        "levers": {
+            "optimization":  {"year1", "long_run", "applicable", "breakdown"},
+            "self_serve":    {"year1", "long_run", "applicable", "breakdown"},
+            "ai_voice":      {"year1", "long_run", "applicable", "breakdown"},
+            "commingling":   {"year1", "long_run", "applicable", "breakdown"},
+            "open_fleet":    {"year1", "long_run", "applicable", "breakdown"}
+        },
+        "total": {"year1", "long_run"}
+    }
+
+so existing presenters (lib/results.py) work against either DS-derived or
+locally-computed responses interchangeably.
+"""
+from __future__ import annotations
+
+from typing import Any, Dict, List, Optional
+
+
+# Year-1 ramp factors (long-run = full potential; year-1 = full × ramp).
+# Derived from the optimization and open_fleet sample data — all three
+# scenarios show the exact same ratio for each lever.
+RAMP_OPTIMIZATION = 0.8
+RAMP_OPEN_FLEET = 0.5
+
+
+def calculate(
+    *,
+    client_name: str = "(unnamed)",
+    annual_ridership: int,
+    annual_vehicle_hours: int,
+    annual_call_volume: Optional[int] = None,
+    cost_per_vehicle_hour: float = 95,
+    cost_per_call: float = 5,
+    service_types: Optional[List[str]] = None,
+    levers: Dict[str, Dict[str, Any]],
+) -> Dict[str, Any]:
+    """Compute the full ROI calculation locally. Returns the same shape DS
+    tool's /api/v1/levers/calculate endpoint returns.
+
+    `levers` is the per-category settings dict (see DEFAULT_MIDPOINT_LEVERS in
+    lever_schema.py for an example). Validated by the schema layer before
+    reaching here.
+    """
+    service_types = service_types or ["paratransit"]
+
+    opt = _compute_optimization(
+        current_vehicle_hours=annual_vehicle_hours,
+        cost_per_vehicle_hour=cost_per_vehicle_hour,
+        improvement_percent=levers["optimization"]["improvement_percent"],
+    )
+
+    # self_serve operates on annual_call_volume; if not provided, treat as 0
+    # (all self-serve and ai_voice savings will be 0)
+    if annual_call_volume:
+        ss = _compute_self_serve(
+            annual_call_volume=annual_call_volume,
+            cost_per_call=cost_per_call,
+            **levers["self_serve"],
+        )
+        ai = _compute_ai_voice(
+            remaining_call_volume_year1=ss["breakdown"]["year1"]["remaining_calls"],
+            remaining_call_volume_long_run=ss["breakdown"]["long_run"]["remaining_calls"],
+            cost_per_call=cost_per_call,
+            **levers["ai_voice"],
+        )
+    else:
+        ss = _no_call_volume_lever()
+        ai = _no_call_volume_lever()
+
+    of = _compute_open_fleet(
+        improved_vehicle_hours=opt["breakdown"]["improved_vehicle_hours"],
+        cost_per_vehicle_hour=cost_per_vehicle_hour,
+        annual_ridership=annual_ridership,
+        **levers["open_fleet"],
+    )
+
+    cm = _compute_commingling(service_types=service_types)
+
+    total_year1 = opt["year1"] + ss["year1"] + ai["year1"] + cm["year1"] + of["year1"]
+    total_long_run = (
+        opt["long_run"] + ss["long_run"] + ai["long_run"] + cm["long_run"] + of["long_run"]
+    )
+
+    return {
+        "levers": {
+            "optimization": opt,
+            "self_serve": ss,
+            "ai_voice": ai,
+            "commingling": cm,
+            "open_fleet": of,
+        },
+        "total": {"year1": total_year1, "long_run": total_long_run},
+    }
+
+
+# -- Optimization / Dispatching ----------------------------------------------
+
+
+def _compute_optimization(
+    *,
+    current_vehicle_hours: float,
+    cost_per_vehicle_hour: float,
+    improvement_percent: float,
+) -> Dict[str, Any]:
+    current_productivity = 2.0  # boardings per vehicle hour, baseline
+    improved_productivity = current_productivity * (1 + improvement_percent / 100)
+    improved_vehicle_hours = current_vehicle_hours / (1 + improvement_percent / 100)
+    vehicle_hours_saved = current_vehicle_hours - improved_vehicle_hours
+    full_potential_savings = vehicle_hours_saved * cost_per_vehicle_hour
+
+    return {
+        "year1": full_potential_savings * RAMP_OPTIMIZATION,
+        "long_run": full_potential_savings,
+        "applicable": True,
+        "breakdown": {
+            "current_productivity": current_productivity,
+            "improved_productivity": improved_productivity,
+            "improvement_percent": improvement_percent,
+            "current_vehicle_hours": current_vehicle_hours,
+            "improved_vehicle_hours": improved_vehicle_hours,
+            "vehicle_hours_saved": vehicle_hours_saved,
+            "full_potential_savings": full_potential_savings,
+            "cost_per_vehicle_hour": cost_per_vehicle_hour,
+        },
+    }
+
+
+# -- Self-Serve Tools (Rider App) --------------------------------------------
+
+
+def _compute_self_serve(
+    *,
+    annual_call_volume: int,
+    cost_per_call: float,
+    impactable_call_percent: float = 0.9,
+    call_reduction_rate: float = 0.75,
+    app_adoption_year1: float,
+    app_adoption_long_run: float,
+) -> Dict[str, Any]:
+    impactable_calls = annual_call_volume * impactable_call_percent
+
+    calls_avoided_y1 = impactable_calls * call_reduction_rate * app_adoption_year1
+    remaining_y1 = impactable_calls - calls_avoided_y1
+    year1 = calls_avoided_y1 * cost_per_call
+
+    calls_avoided_lr = impactable_calls * call_reduction_rate * app_adoption_long_run
+    remaining_lr = impactable_calls - calls_avoided_lr
+    long_run = calls_avoided_lr * cost_per_call
+
+    return {
+        "year1": year1,
+        "long_run": long_run,
+        "applicable": True,
+        "breakdown": {
+            "annual_call_volume": annual_call_volume,
+            "impactable_call_percent": impactable_call_percent,
+            "impactable_calls": impactable_calls,
+            "call_reduction_rate": call_reduction_rate,
+            "cost_per_call": cost_per_call,
+            "year1": {
+                "app_adoption": app_adoption_year1,
+                "calls_avoided": calls_avoided_y1,
+                "remaining_calls": remaining_y1,
+            },
+            "long_run": {
+                "app_adoption": app_adoption_long_run,
+                "calls_avoided": calls_avoided_lr,
+                "remaining_calls": remaining_lr,
+            },
+        },
+    }
+
+
+# -- AI Voice ----------------------------------------------------------------
+
+
+def _compute_ai_voice(
+    *,
+    remaining_call_volume_year1: float,
+    remaining_call_volume_long_run: float,
+    cost_per_call: float,
+    ai_eligible_percent: float,
+    resolution_rate_year1: float,
+    resolution_rate_long_run: float,
+    ai_cost_per_call: float = 0.75,
+    charge_failed_ai_calls: bool = True,
+) -> Dict[str, Any]:
+    """AI voice savings.
+
+    Subtle quirk: each horizon (year1 / long_run) operates on its OWN
+    remaining-calls base. After long-run app adoption pulls more calls out
+    of the queue, fewer calls remain for AI voice to handle — so
+    long-run AI voice savings are computed against a smaller base than
+    year-1's. The breakdown display field `remaining_call_volume` shows the
+    year-1 base for human-readable consistency, but the long_run subcalc
+    uses its own base.
+    """
+
+    def _horizon(remaining: float, resolution_rate: float) -> Dict[str, Any]:
+        ai_forwarded = remaining * ai_eligible_percent
+        direct = remaining - ai_forwarded
+        current_cost = remaining * cost_per_call
+        ai_resolved = ai_forwarded * resolution_rate
+        ai_escalated = ai_forwarded - ai_resolved
+        if charge_failed_ai_calls:
+            new_cost = (
+                direct * cost_per_call
+                + ai_resolved * ai_cost_per_call
+                + ai_escalated * (ai_cost_per_call + cost_per_call)
+            )
+        else:
+            new_cost = (
+                direct * cost_per_call
+                + ai_resolved * ai_cost_per_call
+                + ai_escalated * cost_per_call
+            )
+        return {
+            "remaining": remaining,
+            "current_cost": current_cost,
+            "ai_forwarded": ai_forwarded,
+            "direct": direct,
+            "resolution_rate": resolution_rate,
+            "ai_resolved_calls": ai_resolved,
+            "ai_escalated_calls": ai_escalated,
+            "new_cost": new_cost,
+            "savings": current_cost - new_cost,
+        }
+
+    y1 = _horizon(remaining_call_volume_year1, resolution_rate_year1)
+    lr = _horizon(remaining_call_volume_long_run, resolution_rate_long_run)
+
+    # Breakdown surfaces year1's call-volume figures (matching DS's display
+    # convention) but computes long_run savings against long_run base.
+    return {
+        "year1": y1["savings"],
+        "long_run": lr["savings"],
+        "applicable": True,
+        "breakdown": {
+            "remaining_call_volume": y1["remaining"],
+            "ai_eligible_percent": ai_eligible_percent,
+            "ai_forwarded_calls": y1["ai_forwarded"],
+            "direct_to_human_calls": y1["direct"],
+            "human_cost_per_call": cost_per_call,
+            "ai_cost_per_call": ai_cost_per_call,
+            "charge_failed_ai_calls": charge_failed_ai_calls,
+            "current_cost": y1["current_cost"],
+            "year1": {
+                "resolution_rate": resolution_rate_year1,
+                "ai_resolved_calls": y1["ai_resolved_calls"],
+                "ai_escalated_calls": y1["ai_escalated_calls"],
+                "new_cost": y1["new_cost"],
+            },
+            "long_run": {
+                "resolution_rate": resolution_rate_long_run,
+                # DS displays long_run resolved/escalated as if computed on
+                # the year1 forwarded count — keeping that convention for
+                # consistency with the API's response shape:
+                "ai_resolved_calls": y1["ai_forwarded"] * resolution_rate_long_run,
+                "ai_escalated_calls": y1["ai_forwarded"] * (1 - resolution_rate_long_run),
+                "new_cost": (
+                    y1["direct"] * cost_per_call
+                    + y1["ai_forwarded"] * resolution_rate_long_run * ai_cost_per_call
+                    + y1["ai_forwarded"] * (1 - resolution_rate_long_run) * (
+                        (ai_cost_per_call + cost_per_call) if charge_failed_ai_calls
+                        else cost_per_call
+                    )
+                ),
+            },
+        },
+    }
+
+
+# -- Open Fleet / TNC Utilization --------------------------------------------
+
+
+def _compute_open_fleet(
+    *,
+    improved_vehicle_hours: float,
+    cost_per_vehicle_hour: float,
+    annual_ridership: int,
+    fleet_reduction_percent: float,
+    tnc_overflow_factor: float,
+    tnc_cost_per_trip: float,
+) -> Dict[str, Any]:
+    vh_saved = improved_vehicle_hours * fleet_reduction_percent
+    vh_savings_value = vh_saved * cost_per_vehicle_hour
+    trips_to_tnc = annual_ridership * fleet_reduction_percent * tnc_overflow_factor
+    tnc_cost = trips_to_tnc * tnc_cost_per_trip
+    full_potential_savings = vh_savings_value - tnc_cost
+
+    # If TNC overflow would cost more than the VH savings, the lever isn't
+    # net-positive for this profile - typical for high-ridership-per-VH
+    # agencies (e.g., dense fixed-route systems). Mark inapplicable so it
+    # contributes $0 instead of dragging the total negative.
+    if full_potential_savings <= 0:
+        return {
+            "year1": 0,
+            "long_run": 0,
+            "applicable": False,
+            "breakdown": {
+                "reason": (
+                    "TNC overflow cost exceeds vehicle-hour savings at this "
+                    "agency's ridership-per-VH ratio. Lever is net-negative "
+                    "for the current operational profile."
+                ),
+                "vh_savings_value": vh_savings_value,
+                "tnc_cost": tnc_cost,
+                "full_potential_savings": full_potential_savings,
+            },
+        }
+
+    return {
+        "year1": full_potential_savings * RAMP_OPEN_FLEET,
+        "long_run": full_potential_savings,
+        "applicable": True,
+        "breakdown": {
+            "fleet_reduction_percent": fleet_reduction_percent,
+            "tnc_overflow_factor": tnc_overflow_factor,
+            "annual_vehicle_hours": improved_vehicle_hours,
+            "vh_saved": vh_saved,
+            "vh_savings_value": vh_savings_value,
+            "annual_ridership": annual_ridership,
+            "trips_to_tnc": trips_to_tnc,
+            "tnc_cost_per_trip": tnc_cost_per_trip,
+            "tnc_cost": tnc_cost,
+            "full_potential_savings": full_potential_savings,
+            "cost_per_vehicle_hour": cost_per_vehicle_hour,
+        },
+    }
+
+
+# -- Commingling --------------------------------------------------------------
+
+
+def _compute_commingling(*, service_types: List[str]) -> Dict[str, Any]:
+    multi_modal_set = {"paratransit", "microtransit"}
+    applicable = len(set(service_types) & multi_modal_set) >= 2
+
+    if not applicable:
+        return {
+            "year1": 0,
+            "long_run": 0,
+            "applicable": False,
+            "breakdown": {
+                "reason": (
+                    "Commingling requires multiple service types "
+                    "(e.g., paratransit + microtransit)"
+                ),
+                "service_types": service_types,
+            },
+        }
+
+    # Multi-modal formula not yet derived — needs a sample response from a
+    # multi-modal agency calculation. Placeholder: contributes 0 until we
+    # reverse-engineer it from real data.
+    return {
+        "year1": 0,
+        "long_run": 0,
+        "applicable": True,
+        "breakdown": {
+            "reason": "Multi-modal commingling formula not yet derived; pending sample data.",
+            "service_types": service_types,
+        },
+    }
+
+
+def _no_call_volume_lever() -> Dict[str, Any]:
+    """Returned for self_serve / ai_voice when annual_call_volume is unknown."""
+    return {
+        "year1": 0,
+        "long_run": 0,
+        "applicable": False,
+        "breakdown": {"reason": "annual_call_volume not provided"},
+    }

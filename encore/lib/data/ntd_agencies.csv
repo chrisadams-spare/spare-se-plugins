@@ -1,0 +1,16 @@
+name,city,state,ntd_id,annual_ridership,annual_vehicle_hours,annual_vehicle_miles,annual_call_volume,service_types,year
+Whitehorse Transit,Whitehorse,YT,,180000,65000,950000,,paratransit,2024
+Capital District Transportation Authority,Albany,NY,2103,15800000,855000,12200000,1250000,paratransit|fixed_route,2024
+Hillsborough Area Regional Transit,Tampa,FL,4017,12400000,720000,9800000,950000,paratransit|fixed_route,2024
+Charleston Area Regional Transportation Authority,Charleston,SC,4031,4100000,210000,2900000,310000,paratransit|fixed_route,2024
+Greater Hartford Transit District,Hartford,CT,1071,2800000,180000,2400000,420000,paratransit,2024
+Spokane Transit Authority,Spokane,WA,0026,8900000,395000,5400000,580000,paratransit|fixed_route,2024
+DART First State,Wilmington,DE,3030,9400000,485000,6700000,720000,paratransit|fixed_route,2024
+Penticton Regional Transit,Penticton,BC,,310000,28000,420000,,paratransit,2024
+City of Charleston Paratransit,Charleston,WV,,180000,42000,580000,,paratransit,2024
+PSTA,St. Petersburg,FL,4011,11200000,520000,7800000,820000,paratransit|fixed_route,2024
+GATRA,Taunton,MA,1118,1900000,140000,1850000,265000,paratransit,2024
+CapMetro,Austin,TX,6056,32000000,1200000,15800000,2100000,paratransit|fixed_route|microtransit,2024
+DART (Dallas),Dallas,TX,6056,69000000,2850000,27500000,3850000,paratransit|fixed_route|microtransit,2024
+MBTA,Boston,MA,1003,360000000,7800000,82000000,5200000,paratransit|fixed_route,2024
+STAR Transit,Terrell,TX,,420000,38000,610000,,paratransit,2024

@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Showtime — Auth Setup</title>
+  <style>
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      max-width: 720px;
+      margin: 40px auto;
+      padding: 0 24px;
+      color: #1f2937;
+      line-height: 1.5;
+    }
+    h1 { color: #2B4C6F; margin-bottom: 4px; }
+    .sub { color: #6b7280; margin-top: 0; margin-bottom: 32px; font-size: 0.95rem; }
+    .bookmarklet {
+      display: inline-block;
+      padding: 12px 20px;
+      background: #2B4C6F;
+      color: #fff;
+      border-radius: 6px;
+      font-weight: 600;
+      text-decoration: none;
+      cursor: grab;
+    }
+    .bookmarklet:active { cursor: grabbing; }
+    .step {
+      margin: 20px 0;
+      padding: 16px 20px;
+      background: #f3f4f6;
+      border-left: 3px solid #2B4C6F;
+      border-radius: 0 6px 6px 0;
+    }
+    .step strong { color: #2B4C6F; display: block; margin-bottom: 4px; }
+    code {
+      background: #e5e7eb;
+      padding: 2px 6px;
+      border-radius: 3px;
+      font-size: 0.9em;
+    }
+    .port-banner {
+      background: #fef3c7;
+      border: 1px solid #f59e0b;
+      padding: 12px 16px;
+      border-radius: 6px;
+      margin: 24px 0;
+      font-size: 0.9rem;
+    }
+    footer {
+      margin-top: 48px;
+      padding-top: 16px;
+      border-top: 1px solid #e5e7eb;
+      color: #6b7280;
+      font-size: 0.85rem;
+    }
+  </style>
+</head>
+<body>
+  <h1>Showtime — Auth Setup</h1>
+  <p class="sub">One-time bookmarklet install for the simcity API auth bridge.</p>
+
+  <div class="port-banner">
+    Listening on <code>http://127.0.0.1:{{PORT}}/auth</code> — keep this terminal session open until the handshake completes.
+  </div>
+
+  <div class="step">
+    <strong>Step 1 — Install the bookmarklet</strong>
+    Drag the button below into your bookmark bar. You only do this once.
+  </div>
+
+  <p>
+    <a class="bookmarklet"
+       href="javascript:(()=>{const P={{PORT}};const seen=new Set();let n=0;const oF=window.fetch,oH=XMLHttpRequest.prototype.setRequestHeader;const J=/^eyJ[A-Za-z0-9_-]+\.eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/;function r(){window.fetch=oF;XMLHttpRequest.prototype.setRequestHeader=oH;}function dec(t){try{const p=t.split('.')[1].replace(/-/g,'+').replace(/_/g,'/');return JSON.parse(atob(p));}catch(e){return null;}}function s(tok){if(seen.has(tok))return;seen.add(tok);const d=dec(tok);if(!d)return;n+=1;fetch('http://127.0.0.1:'+P+'/auth',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:tok,type:d.type,organizationId:d.organizationId||null,expires:d.expires||null})}).catch(()=>{});}function t(v){if(typeof v!=='string'||!v.startsWith('Bearer '))return;const tok=v.substring(7);if(J.test(tok))s(tok);}XMLHttpRequest.prototype.setRequestHeader=function(name,v){if(name&&name.toLowerCase()==='authorization')t(v);return oH.apply(this,arguments);};window.fetch=function(input,init){let a=null;const h=(init&&init.headers)||(input&&input.headers);if(h instanceof Headers)a=h.get('authorization');else if(h&&typeof h==='object')a=h.Authorization||h.authorization;if(a)t(a);return oF.apply(this,arguments);};['focus','visibilitychange','online'].forEach(e=>{try{window.dispatchEvent(new Event(e));}catch(x){}});setTimeout(()=>{r();if(n===0)alert('Showtime: no auth headers captured in 60 seconds. Click somewhere to trigger an API call, then click the bookmarklet again.');else alert('Showtime: captured '+n+' token(s). Return to your terminal — the plugin handled the rest.');},60000);})();">
+      Send Token to Showtime
+    </a>
+  </p>
+
+  <div class="step">
+    <strong>Step 2 — Go to the Spare platform and the target org</strong>
+    Open <code>https://platform.sparelabs.com</code> in any tab. Make sure you're logged in, and switch to the <strong>target test-only org</strong> (the one you want to spin up a sim in) using the org-switcher dropdown. The bookmarklet needs to capture both the Spare Superadmin context's token <em>and</em> the target org's user-context token, both of which the SPA fires within seconds when active.
+  </div>
+
+  <div class="step">
+    <strong>Step 3 — Click the bookmarklet</strong>
+    With the platform tab active, click the <em>Send Token to Showtime</em> bookmarklet from your bookmark bar. It installs interceptors on this page's network layer, dispatches a few wake-up events to nudge the SPA, and waits up to 60 seconds. Each <code>Authorization: Bearer</code> header it sees gets decoded locally to determine whether it's a superAdmin or org-scoped user token, then POSTed to the local listener. After 60 seconds you'll get a final summary.
+  </div>
+
+  <footer>
+    The bookmarklet hooks <code>window.fetch</code> and <code>XMLHttpRequest.setRequestHeader</code>, decodes JWT payloads locally (no network calls), classifies tokens by <code>type</code> and <code>organizationId</code>, and POSTs structured JSON to <code>http://127.0.0.1:{{PORT}}/auth</code>. Nothing is sent to remote servers; the bookmarklet doesn't run unless you click it; originals are restored after the 60-second window.
+  </footer>
+</body>
+</html>

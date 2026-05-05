@@ -1,0 +1,170 @@
+# =============================================================================
+# DEFAULT REPORT CONFIGURATION TEMPLATE
+# =============================================================================
+# Copy this file to input_files/{client}/config.yaml and customize for each client.
+# Set any field to null to use the default calculated value.
+# Use {placeholders} for auto-calculated metrics (see comments for available ones).
+
+# =============================================================================
+# CLIENT INFO
+# =============================================================================
+client_name: "Client Name"
+prepared_by: "Spare Data Science"
+report_mode: "operations"  # "operations" or "roi"
+
+# Output format: "pdf", "pptx", or "both"
+output_format: "both"
+
+# =============================================================================
+# ANALYSIS PARAMETERS
+# =============================================================================
+# These control how the analysis is run
+
+analysis:
+  # On-time performance threshold (minutes)
+  # Trips arriving within this window of requested time are considered "on-time"
+  otp_threshold_minutes: 15
+  
+  # Utilization factor for converting vehicle hours to revenue hours
+  # Accounts for deadhead, breaks, etc. Typically 0.80-0.90
+  utilization_factor: 0.85
+  
+  # Cost parameters
+  cost_per_vehicle_hour: 75    # Fully-loaded fleet cost per VH ($)
+  cost_per_call: 4.0           # Human agent cost per call ($)
+  
+  # Annual volumes (null = estimate from sample data × 52)
+  annual_vehicle_hours: null
+  annual_call_volume: null
+
+# =============================================================================
+# PPTX SETTINGS
+# =============================================================================
+pptx:
+  template: "templates/spare_template.pptx"
+  chart_dpi: 200
+
+# =============================================================================
+# IMPROVEMENT SCENARIOS
+# =============================================================================
+improvement_scenarios:
+  cost_savings_scenario: "midpoint"  # "conservative", "midpoint", or "aggressive"
+  
+  # Which scenario tiers to display in report charts/tables.
+  # Options: "conservative", "midpoint", "aggressive"
+  # Midpoint is auto-computed as average(conservative, aggressive) unless explicitly overridden.
+  display_scenarios: ["conservative", "midpoint"]
+  
+  optimization:
+    conservative:
+      productivity_percent: 8
+      otp_percent: 2
+    aggressive:
+      productivity_percent: 12
+      otp_percent: 8
+    # midpoint (auto-computed): productivity 10%, otp 5%
+  
+  tnc:
+    conservative:
+      fleet_reduction_percent: 15
+      trip_shift_percent: 6.5
+    aggressive:
+      fleet_reduction_percent: 25
+      trip_shift_percent: 13.5
+    # midpoint (auto-computed): fleet 20%, trip 10%
+    cost_per_trip: 25
+  
+  rider_experience:
+    conservative:
+      app_adoption: 20
+      ai_resolution: 10
+    aggressive:
+      app_adoption: 86
+      ai_resolution: 100
+    # midpoint (auto-computed): app 53%, ai 55%
+    app_call_reduction: 100
+    ai_eligible_percent: 100
+    ai_cost_per_call: 0.75
+
+# =============================================================================
+# SLIDE CONFIGURATION
+# =============================================================================
+slides:
+
+  summary:
+    enabled: true
+    title: null
+    subtitle: null
+    data_source_note: ""
+    metric_overrides:
+      productivity: null
+      otp: null
+      weekly_trips: null
+      weekly_revenue_hours: null
+    show_levers_individually: true
+    opportunity_descriptions:
+      productivity: "Spare optimization + TNC integration"
+      productivity_optimization: "Improvements from Spare's real-time optimization engine"
+      productivity_tnc: "Flexible capacity for overflow to improve fleet allocation"
+      otp: "Improvements from Spare's real-time optimization engine"
+      self_service: "Improved rider experience through new self-service tools"
+
+  supply_demand:
+    enabled: true
+    title: null
+    subtitle: null
+    summary_text: null
+
+  productivity:
+    enabled: true
+    title: null
+    subtitle: null
+    summary_text: null
+
+  performance:
+    enabled: true
+    title: null
+    subtitle: null
+    summary_text: null
+
+  geographic:
+    enabled: true
+    title: null
+    subtitle: null
+    summary_text: null
+
+  rider_experience:
+    enabled: true
+    title: null
+    subtitle: null
+    summary_text: null
+
+  value_summary:
+    enabled: false
+    title: null
+    subtitle: null
+
+  cost_savings:
+    enabled: true
+    title: null
+    subtitle: null
+    cost_per_vehicle_hour: 75
+    cost_per_call: 4
+    annual_vehicle_hours: null
+    annual_call_volume: null
+    ld_savings: 0
+    baseline_fleet_cost: null
+    baseline_call_center_cost: null
+    savings_overrides:
+      optimization: null
+      tnc_net: null
+      tnc_ride_cost: null
+      app: null
+      ai_voice: null
+
+  assumptions:
+    enabled: true
+    title: null
+    subtitle: null
+    data_source: null
+    disclaimer: "Projections are estimates based on typical Spare implementations and may vary based on local conditions."

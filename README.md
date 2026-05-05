@@ -2,29 +2,54 @@
 
 Claude plugins built by and for Spare's Solutions Engineering team.
 
+> **Beta.** All three plugins below are in active development. Expect rough edges; report them in the SE channel and the maintainer fixes them on the next push.
+
 ## What's here
 
-A shared marketplace of plugins that extend Claude Desktop with SE-specific
-workflows — RFP response drafting, discovery recaps, Day of Service
-Simulation helpers, and more.
+A shared marketplace of plugins that extend Cowork and Claude Code with SE-specific workflows: RFP response drafting, demo simulations, and ROI analysis for transit prospects. The marketplace auto-syncs to the team on merge to `main`.
 
 ## Plugins in this repo
 
 | Plugin | Version | What it does |
 |---|---|---|
 | [checkmate](./checkmate) | 1.4.1 | Draft and QA RFP compliance matrices in Spare's voice. Bundled pure-stdlib MCP server (`checkmate-precedents`) performs deterministic per-row TF-IDF search over Spare's past-RFP corpus. Persistent per-user local cache with change-detection against the `Spare General` Google Shared Drive: first fill walks Drive once (~20 min), every fill after starts in seconds unless Drive content has changed. Pre-flight connector check and automatic row-height fixes on filled cells. Every row cites a returned precedent; hallucinated citations are blocked at review. Forbids no-bid and scope-judgment outputs. Replaces Responsive for RFP responses. |
+| [showtime](./showtime) | 0.6.0 | Spin up Spare SimCity simulations from Cowork or terminal so vehicles show up on the live map for prospect demos. Walks the SE through sim type, mode, fleets, services, depot, and rider distributions; inline org-prep when the target org is missing fleets / services / zones. Multi-token auth (superAdmin + per-org user) captured via paste-from-devtools. Pre-flight audit catches broken duties, missing addresses, and vehicle conflicts before going live. SE-only, scoped to test orgs. |
+| [encore](./encore) | 0.5.0 | End-to-end ROI analyses for transit prospects. Friendly agency-intake gathers an NTD-grounded baseline (live FTA Socrata `data.transportation.gov` + bundled fallback for non-NTD agencies), saves a YAML profile, and every downstream skill reads from it. Local 5-lever calculation engine matched to DS-tool to the cent. Local PDF renderer produces a HART-style branded report: navy cover with KPI tiles, executive summary, methodology, lever breakdown, 5-year projection, risk assessment, conclusions, sources, disclaimer. No DS-tool auth required for the standard flow. |
+
+## How the SE workflow lines up
+
+```
+prospect call coming up
+  |
+  +-> showtime: spin up the SimCity sim, demo the live map
+  |
+  +-> encore: agency-intake -> profile -> roi-quick -> download-report
+  |                                                      |
+  |                                                      +-> branded PDF
+  |
+  +-> checkmate: when the prospect's RFP comes back,
+                 fill the compliance matrix from Spare General
+```
+
+Three plugins, one team, one chat session per phase.
 
 ## Using these plugins
 
-This repo is connected to Spare's Claude organization as a plugin marketplace.
-Plugins auto-sync to the team on merge to `main`. You'll see them in
-Claude Desktop under Customize → Browse plugins.
+This repo is connected to Spare's Cowork organization as a plugin marketplace. Plugins auto-sync to the team on merge to `main`; you'll see them in Cowork under **Settings → Plugins**.
+
+To install manually from a local checkout (e.g., for development on a not-yet-merged branch), drop the plugin folder into your Cowork plugins directory or zip it into a `.plugin` file and side-load it.
 
 ## Contributing
 
-1. Branch off `main`
-2. Add your plugin as a folder at the repo root (lowercase-hyphenated name)
-3. Register it in `.claude-plugin/marketplace.json`
-4. Open a PR
+1. Branch off `main` (`git switch -c <plugin>-<short-description>`)
+2. Add or update the plugin folder at the repo root (lowercase-hyphenated name)
+3. If adding a new plugin, register it in `.claude-plugin/marketplace.json`
+4. Bump the version in the plugin's `.claude-plugin/plugin.json` per semver
+5. Update the plugin's `CONTRIBUTING.md` if the change affects the post-deal feedback ritual
+6. Open a PR; SE team lead (or whoever owns plugin stewardship) reviews and merges
 
-See individual plugin folders for usage docs.
+See each plugin's own `README.md` and `CONTRIBUTING.md` for usage and the per-plugin feedback ritual.
+
+## Owner
+
+This marketplace is owned by Spare's Solutions Engineering team. Questions and proposed updates go to the SE team lead.
