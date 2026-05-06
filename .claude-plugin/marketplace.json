@@ -36,8 +36,8 @@
     {
       "name": "encore",
       "source": "./encore",
-      "description": "End-to-end ROI analyses for transit prospects: friendly agency-intake gathers an NTD-grounded baseline (live FTA Socrata + bundled fallback), saves a YAML profile, and every downstream skill reads from it. Local 5-lever calculation engine matched to DS-tool to the cent. Two PDF paths: a quick HART-style local renderer (download-report), or the consulting-grade se-analysis-report (originally authored by Chris Adams, now bundled into encore) for high-stakes RFP / city-official deliverables. No DS-tool auth required for the standard flow.",
-      "version": "0.8.0",
+      "description": "End-to-end ROI for transit prospects with full DS-tool feature parity for Simple and Advanced modes. Friendly agency-intake gathers an NTD-grounded baseline; roi-detailed accepts a real trip-manifest CSV and runs heuristic + optional Claude column detection, then aggregates per-day-type trips/VRH/BPVH/OTP. Customize Assumptions surface (cost/VH, cost/call, OTP window, penalize-early-arrivals, per-lever overrides) is persisted in the YAML profile. Local 5-lever calculation engine matches DS-tool to the cent. Consulting-grade PDF rendering uses Chris Adams canonical template (Spare purple palette, Poppins typography). No DS-tool auth required for the standard flow.",
+      "version": "0.9.0",
       "category": "solutions-engineering",
       "keywords": [
         "roi",

@@ -1,135 +1,142 @@
 ---
 name: roi-detailed
-description: Run an Advanced Mode ROI analysis via the DS tool - uploads a CSV of real operational data (driver schedules + ridership/trips), uses DS tool's AI column detection to map columns, runs the detailed calculation, presents the results. Use when the SE says "run an advanced ROI", "I have a CSV for [agency]", "do a detailed ROI from this data", "analyze this CSV for ROI". For when NTD aggregates aren't precise enough for the prospect.
+description: Run an Advanced Mode ROI analysis from a real trip-manifest CSV. Use when the SE says "run an advanced ROI", "I have a CSV for [agency]", "analyze this CSV", "do a detailed ROI from this manifest", or uploads a trip-manifest CSV. Auto-detects column roles (heuristic + optional Claude tiebreaker), aggregates per day type, computes BPVH/OTP from real trips, merges into the agency profile, then runs the full canonical multi-scenario report. Mirrors DS-tool Advanced Mode without DS auth.
 ---
 
 # ROI Detailed (Advanced Mode)
 
-When NTD aggregates are too rough — typically because the prospect has shared their actual operational data — encore uploads the CSV through DS tool's Advanced Mode and runs a detailed calculation.
+The CSV-driven path. When the agency provides real operational data instead of NTD aggregates, this skill ingests the trip manifest, auto-detects column roles, computes per-day-type aggregates (trips, VRH, BPVH, OTP), merges those into the prospect's YAML profile, and renders the canonical 12-section report.
 
-## Step 0 — Ensure auth
+Mirrors DS-tool Advanced Mode. No DS auth required.
 
-Same as roi-quick. Probe `provider.get_token()`, run auth inline if missing. See `skills/auth/SKILL.md`.
+## Pre-conditions
 
-## When to use this vs roi-quick
-
-| | roi-quick (Simple Mode) | roi-detailed (Advanced Mode) |
-|---|---|---|
-| Input | NTD aggregates or 4 numbers from SE | Real CSV from prospect |
-| Precision | Estimated | Exact |
-| Setup time | 30 seconds | A few minutes (CSV format check, column mapping) |
-| When | Pre-deal exploration, quick gut-check | Mid-cycle prospect with shared data |
-
-If the SE has the data, default to detailed — the fidelity matters once a prospect is committed.
+- An agency profile exists (from `agency-intake`), even if just a stub.
+- The CSV is a trip manifest (one row per trip) with at minimum: trip ID, rider ID, scheduled pickup time, actual pickup time, dropoff time, vehicle ID.
+- `reportlab` and `pyyaml` are installed (auto-installed if missing).
 
 ## The flow
 
-### 1. Get the CSV (Cowork: drag it into chat; terminal: provide a path)
+### 1. Resolve profile + CSV
 
-In Cowork: tell the SE to drag-and-drop the CSV file into the chat. Cowork copies it into the session's uploads directory, where the plugin sandbox can read it. Look for newly-attached files there:
+If chained from `agency-intake`, the profile is in context. The user uploads a CSV and says something like "run advanced ROI for HART". Otherwise:
+
+> Which prospect? And drop the CSV in chat.
 
 ```python
+import sys
+sys.path.insert(0, '<plugin_root>/lib')
+import profile, csv_ingest
 from pathlib import Path
-import os
-# Cowork uploads directory — files attached to chat land here
-UPLOADS = Path(os.environ.get("CLAUDE_UPLOADS_DIR", str(Path.home() / "uploads")))
-# Find the most recent .csv in uploads
-csvs = sorted(UPLOADS.glob("*.csv"), key=lambda p: p.stat().st_mtime, reverse=True)
-csv_path = csvs[0] if csvs else None
+
+prof = profile.resolve_profile(prospect_query)
+csv_path = Path(uploaded_csv_path)
 ```
 
-If running in terminal claude (not Cowork), accept an absolute path the SE provides.
-
-DS tool supports two formats:
-
-- **Single combined file** — one CSV with both schedule and trip data
-- **Separate files** — driver schedules in one CSV, ridership/trips in another
-
-Ask which format. Default to single combined.
-
-### 2. Validate the file exists and looks like a CSV
+### 2. Detect column roles
 
 ```python
-if not csv_path or not csv_path.exists():
-    # Tell the SE: "I don't see a CSV in the uploads. Drag the file into chat
-    # (Cowork) or paste the absolute path (terminal)."
-    ...
-if csv_path.suffix.lower() != ".csv":
-    # Confirm with the SE — DS tool might still accept it but flag the mismatch
-    ...
+mapping = csv_ingest.detect_columns(csv_path, llm_resolver=resolve_with_haiku)
 ```
 
-### 3. Upload via DS tool's API
+The heuristic detector (regex + dtype) maps 90%+ of common transit manifest formats with zero LLM cost. Required roles: `trip_id`, `rider_id`, `scheduled_pickup_time`, `actual_pickup_time`, `dropoff_time`, `vehicle_id`. Optional: `driver_id`, `pickup_address`, `dropoff_address`, `trip_distance_miles`, `rider_no_show`, `service_type`.
+
+If any required role is missing or below 80% confidence, call the LLM resolver:
 
 ```python
-from ds_client import DSClient
-client = DSClient(provider)
-upload_result = client.upload_csv(str(csv_path), ai_column_detection=True)
+def resolve_with_haiku(column_name, samples, candidate_roles):
+    """Cheap classification - one Haiku call per ambiguous column."""
+    prompt = (
+        f"You are mapping a CSV column to one of these transit-manifest roles: "
+        f"{', '.join(candidate_roles)}. Column header: {column_name!r}. "
+        f"Sample values: {samples}. Return ONLY the role name or 'none' if no good match."
+    )
+    # ... call Haiku, parse response, return one of candidate_roles or None
 ```
 
-The `aiColumnDetection` flag matches the toggle DS tool's UI exposes. Default ON — DS tool's AI maps non-standard column names automatically. Turn OFF only if the SE confirms their CSV uses DS tool's documented standard column names.
+Show the detected mapping to the SE for confirmation:
 
-The upload response should include:
-
-- An identifier for the uploaded data (use it in subsequent calls)
-- The detected column mappings (so the SE can verify the AI got it right)
-- Any validation warnings (missing data, etc.)
-
-Present the column mappings to the SE for confirmation:
-
-> *"DS tool detected the following columns:*
+> Detected column mapping (review before proceeding):
 >
-> - `pickup_time` -> Trip Pickup Time
-> - `vehicle_id` -> Vehicle
-> - `driver_name` -> Driver
-> - `passenger_count` -> Boardings
->
-> *Look right? If anything's wrong, I can retry with a manual mapping."*
-
-If the SE says it looks wrong, support a re-upload with `ai_column_detection=False` and a manual mapping. (Mapping endpoint may differ — check `client.get_levers()` or DS tool docs.)
-
-### 4. Run the detailed calculation
-
-```python
-result = client._request(
-    "POST",
-    "/api/v1/levers/calculate",
-    json={
-        "uploadId": upload_result["id"],
-        "scenario": scenario,
-        "levers": ...,  # from lever_schema.build_calculation_payload, see roi-quick
-    },
-)
-```
-
-Note: the calculate payload for Advanced Mode probably looks different from Simple Mode (references the upload by ID instead of providing aggregates inline). Verify on first run by inspecting what the UI sends.
-
-### 5. Present results
-
-Same format as roi-quick:
-
-> **[Agency] ROI - [Scenario] - Advanced**
->
-> Based on [N] days of operational data ([M] trips, [K] vehicle hours)
->
-> Annual savings: $X
-> Cost per trip: was $Y, projected $Z
+> | Role | CSV column | Confidence |
+> |---|---|---|
+> | trip_id | "Reservation #" | 88% |
+> | rider_id | "Client ID" | 92% |
+> | scheduled_pickup_time | "Scheduled Pickup" | 95% |
 > ...
->
-> [optional callouts based on the actual data — e.g., "Saturday peak inefficiency was the largest single contributor"]
->
-> Want the branded PDF? Run `download-report`.
 
-Advanced Mode results often have richer breakdowns (per-day-type, per-route, etc.) — use them when they're available.
+If anything looks wrong, the SE can correct it before we aggregate.
+
+### 3. Confirm Customize Assumptions
+
+Before aggregating, ask the SE about the **cost parameters** and **OTP measurement settings** (these mirror DS-tool's Customize Assumptions panel):
+
+> One quick check on assumptions:
+> - **Cost per vehicle hour** (used for $-savings math): default $95
+> - **Cost per call** (call-center savings math): default $5
+> - **OTP window (minutes)**: default 15. A trip is on-time if actual pickup is within ±15 min of scheduled.
+> - **Penalize early arrivals?**: default Yes. If Yes, trips arriving more than 15 min early count as not on-time. If No, only late trips count.
+>
+> Use defaults, or tell me which to change.
+
+Persist the values into the profile's `assumptions` block:
+
+```python
+prof = profile.set_assumption(prof, "cost_per_vehicle_hour", cost_per_vh)
+prof = profile.set_assumption(prof, "cost_per_call", cost_per_call)
+prof = profile.set_assumption(prof, "otp_window_minutes", otp_window)
+prof = profile.set_assumption(prof, "penalize_early_arrivals", penalize_early)
+```
+
+### 4. Aggregate the manifest
+
+```python
+summary = csv_ingest.aggregate_manifest(
+    csv_path, mapping,
+    cost_per_vh=cost_per_vh,
+    otp_window_min=otp_window,
+    penalize_early_arrivals=penalize_early,
+)
+prof = csv_ingest.merge_into_profile(prof, summary)
+profile.save_profile(prof["_slug"], prof)
+```
+
+Show the SE what we computed:
+
+> CSV ingested. Per-day-type aggregates:
+> - Weekday: 4,213 trips, 2,847 VRH, BPVH 1.48, OTP 87.3%
+> - Saturday: 612 trips, 410 VRH, BPVH 1.49, OTP 89.1%
+> - Sunday: 287 trips, 198 VRH, BPVH 1.45, OTP 90.4%
+>
+> Combined: 5,112 trips, 3,455 VRH, BPVH 1.48, OTP 87.6%, 142 no-shows.
+>
+> Annualized to 365 days: 267,149 trips / 151,283 VRH (matching NTD FY2024).
+
+### 5. Run the engine + render the report
+
+Hand off to the canonical `se-analysis-report` skill (download-report's path). The report uses the manifest-derived figures as the baseline and runs all three scenarios on top.
+
+If the user wants to skip Section 5d (Passenger Experience) figures from sim and use only the manifest-derived OTP/BPVH, the canonical report supports that — those numbers come from the `metadata.manifest_summary` block automatically.
+
+### 6. Hand the user the file
+
+> [View your ROI report](computer:///path/to/<slug>-roi-detailed-<date>.pdf)
+> Year-1 (Mid): $X.XM | Long-Run (Mid): $X.XM
+> OTP: 87.6% (current) → 94-96% (projected)
+
+## Customize Assumptions (full surface)
+
+Beyond the four cost/OTP parameters in Step 3, the SE can override per-lever assumptions through `tune-assumptions` either before or after this skill runs. Persisted overrides land in `profile.assumptions.lever_overrides` and are applied by the engine on every subsequent calculation.
 
 ## Common failure modes
 
-- **CSV parse error from DS** — the file isn't valid CSV (maybe Excel saved as XLSX). Ask the SE to re-export as `.csv` (UTF-8).
-- **AI column detection mismaps** — show the mapping, let the SE correct, retry.
-- **Upload endpoint returns 4xx with "schema mismatch" or similar** — DS tool may require specific column names even with AI detection on. Surface the error and ask the SE if they can rename a column.
-- **Calculation returns "incomplete data"** — the CSV is missing fields DS tool needs. The error response should name them; ask the SE for a richer export.
+- **CSV missing required columns** - the mapping won't be complete; the skill surfaces which roles couldn't be detected and asks the SE to identify them by column name.
+- **Datetime format the parser doesn't recognize** - extend the format list in `_DT_FORMATS` at the top of `csv_ingest.py` and resubmit.
+- **Manifest covers less than 7 days** - the annualization scaling becomes lossy. Surface a warning and suggest running against a longer window.
+- **Implausible trip durations** - rows with negative or >8h pickup-to-dropoff intervals are skipped (logged in the summary). If too many rows skip, surface the count to the SE.
 
 ## What this skill does NOT do
 
-- Inspect or transform the CSV locally. Keep the file as-is and let DS tool's AI do the column mapping.
-- Cache the upload. Re-uploading is cheap; the SE will typically iterate on assumptions, not data.
+- Generate the PDF directly. It hands off to `se-analysis-report` (Chris's canonical skill) which renders through the bundled template.
+- Run a Spare Engine simulation. CSV ingest captures the agency's CURRENT operational state; projected BPVH / OTP come from the 5-lever model, not from a sim run. For sim-driven figures, use `showtime`'s `roi-from-simulation` skill.
+- Modify Spare's calculation engine. It feeds the engine standard inputs (annual ridership, VRH, call volume, cost/VH) - just sourced from the CSV instead of NTD.
