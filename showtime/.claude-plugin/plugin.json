@@ -1,7 +1,7 @@
 {
   "name": "showtime",
-  "version": "0.6.0",
-  "description": "Spin up Spare SimCity simulations from Cowork or terminal - vehicles on the live map for sales demos. Multi-token auth (superAdmin + per-org user) via paste-from-devtools or clipboard-bookmarklet. Audits sim health (broken duties, missing addresses, vehicle conflicts) before going live. SE-only, scoped to test-only orgs. ROI analysis lives in a separate plugin (encore).",
+  "version": "0.7.0",
+  "description": "Spin up Spare SimCity simulations from Cowork or terminal - vehicles on the live map for sales demos. Multi-token auth (superAdmin + per-org user) via paste-from-devtools or clipboard-bookmarklet. Audits sim health (broken duties, missing addresses, vehicle conflicts) before going live. SE-only, scoped to test-only orgs. Pairs with encore for the post-demo ROI deliverable; the consulting-grade se-analysis-report skill (originally authored by Chris Adams) now lives in encore.",
   "author": {
     "name": "Oskar Dunklee (SE)",
     "email": "oskar.dunklee@spare.com"

@@ -10,23 +10,43 @@
       "description": "Draft and QA RFP compliance matrices in Spare's voice, with deterministic per-row precedent lookup over Spare's past-RFP corpus. Persistent per-user cache with change-detection against Drive: first fill walks Spare General once (~20 min), every fill after that starts in seconds unless Drive content has changed. Pure-stdlib MCP server does TF-IDF per-row matching. Pre-flight connector check, status messaging, automatic row-height fixes. Replaces Responsive for RFP responses.",
       "version": "1.4.1",
       "category": "solutions-engineering",
-      "keywords": ["rfp", "compliance", "matrix", "solutions-engineering", "spare"]
+      "keywords": [
+        "rfp",
+        "compliance",
+        "matrix",
+        "solutions-engineering",
+        "spare"
+      ]
     },
     {
       "name": "showtime",
       "source": "./showtime",
       "description": "Spin up Spare SimCity simulations from Cowork or terminal so vehicles show up on the live map for prospect demos. Walks the SE through sim type, mode, fleets, services, depot, and rider distributions; inline org-prep when the target org is missing fleets/services/zones. Multi-token auth (superAdmin + per-org user) via paste-from-devtools. Pre-flight audit catches broken duties, missing addresses, and vehicle conflicts before going live. SE-only, scoped to test orgs. Pairs with encore for the post-demo ROI deliverable.",
-      "version": "0.6.0",
+      "version": "0.7.0",
       "category": "solutions-engineering",
-      "keywords": ["simulation", "demo", "sales", "solutions-engineering", "spare", "simcity"]
+      "keywords": [
+        "simulation",
+        "demo",
+        "sales",
+        "solutions-engineering",
+        "spare",
+        "simcity"
+      ]
     },
     {
       "name": "encore",
       "source": "./encore",
-      "description": "End-to-end ROI analyses for transit prospects: friendly agency-intake gathers an NTD-grounded baseline (live FTA Socrata + bundled fallback), saves a YAML profile, and every downstream skill reads from it. Local 5-lever calculation engine matched to DS-tool to the cent; local PDF renderer produces a HART-style branded report (cover, executive summary, methodology, lever breakdown, 5-year projection, risk assessment). No DS-tool auth required for the standard flow. SE-friendly but accessible to AEs and BDRs.",
-      "version": "0.5.0",
+      "description": "End-to-end ROI analyses for transit prospects: friendly agency-intake gathers an NTD-grounded baseline (live FTA Socrata + bundled fallback), saves a YAML profile, and every downstream skill reads from it. Local 5-lever calculation engine matched to DS-tool to the cent. Two PDF paths: a quick HART-style local renderer (download-report), or the consulting-grade se-analysis-report (originally authored by Chris Adams, now bundled into encore) for high-stakes RFP / city-official deliverables. No DS-tool auth required for the standard flow.",
+      "version": "0.6.0",
       "category": "solutions-engineering",
-      "keywords": ["roi", "analysis", "transit", "ntd", "solutions-engineering", "spare"]
+      "keywords": [
+        "roi",
+        "analysis",
+        "transit",
+        "ntd",
+        "solutions-engineering",
+        "spare"
+      ]
     }
   ]
 }

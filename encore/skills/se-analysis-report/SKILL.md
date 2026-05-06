@@ -1,6 +1,6 @@
 ---
 name: se-analysis-report
-description: Build consulting-grade simulation analysis and ROI reports for transit agency prospects. Use when the user mentions a simulation report, ROI analysis, agency analysis, paratransit analysis, NTD data, cost-per-trip analysis, BPVH calculations, or preparing a deliverable for city officials. Originally authored by Chris Adams (chris.adams@spare.com); bundled into showtime so SEs have the full demo-to-deliverable chain in one plugin.
+description: Build consulting-grade simulation analysis and ROI reports for transit agency prospects. Use when the user mentions a simulation report, ROI analysis, agency analysis, paratransit analysis, NTD data, cost-per-trip analysis, BPVH calculations, or preparing a deliverable for city officials. Originally authored by Chris Adams (chris.adams@spare.com); bundled into encore as the consulting-grade renderer alongside the lighter-weight roi-quick + download-report flow.
 ---
 
 # SE Analysis Report Builder

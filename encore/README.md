@@ -65,6 +65,17 @@ metadata:
 
 Every other skill reads from this file rather than re-prompting the user.
 
+## Consulting-grade ROI reports (`se-analysis-report`)
+
+For high-stakes deliverables (formal RFP responses, presentations to city officials, deals where the ROI document is itself part of the scoring), encore bundles `se-analysis-report` - a polished, consulting-grade report builder originally authored by [Chris Adams](mailto:chris.adams@spare.com). The skill encodes Spare's exact brand colors, typography, table styles, and visual hierarchy in a bundled ReportLab template (`assets/report-template/report_template.py`) calibrated against the HART Simulation Report V8 visual benchmark.
+
+Two PDF paths now coexist in encore:
+
+- **`download-report`** - quick branded PDF straight from the YAML profile. Good for internal review, scenario comparison, and anything where an SE wants the headline numbers wrapped in a decent-looking deliverable in seconds.
+- **`se-analysis-report`** - full consulting-grade report. Use when the prospect is going to submit your output to a board, city council, or formal RFP scoring committee. Typically 14-17 pages, agency-specific data + simulation results + ROI projections + narrative. Trigger phrases: *"Build a simulation report for [agency]"*, *"NTD-driven analysis for [city]"*, *"BPVH analysis for the prospect"*.
+
+Both render against the same baseline data (the YAML profile, the NTD lookup, the 5-lever engine), so the numbers always match.
+
 ## Companion to Showtime
 
 Encore is the post-demo deliverable plugin. Showtime puts vehicles on the live map for the prospect demo; encore turns the data + assumptions into the ROI PDF that follows. Two plugins, one SE workflow.

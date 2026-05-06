@@ -1,7 +1,7 @@
 {
   "name": "encore",
-  "version": "0.5.0",
-  "description": "End-to-end ROI for transit prospects, runnable from Cowork or terminal. Friendly agency-intake gathers an NTD-grounded baseline (FTA live + historical fallback), saves a YAML profile, then any downstream skill - roi-quick, roi-detailed, download-report - reads from it. Local 5-lever calculation engine matches DS tool to the cent. Local PDF renderer produces a HART-style branded report (cover, executive summary, lever breakdown, 5-year projection). No DS-tool auth required for the standard flow.",
+  "version": "0.6.0",
+  "description": "End-to-end ROI for transit prospects, runnable from Cowork or terminal. Friendly agency-intake gathers an NTD-grounded baseline (FTA live + bundled fallback), saves a YAML profile, then any downstream skill reads from it. Local 5-lever calculation engine matches DS tool to the cent. Two PDF paths: a quick HART-style local renderer for the standard Conservative/Midpoint/Optimistic flow (download-report), or the consulting-grade se-analysis-report (originally authored by Chris Adams, chris.adams@spare.com) for high-stakes RFP / city-official deliverables. No DS-tool auth required for the standard flow.",
   "author": {
     "name": "Oskar Dunklee (SE)",
     "email": "oskar.dunklee@spare.com"
