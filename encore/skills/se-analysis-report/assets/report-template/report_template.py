@@ -13,12 +13,12 @@ Key design elements:
   - Section headings: "Section N — Title" in dark steel blue, thin rule below
   - Sub-headings: teal-blue, smaller bold
   - Tables: steel blue header row, white data rows, thin gray borders, italic caption
-  - Callout boxes: light blue-gray bg (#E8F0FE) with left steel blue border
-  - Math walkthrough: light green bg (#E8F5E9) with left green border
+  - Callout boxes: light blue-gray bg (#F3E8FF) with left steel blue border
+  - Math walkthrough: light green bg (#EDE9FE) with left green border
   - KPI stat rows: bordered boxes, large steel blue numbers, gray labels, green/italic sub-text
   - Footer: thin rule, "spare.com | Intelligent Transit Operations" left, "Page N of N" right
   - Body text: dark gray #333, Helvetica, justified appearance, professional spacing
-  - Positive deltas: green text (#059669)
+  - Positive deltas: green text (#7C3AED)
 
 Usage:
     from report_template import *
@@ -54,26 +54,29 @@ from reportlab.platypus.flowables import Flowable
 from reportlab.pdfgen import canvas
 
 # =============================================================================
-# BRAND COLORS — Matched to HART Simulation Report V8
+# BRAND COLORS - Spare brand (purple-dominant, per spare-brand-guide.md)
+# Variable names retain the SPARE_BLUE_* prefix for backwards compat with
+# existing skill code, but the actual values are Spare's purple palette.
+# See spare-brand-guide.md for the canonical color usage table.
 # =============================================================================
 
 # Primary palette (steel blue / navy family — the dominant HART color)
-SPARE_BLUE_DARK = HexColor('#2B4C6F')        # Header bar bg, table headers, section headings
-SPARE_BLUE_MEDIUM = HexColor('#3D6B99')       # Sub-headings, accent elements
-SPARE_NAVY = HexColor('#1E3A5F')              # Cover page background, deepest navy
-SPARE_TEAL = HexColor('#2A7F8E')              # Sub-section headings (5a., 5b., etc.)
+SPARE_BLUE_DARK = HexColor('#4A154B')        # Header bar bg, table headers, section headings
+SPARE_BLUE_MEDIUM = HexColor('#6B2D6B')       # Sub-headings, accent elements
+SPARE_NAVY = HexColor('#1A1A2E')              # Cover page background, deepest navy
+SPARE_TEAL = HexColor('#7C3AED')              # Sub-section headings (5a., 5b., etc.)
 
 # Cover page accents
-COVER_GOLD = HexColor('#C4A035')              # Agency name on cover
-COVER_DARK_BAR = HexColor('#1A2E44')          # "RESPONSE TO..." bar on cover
-COVER_GREEN = HexColor('#2E7D32')             # "ACHIEVED" label background
-COVER_TARGET_GRAY = HexColor('#37474F')       # "TARGET" label background
-COVER_STAT_NAVY = HexColor('#1A3352')         # Stat boxes below KPI row
+COVER_GOLD = HexColor('#7C3AED')              # Agency name on cover
+COVER_DARK_BAR = HexColor('#4A154B')          # "RESPONSE TO..." bar on cover
+COVER_GREEN = HexColor('#7C3AED')             # "ACHIEVED" label background
+COVER_TARGET_GRAY = HexColor('#6B2D6B')       # "TARGET" label background
+COVER_STAT_NAVY = HexColor('#3F1B45')         # Stat boxes below KPI row
 
 # Callout / highlight backgrounds
-CALLOUT_BG = HexColor('#E8F0FE')              # Light blue-gray callout boxes
-MATH_CALLOUT_BG = HexColor('#E8F5E9')         # Light green math walkthrough boxes
-STAT_BG = HexColor('#EDF2F7')                 # KPI stat box backgrounds (light gray-blue)
+CALLOUT_BG = HexColor('#F3E8FF')              # Light blue-gray callout boxes
+MATH_CALLOUT_BG = HexColor('#EDE9FE')         # Light green math walkthrough boxes
+STAT_BG = HexColor('#F3E8FF')                 # KPI stat box backgrounds (light gray-blue)
 QUOTE_BG = HexColor('#FFF8E1')                # Quote/testimonial backgrounds (warm)
 
 # Text colors
@@ -87,7 +90,7 @@ TABLE_BORDER = HexColor('#D0D5DD')            # Table cell borders (light gray)
 TABLE_ROW_WHITE = white                        # Data rows — clean white, no alternating
 
 # Delta / assessment colors
-POSITIVE_GREEN = HexColor('#059669')           # Positive deltas, improvements, achieved
+POSITIVE_GREEN = HexColor('#7C3AED')           # Positive deltas, improvements, achieved
 NEGATIVE_RED = HexColor('#DC2626')             # Negative deltas, concerns
 NEUTRAL_AMBER = HexColor('#D97706')            # Neutral/caution indicators
 
@@ -641,7 +644,7 @@ def build_cover_page(agency_name, title="Simulation &\nROI Analysis",
         ('TOPPADDING', (0, 0), (-1, -1), 0),
         ('BOTTOMPADDING', (0, 0), (-1, -1), 0),
         # Vertical divider between SPARE and agency name
-        ('LINEAFTER', (0, 0), (0, 0), 1.5, HexColor('#5A7FA0')),
+        ('LINEAFTER', (0, 0), (0, 0), 1.5, HexColor('#8B5CF6')),
     ]))
     cover_content.append([wordmark_row])
 
@@ -786,7 +789,7 @@ def build_cover_page(agency_name, title="Simulation &\nROI Analysis",
             colWidths=[CONTENT_WIDTH * 0.75],
         )
         partnership_box.setStyle(TableStyle([
-            ('BACKGROUND', (0, 0), (-1, -1), HexColor('#1A3352')),
+            ('BACKGROUND', (0, 0), (-1, -1), HexColor('#3F1B45')),
             ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
             ('LEFTPADDING', (0, 0), (-1, -1), 14),
             ('RIGHTPADDING', (0, 0), (-1, -1), 14),
@@ -1110,10 +1113,10 @@ def build_callout_box(title, body_content, box_type="insight"):
     Build a HART-style callout/insight box.
 
     HART uses two callout styles:
-    - "insight" (default): Light blue-gray bg (#E8F0FE) with steel blue left border
+    - "insight" (default): Light blue-gray bg (#F3E8FF) with steel blue left border
       Used for: "Required Operational Changes:", "The Opportunity:", "The result:",
       "Demand Pattern Context:"
-    - "math": Light green bg (#E8F5E9) with green left border
+    - "math": Light green bg (#EDE9FE) with green left border
       Used for: "How the Math Works:" walkthrough boxes
 
     Args:

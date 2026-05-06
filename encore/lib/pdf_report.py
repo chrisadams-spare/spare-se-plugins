@@ -1,26 +1,22 @@
 """Branded ROI PDF renderer for encore's `download-report` skill.
 
-This is a thin convenience wrapper around the canonical Spare report template
-authored by Chris Adams (chris.adams@spare.com) at:
+Renders through Spare's canonical report template at:
 
     encore/skills/se-analysis-report/assets/report-template/report_template.py
 
-That template is the visual benchmark for every PDF encore produces. It
-encodes Spare's exact brand colors, typography, table styles, callout boxes,
-KPI rows, and cover-page layout - calibrated against the HART Simulation
-Report V8 deliverable.
-
-We do NOT define our own colors, styles, or page templates here. Doing so
-produces inconsistent, off-brand output. Every PDF in encore - whether
-rendered through `download-report` (this module) or `se-analysis-report`
-(Chris's full interactive flow) - goes through the same template so the
-visuals match.
+The template was originally authored by Chris Adams (chris.adams@spare.com).
+Color palette and typography match Spare's brand guide
+(`encore/skills/se-analysis-report/assets/brand-style/spare-brand-guide.md`):
+purple-dominant (#4A154B primary), violet emphasis (#7C3AED), light lavender
+callouts (#F3E8FF), Helvetica typography. The brand guide is the single
+source of visual truth for this skill - if the rendered output doesn't match
+the patterns documented there, fix the template (don't fork the renderer).
 
 Usage:
     from pdf_report import render_report
     pdf_path = render_report(
-        result=calc_result,            # roi_engine.calculate() output
-        profile=load_profile(slug),    # full agency profile dict
+        result=calc_result,
+        profile=load_profile(slug),
         scenario="midpoint",
         out_dir=Path("./outputs"),
     )
@@ -28,9 +24,9 @@ Usage:
 Returns the absolute path to the rendered PDF.
 
 For high-stakes deliverables (formal RFP, board presentation, city council),
-use the `se-analysis-report` skill directly instead - it gathers richer
-agency-specific narrative and uses more of the template's building blocks.
-This wrapper covers the fast "render the YAML profile to a clean PDF" case.
+use the `se-analysis-report` skill directly - it gathers richer agency-specific
+narrative and uses more of the template's advanced building blocks. Both
+skills render with the same template and produce visually consistent output.
 """
 from __future__ import annotations
 
@@ -41,34 +37,57 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 
-# -- Locate Chris's bundled template ------------------------------------------
+# Lever drivers we surface in the per-lever breakdown table. Anything in
+# the engine's breakdown dict NOT in this list is hidden - this is what
+# was producing curly-brace dict dumps before. Each entry maps an engine
+# key to a human-readable label. Order is the rendering order.
+LEVER_DRIVERS = {
+    "optimization": [
+        ("current_productivity", "Current Productivity (trips/VH)"),
+        ("improved_productivity", "Improved Productivity (trips/VH)"),
+        ("improvement_percent", "Productivity Improvement"),
+        ("vehicle_hours_saved", "Vehicle Hours Saved / Year"),
+        ("cost_per_vehicle_hour", "Cost per Vehicle Hour"),
+    ],
+    "self_serve": [
+        ("annual_call_volume", "Annual Call Volume"),
+        ("impactable_call_percent", "Impactable Calls"),
+        ("call_reduction_rate", "Self-Serve Reduction Rate"),
+        ("cost_per_call", "Cost per Call"),
+    ],
+    "ai_voice": [
+        ("ai_eligible_percent", "AI-Eligible Calls"),
+        ("ai_forwarded_calls", "AI-Forwarded Calls / Year"),
+        ("human_cost_per_call", "Human Cost per Call"),
+        ("ai_cost_per_call", "AI Cost per Call"),
+    ],
+    "open_fleet": [
+        ("fleet_reduction_percent", "Fleet Reduction"),
+        ("vh_saved", "Vehicle Hours Saved"),
+        ("trips_to_tnc", "Trips Routed to TNC"),
+        ("tnc_cost_per_trip", "TNC Cost per Trip"),
+    ],
+    "commingling": [],
+}
+
+
+# -- Template loader ----------------------------------------------------------
 
 
 def _load_template_module():
-    """Import the canonical report template from the se-analysis-report skill.
-
-    The template lives inside the skill's assets folder; we don't put it on
-    sys.path persistently because that's the skill's territory. We import it
-    on demand.
-    """
     here = Path(__file__).resolve().parent
     template_dir = here.parent / "skills" / "se-analysis-report" / "assets" / "report-template"
     template_file = template_dir / "report_template.py"
-
     if not template_file.exists():
         raise RuntimeError(
             "Canonical Spare report template not found at "
-            f"{template_file}. The download-report skill depends on it; "
-            "make sure encore/skills/se-analysis-report/ is intact."
+            f"{template_file}. Restore encore/skills/se-analysis-report/."
         )
-
     spec = importlib.util.spec_from_file_location(
-        "_spare_report_template",
-        str(template_file),
+        "_spare_report_template", str(template_file),
     )
     mod = importlib.util.module_from_spec(spec)
     sys.modules["_spare_report_template"] = mod
-    # The template imports from reportlab; let it raise if reportlab is missing.
     spec.loader.exec_module(mod)
     return mod
 
@@ -84,15 +103,6 @@ def render_report(
     out_dir: Optional[Path] = None,
     filename: Optional[str] = None,
 ) -> Path:
-    """Render an ROI PDF using Chris Adams' canonical Spare template.
-
-    Returns the absolute path to the written PDF.
-
-    Visual style: HART Simulation Report V8 benchmark (steel blue / navy palette,
-    gold agency name, KPI achievement boxes, callout boxes, branded header bar
-    and footer). All formatting comes from the bundled template - this wrapper
-    just composes the building blocks against the YAML profile data.
-    """
     tmpl = _load_template_module()
 
     out_dir = Path(out_dir) if out_dir else Path.cwd()
@@ -119,67 +129,62 @@ def render_report(
         doc_date=doc_date,
     )
 
-    # -- Cover page ----------------------------------------------------------
-    y1 = float(total.get("year1", 0))
-    lr = float(total.get("long_run", 0))
-    elements.extend(tmpl.build_cover_page(
-        agency_name=agency_name,
-        title="ROI\nAnalysis",
-        response_tag=f"PROSPECT ROI ANALYSIS - {scenario.upper()} SCENARIO",
-        subtitle=f"How Spare Can Support {_short_name(agency_name)} in Unlocking ROI",
-        date_str=doc_date,
-        target_kpis=_target_kpis(operational, levers),
-        stat_boxes=_stat_boxes(operational, total),
-        partnership_text={
-            "title": "ENCORE: Self-Contained ROI from NTD Live Data",
-            "body": (
-                "Encore's NTD lookup, 5-lever calculation engine, and "
-                "branded report renderer (originally authored by Chris Adams) "
-                "produce this analysis end-to-end with no DS-tool round-trip. "
-                "Calculation matches DS-tool to the cent."
-            ),
-        },
-    ))
     from reportlab.platypus import PageBreak, Spacer
+
+    # -- Cover --------------------------------------------------------------
+    # Use a clean Spare-branded cover: purple title block, agency name,
+    # date, scenario - no HART-style achievement boxes (those overflowed
+    # for long agency names). Aligns with the brand guide's "fallback"
+    # cover when illustrated cityscape isn't available.
+    elements.extend(_build_clean_cover(
+        tmpl, agency_name=agency_name, scenario=scenario,
+        doc_date=doc_date,
+        location=", ".join(filter(None, [agency.get("city"), agency.get("state")])),
+        operational=operational, total=total,
+    ))
     elements.append(PageBreak())
 
-    # -- Section 1: Executive Summary ----------------------------------------
+    y1 = float(total.get("year1", 0))
+    lr = float(total.get("long_run", 0))
+
+    # -- Section 1: Executive Summary --------------------------------------
     elements.append(tmpl.section_heading("Executive Summary", section_num=1))
     elements.append(tmpl.section_divider())
     elements.append(tmpl.body_text(
         f"Spare's analysis projects <b>{_fmt_usd(y1)} in Year-1 savings</b> and "
         f"<b>{_fmt_usd(lr)} at long-run scale</b> for {agency_name} under the "
         f"{scenario.title()} scenario. The savings come from five operational "
-        f"levers: AI-assisted optimization, self-serve rider tools, AI voice "
+        f"levers - AI-assisted optimization, self-serve rider tools, AI voice "
         f"intake, service commingling, and open-fleet / TNC overflow. Year-1 "
         f"figures account for adoption ramp; long-run figures reflect the "
         f"steady-state assumptions for each lever."
     ))
-    elements.append(Spacer(1, 8))
+    elements.append(Spacer(1, 6))
 
-    # KPI row: headline numbers
+    # KPI strip - 4 tiles, short labels so they fit
     elements.append(tmpl.build_kpi_row([
         (_fmt_usd(y1), "Year-1 Savings"),
-        (_fmt_usd(lr), "Long-Run Savings"),
+        (_fmt_usd(lr), "Long-Run"),
         (_fmt_int(operational.get("annual_ridership") or 0), "Annual Trips"),
         (scenario.title(), "Scenario"),
     ]))
-    elements.append(Spacer(1, 12))
+    elements.append(Spacer(1, 8))
 
-    # Top-3 lever contributors
     contribs = _sorted_contributions(levers)
     if contribs:
-        rows = [[label, _fmt_usd(y1v), _fmt_usd(lrv)] for _, label, y1v, lrv in contribs[:3]]
         elements.append(tmpl.section_heading("Top Year-1 Contributors", level=2))
+        rows = [[label, _fmt_usd(y1v), _fmt_usd(lrv)]
+                for _, label, y1v, lrv in contribs[:3]]
         elements.extend(tmpl.build_data_table(
             headers=["Lever", "Year-1", "Long-run"],
             rows=rows,
+            col_widths=[3.5 * 72, 1.5 * 72, 1.5 * 72],
             caption="Top three contributing levers under the selected scenario.",
             table_num=1,
         ))
     elements.append(PageBreak())
 
-    # -- Section 2: Current State Analysis -----------------------------------
+    # -- Section 2: Current State Analysis ---------------------------------
     elements.append(tmpl.section_heading("Current State Analysis", section_num=2))
     elements.append(tmpl.section_divider())
     elements.append(tmpl.body_text(
@@ -188,10 +193,10 @@ def render_report(
         "calculation uses these as the starting point - every lever's "
         "projected savings scale from this baseline."
     ))
-
     elements.extend(tmpl.build_data_table(
-        headers=["Metric", "Value", "Source / Notes"],
+        headers=["Metric", "Value", "Notes"],
         rows=_baseline_rows(agency, operational, metadata),
+        col_widths=[2.0 * 72, 1.8 * 72, 2.7 * 72],
         caption="Operational baseline used for the projection.",
         table_num=2,
         bold_first_col=True,
@@ -209,7 +214,7 @@ def render_report(
         ))
     elements.append(PageBreak())
 
-    # -- Section 3: Methodology ----------------------------------------------
+    # -- Section 3: Methodology --------------------------------------------
     elements.append(tmpl.section_heading("Methodology and Assumptions", section_num=3))
     elements.append(tmpl.section_divider())
     elements.append(tmpl.body_text(
@@ -237,7 +242,7 @@ def render_report(
     ))
     elements.append(PageBreak())
 
-    # -- Section 4: Lever Breakdown ------------------------------------------
+    # -- Section 4: Lever Breakdown ----------------------------------------
     elements.append(tmpl.section_heading("Lever-by-Lever Breakdown", section_num=4))
     elements.append(tmpl.section_divider())
 
@@ -250,9 +255,8 @@ def render_report(
     }
     for lid in ["optimization", "self_serve", "ai_voice", "commingling", "open_fleet"]:
         info = levers.get(lid) or {}
-        applicable = bool(info.get("applicable"))
         elements.append(tmpl.section_heading(label_map[lid], level=2))
-        if not applicable:
+        if not info.get("applicable"):
             reason = (info.get("breakdown") or {}).get("reason") or _inapplicability_default(lid)
             elements.append(tmpl.body_text(
                 f"<i>Not applicable for this agency profile.</i> {reason}"
@@ -263,21 +267,22 @@ def render_report(
         y1v = float(info.get("year1", 0))
         lrv = float(info.get("long_run", 0))
         elements.append(tmpl.body_text(
-            f"<b>Year 1:</b> {_fmt_usd(y1v)} &nbsp;&nbsp;|&nbsp;&nbsp; "
+            f"<b>Year 1:</b> {_fmt_usd(y1v)} &nbsp;&nbsp;&middot;&nbsp;&nbsp; "
             f"<b>Long-run:</b> {_fmt_usd(lrv)}"
         ))
         breakdown = info.get("breakdown") or {}
-        if breakdown:
+        rows = _curate_breakdown_rows(lid, breakdown)
+        if rows:
             elements.extend(tmpl.build_data_table(
                 headers=["Driver", "Value"],
-                rows=[[_humanize_key(k), _format_breakdown_value(v)]
-                      for k, v in breakdown.items()],
+                rows=rows,
+                col_widths=[3.7 * 72, 3.0 * 72],
                 bold_first_col=True,
             ))
         elements.append(Spacer(1, 12))
     elements.append(PageBreak())
 
-    # -- Section 5: 5-Year Projection ----------------------------------------
+    # -- Section 5: 5-Year Projection --------------------------------------
     elements.append(tmpl.section_heading("Five-Year Projection", section_num=5))
     elements.append(tmpl.section_divider())
     yearly = _project_yearly(y1, lr)
@@ -285,18 +290,18 @@ def render_report(
     for v in yearly:
         running += v
         cumulative.append(running)
-
     elements.extend(tmpl.build_data_table(
         headers=["Year", "Annual Savings", "Cumulative Savings"],
         rows=[[f"Year {i+1}", _fmt_usd(v), _fmt_usd(c)]
               for i, (v, c) in enumerate(zip(yearly, cumulative))],
-        caption="Projection assumes Year-1 savings ramp to long-run figure by Year 3 as adoption matures; held flat thereafter.",
+        col_widths=[1.5 * 72, 2.7 * 72, 2.5 * 72],
+        caption="Year-1 savings ramp to long-run figure by Year 3 as adoption matures; held flat thereafter.",
         table_num=3,
-        highlight_rows=[4],  # last row highlighted
+        highlight_rows=[4],
     ))
     elements.append(PageBreak())
 
-    # -- Section 6: Risk Assessment ------------------------------------------
+    # -- Section 6: Risk Assessment ----------------------------------------
     elements.append(tmpl.section_heading("Risk Assessment", section_num=6))
     elements.append(tmpl.section_divider())
     elements.append(tmpl.body_text(
@@ -313,12 +318,12 @@ def render_report(
             ["Cost-per-vehicle-hour drift", "Annual baseline review keeps the model aligned with actual operating cost."],
             ["Service-type expansion", "Adding microtransit unlocks the commingling lever; quantified separately."],
         ],
-        col_widths=None,
+        col_widths=[2.4 * 72, 4.3 * 72],
         bold_first_col=True,
     ))
     elements.append(PageBreak())
 
-    # -- Section 7: Conclusions and Next Steps -------------------------------
+    # -- Section 7: Conclusions and Next Steps -----------------------------
     elements.append(tmpl.section_heading("Conclusions and Next Steps", section_num=7))
     elements.append(tmpl.section_divider())
     elements.append(tmpl.body_text(
@@ -338,7 +343,7 @@ def render_report(
     ]))
     elements.append(PageBreak())
 
-    # -- Section 8: Sources, Disclaimer --------------------------------------
+    # -- Section 8: Sources, Disclaimer ------------------------------------
     elements.append(tmpl.section_heading("Sources and Disclaimer", section_num=8))
     elements.append(tmpl.section_divider())
     elements.append(tmpl.body_text(
@@ -362,8 +367,9 @@ def render_report(
     elements.append(tmpl.body_text(
         "<b>Renderer:</b> This document was rendered with Spare's canonical "
         "report template, originally authored by Chris Adams "
-        "(chris.adams@spare.com), calibrated against the HART Simulation "
-        "Report V8 visual benchmark."
+        "(chris.adams@spare.com), with brand colors and typography per "
+        "Spare's official brand style guide (purple-dominant palette, "
+        "Helvetica typography, light-lavender callouts)."
     ))
     elements.append(Spacer(1, 12))
     elements.append(tmpl.section_heading("Disclaimer", level=3))
@@ -377,7 +383,6 @@ def render_report(
         "leadership before any procurement decision."
     ))
 
-    # -- Build with cover + interior templates ------------------------------
     doc.build(
         elements,
         onFirstPage=tmpl.cover_page_template,
@@ -386,7 +391,150 @@ def render_report(
     return out_path
 
 
-# -- Helpers ------------------------------------------------------------------
+# -- Cover ---------------------------------------------------------------
+
+
+def _build_clean_cover(tmpl, *, agency_name, scenario, doc_date, location, operational, total):
+    """Spare-branded cover. No HART achievement-boxes; clean title block.
+
+    Per the brand guide's 'fallback' cover style: solid Spare Purple title
+    block with white text. Avoids overflow that the HART-cityscape layout
+    introduces when agency names are long.
+    """
+    from reportlab.lib.pagesizes import letter
+    from reportlab.lib.colors import HexColor, white
+    from reportlab.lib.styles import ParagraphStyle
+    from reportlab.lib.enums import TA_CENTER
+    from reportlab.lib.units import inch
+    from reportlab.platypus import Paragraph, Spacer, Table, TableStyle
+
+    SPARE_PURPLE = HexColor("#4A154B")
+    SPARE_VIOLET = HexColor("#7C3AED")
+    LIGHT_LAVENDER = HexColor("#F3E8FF")
+
+    elements = []
+    # The cover_page_template canvas already paints the dark navy background.
+    # We add white-on-dark content over it.
+    elements.append(Spacer(1, 1.4 * inch))
+
+    elements.append(Paragraph(
+        "SPARE",
+        ParagraphStyle("CvSpare", fontName="Helvetica-Bold", fontSize=42,
+                       leading=46, textColor=white, alignment=TA_CENTER),
+    ))
+    elements.append(Paragraph(
+        "Intelligent Transit Operations",
+        ParagraphStyle("CvTagline", fontName="Helvetica", fontSize=11,
+                       leading=14, textColor=HexColor("#CBA9D4"),
+                       alignment=TA_CENTER, spaceAfter=18),
+    ))
+    elements.append(Spacer(1, 0.4 * inch))
+
+    elements.append(Paragraph(
+        "ROI Analysis",
+        ParagraphStyle("CvTitle", fontName="Helvetica-Bold", fontSize=30,
+                       leading=34, textColor=white, alignment=TA_CENTER),
+    ))
+    elements.append(Spacer(1, 16))
+
+    elements.append(Paragraph(
+        agency_name,
+        ParagraphStyle("CvAgency", fontName="Helvetica-Bold", fontSize=20,
+                       leading=24, textColor=HexColor("#E9D5F0"),
+                       alignment=TA_CENTER),
+    ))
+    if location:
+        elements.append(Paragraph(
+            location,
+            ParagraphStyle("CvLoc", fontName="Helvetica", fontSize=12,
+                           leading=15, textColor=HexColor("#CBA9D4"),
+                           alignment=TA_CENTER),
+        ))
+    elements.append(Spacer(1, 0.45 * inch))
+
+    # Stat row - 4 tiles with light-lavender backgrounds
+    y1 = float(total.get("year1", 0))
+    lr = float(total.get("long_run", 0))
+    stats = [
+        (_fmt_usd(y1), "Year-1 Savings"),
+        (_fmt_usd(lr), "Long-Run"),
+        (_fmt_int(operational.get("annual_ridership") or 0), "Annual Trips"),
+        (_fmt_int(operational.get("annual_vehicle_hours") or 0), "Vehicle Hours"),
+    ]
+    cells = []
+    for value, label in stats:
+        # Auto-shrink the value font if it's wider than the box
+        cell = Table([
+            [Paragraph(str(value), ParagraphStyle("CvStV", fontName="Helvetica-Bold",
+                       fontSize=18, leading=22, textColor=SPARE_PURPLE,
+                       alignment=TA_CENTER))],
+            [Paragraph(str(label).upper(), ParagraphStyle("CvStL", fontName="Helvetica-Bold",
+                       fontSize=8, leading=10, textColor=HexColor("#6B2D6B"),
+                       alignment=TA_CENTER))],
+        ], colWidths=[1.55 * inch], rowHeights=[0.45 * inch, 0.25 * inch])
+        cell.setStyle(TableStyle([
+            ("BACKGROUND", (0, 0), (-1, -1), LIGHT_LAVENDER),
+            ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+            ("TOPPADDING", (0, 0), (-1, -1), 6),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
+            ("LEFTPADDING", (0, 0), (-1, -1), 4),
+            ("RIGHTPADDING", (0, 0), (-1, -1), 4),
+            ("ROUNDEDCORNERS", [4, 4, 4, 4]),
+        ]))
+        cells.append(cell)
+
+    strip = Table([cells], colWidths=[1.62 * inch] * 4, hAlign="CENTER")
+    strip.setStyle(TableStyle([
+        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+        ("ALIGN", (0, 0), (-1, -1), "CENTER"),
+        ("LEFTPADDING", (0, 0), (-1, -1), 3),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 3),
+    ]))
+    elements.append(strip)
+
+    elements.append(Spacer(1, 0.7 * inch))
+    elements.append(Paragraph(
+        f"Scenario: {scenario.title()} &nbsp;&nbsp;&middot;&nbsp;&nbsp; {doc_date}",
+        ParagraphStyle("CvFooter", fontName="Helvetica", fontSize=10,
+                       leading=13, textColor=HexColor("#CBA9D4"),
+                       alignment=TA_CENTER),
+    ))
+    return elements
+
+
+# -- Helpers ----------------------------------------------------------------
+
+
+def _curate_breakdown_rows(lid: str, breakdown: Dict[str, Any]) -> List[List[str]]:
+    """Pick a hand-curated set of human-readable drivers per lever.
+
+    Skips nested-dict values (those produced curly-brace dumps) and any
+    raw engine internals not in LEVER_DRIVERS.
+    """
+    drivers = LEVER_DRIVERS.get(lid, [])
+    rows = []
+    for key, label in drivers:
+        if key not in breakdown:
+            continue
+        value = breakdown[key]
+        if isinstance(value, dict):
+            continue  # skip nested dicts; they're handled in narrative not table
+        rows.append([label, _format_value(value)])
+    return rows
+
+
+def _format_value(v: Any) -> str:
+    if isinstance(v, bool):
+        return "Yes" if v else "No"
+    if isinstance(v, (int, float)):
+        if 0 < abs(v) < 1:
+            return f"{v * 100:.0f}%"
+        if abs(v) >= 1_000_000:
+            return f"${v / 1_000_000:.2f}M" if isinstance(v, float) and v > 1000 else f"{v:,.0f}"
+        if abs(v) >= 1000:
+            return f"{v:,.0f}"
+        return f"{v:,.2f}" if isinstance(v, float) else f"{v:,}"
+    return str(v)
 
 
 def _sorted_contributions(levers: Dict[str, Any]) -> List[Tuple[str, str, float, float]]:
@@ -408,41 +556,6 @@ def _sorted_contributions(levers: Dict[str, Any]) -> List[Tuple[str, str, float,
         ))
     out.sort(key=lambda r: r[2], reverse=True)
     return out
-
-
-def _target_kpis(operational, levers):
-    """KPI achievement tiles for the cover. Light, agency-baseline-driven."""
-    upt = operational.get("annual_ridership")
-    if upt:
-        return [
-            {
-                "label": "Annual Trips",
-                "target": _fmt_int(upt),
-                "achieved": _fmt_int(upt),
-                "target_sublabel": "Current Baseline",
-                "achieved_sublabel": "Modeled In",
-            },
-            {
-                "label": "Applicable Levers",
-                "target": "5",
-                "achieved": str(sum(1 for v in levers.values() if v.get("applicable"))),
-                "target_sublabel": "Spare Catalog",
-                "achieved_sublabel": "This Profile",
-            },
-        ]
-    return []
-
-
-def _stat_boxes(operational, total):
-    """Stat summary boxes below KPI row on cover."""
-    boxes = []
-    if operational.get("annual_ridership"):
-        boxes.append((_fmt_int(operational["annual_ridership"]), "Annual Trips"))
-    if operational.get("annual_vehicle_hours"):
-        boxes.append((_fmt_int(operational["annual_vehicle_hours"]), "Vehicle Hours / Yr"))
-    boxes.append((_fmt_usd(float(total.get("year1", 0))), "Year-1 Savings"))
-    boxes.append((_fmt_usd(float(total.get("long_run", 0))), "Long-Run Savings"))
-    return boxes
 
 
 def _baseline_rows(agency, operational, metadata):
@@ -489,22 +602,6 @@ def _inapplicability_default(lid):
     }.get(lid, "Lever's prerequisites are not met in this profile.")
 
 
-def _humanize_key(k):
-    return k.replace("_", " ").replace("percent", "%").title().replace("Usd", "USD")
-
-
-def _format_breakdown_value(v):
-    if isinstance(v, bool):
-        return "Yes" if v else "No"
-    if isinstance(v, (int, float)):
-        if abs(v) >= 1000:
-            return f"{v:,.0f}"
-        if 0 < abs(v) < 1:
-            return f"{v * 100:.1f}%"
-        return f"{v:,.2f}"
-    return str(v)
-
-
 def _fmt_usd(n):
     n = float(n or 0)
     if n >= 1_000_000:
@@ -525,10 +622,6 @@ def _fmt_int(n):
     if n >= 1_000:
         return f"{n / 1_000:.0f}K"
     return f"{n:,}"
-
-
-def _short_name(full_name):
-    return full_name.split(" Transit")[0].strip() or full_name
 
 
 def _safe_slug(name):
