@@ -40,6 +40,7 @@ Usage:
               onLaterPages=interior_page_template)
 """
 
+from pathlib import Path
 from reportlab.lib.pagesizes import letter
 from reportlab.lib.colors import HexColor, white, black
 from reportlab.lib.units import inch
@@ -52,6 +53,63 @@ from reportlab.platypus import (
 )
 from reportlab.platypus.flowables import Flowable
 from reportlab.pdfgen import canvas
+from reportlab.pdfbase import pdfmetrics
+from reportlab.pdfbase.ttfonts import TTFont
+
+# =============================================================================
+# FONT REGISTRATION - Poppins (Spare brand standard, per spare-brand-guide.md)
+# =============================================================================
+# Bundled TTFs at assets/fonts/. Falls back to Helvetica if registration fails.
+def _register_brand_fonts():
+    """Register Poppins TTFs and return the font family names to use.
+
+    Returns a dict {regular, medium, semibold, bold} mapping logical roles
+    to actual ReportLab-registered font names. Falls back to Helvetica family
+    if any TTF fails to register.
+    """
+    fonts_dir = Path(__file__).resolve().parent.parent / "fonts"
+    families = {
+        "regular":  ("Poppins", "Poppins-Regular.ttf"),
+        "medium":   ("Poppins-Medium", "Poppins-Medium.ttf"),
+        "semibold": ("Poppins-SemiBold", "Poppins-SemiBold.ttf"),
+        "bold":     ("Poppins-Bold", "Poppins-Bold.ttf"),
+    }
+    out = {}
+    try:
+        for role, (font_name, filename) in families.items():
+            ttf_path = fonts_dir / filename
+            if not ttf_path.exists() or ttf_path.stat().st_size < 50_000:
+                raise FileNotFoundError(f"Missing or truncated: {ttf_path}")
+            pdfmetrics.registerFont(TTFont(font_name, str(ttf_path)))
+            out[role] = font_name
+        # Register the family so bold/italic resolution works
+        from reportlab.pdfbase.pdfmetrics import registerFontFamily
+        registerFontFamily(
+            "Poppins",
+            normal="Poppins",
+            bold="Poppins-Bold",
+            italic="Poppins",
+            boldItalic="Poppins-Bold",
+        )
+        return out
+    except Exception as e:  # pragma: no cover - graceful fallback
+        import logging
+        logging.getLogger(__name__).warning("Poppins registration failed: %s", e)
+        return {
+            "regular":  FONT_REGULAR,
+            "medium":   FONT_REGULAR,
+            "semibold": FONT_BOLD,
+            "bold":     FONT_BOLD,
+        }
+
+
+from pathlib import Path as _Path  # noqa - keep import close to use
+_BRAND_FONTS = _register_brand_fonts()
+FONT_REGULAR  = _BRAND_FONTS["regular"]
+FONT_MEDIUM   = _BRAND_FONTS["medium"]
+FONT_SEMIBOLD = _BRAND_FONTS["semibold"]
+FONT_BOLD     = _BRAND_FONTS["bold"]
+
 
 # =============================================================================
 # BRAND COLORS - Spare brand (purple-dominant, per spare-brand-guide.md)
@@ -123,7 +181,7 @@ def get_styles():
     # --- Cover page styles ---
     styles.add(ParagraphStyle(
         name='CoverWordmark',
-        fontName='Helvetica-Bold',
+        fontName=FONT_BOLD,
         fontSize=24,
         leading=28,
         textColor=white,
@@ -131,7 +189,7 @@ def get_styles():
 
     styles.add(ParagraphStyle(
         name='CoverAgencyName',
-        fontName='Helvetica-Bold',
+        fontName=FONT_BOLD,
         fontSize=22,
         leading=26,
         textColor=COVER_GOLD,
@@ -139,7 +197,7 @@ def get_styles():
 
     styles.add(ParagraphStyle(
         name='CoverTagline',
-        fontName='Helvetica',
+        fontName=FONT_REGULAR,
         fontSize=10,
         leading=13,
         textColor=HexColor('#B0BEC5'),
@@ -147,7 +205,7 @@ def get_styles():
 
     styles.add(ParagraphStyle(
         name='CoverResponseTag',
-        fontName='Helvetica-Bold',
+        fontName=FONT_BOLD,
         fontSize=9,
         leading=12,
         textColor=white,
@@ -155,7 +213,7 @@ def get_styles():
 
     styles.add(ParagraphStyle(
         name='CoverTitle',
-        fontName='Helvetica-Bold',
+        fontName=FONT_BOLD,
         fontSize=34,
         leading=40,
         textColor=white,
@@ -164,7 +222,7 @@ def get_styles():
 
     styles.add(ParagraphStyle(
         name='CoverSubtitle',
-        fontName='Helvetica',
+        fontName=FONT_REGULAR,
         fontSize=13,
         leading=17,
         textColor=white,
@@ -182,7 +240,7 @@ def get_styles():
     # --- Interior section headings (HART "Section N — Title" style) ---
     styles.add(ParagraphStyle(
         name='H1',
-        fontName='Helvetica-Bold',
+        fontName=FONT_BOLD,
         fontSize=22,
         leading=28,
         textColor=SPARE_BLUE_DARK,
@@ -192,7 +250,7 @@ def get_styles():
 
     styles.add(ParagraphStyle(
         name='H2',
-        fontName='Helvetica-Bold',
+        fontName=FONT_BOLD,
         fontSize=15,
         leading=19,
         textColor=SPARE_TEAL,
@@ -202,7 +260,7 @@ def get_styles():
 
     styles.add(ParagraphStyle(
         name='H3',
-        fontName='Helvetica-Bold',
+        fontName=FONT_BOLD,
         fontSize=12,
         leading=16,
         textColor=SPARE_BLUE_MEDIUM,
@@ -211,7 +269,7 @@ def get_styles():
     ))
 
     # --- Body text (override default BodyText from sample stylesheet) ---
-    styles['BodyText'].fontName = 'Helvetica'
+    styles['BodyText'].fontName = FONT_REGULAR
     styles['BodyText'].fontSize = 10
     styles['BodyText'].leading = 14.5
     styles['BodyText'].textColor = BODY_TEXT_COLOR
@@ -220,7 +278,7 @@ def get_styles():
 
     styles.add(ParagraphStyle(
         name='BodyTextEmphasis',
-        fontName='Helvetica-Bold',
+        fontName=FONT_BOLD,
         fontSize=10,
         leading=14.5,
         textColor=BODY_TEXT_COLOR,
@@ -243,7 +301,7 @@ def get_styles():
     # --- Table cell styles ---
     styles.add(ParagraphStyle(
         name='TableCell',
-        fontName='Helvetica',
+        fontName=FONT_REGULAR,
         fontSize=9,
         leading=12,
         textColor=BODY_TEXT_COLOR,
@@ -252,7 +310,7 @@ def get_styles():
 
     styles.add(ParagraphStyle(
         name='TableCellLeft',
-        fontName='Helvetica',
+        fontName=FONT_REGULAR,
         fontSize=9,
         leading=12,
         textColor=BODY_TEXT_COLOR,
@@ -261,7 +319,7 @@ def get_styles():
 
     styles.add(ParagraphStyle(
         name='TableCellBold',
-        fontName='Helvetica-Bold',
+        fontName=FONT_BOLD,
         fontSize=9,
         leading=12,
         textColor=BODY_TEXT_COLOR,
@@ -270,7 +328,7 @@ def get_styles():
 
     styles.add(ParagraphStyle(
         name='TableHeader',
-        fontName='Helvetica-Bold',
+        fontName=FONT_BOLD,
         fontSize=9,
         leading=12,
         textColor=white,
@@ -279,7 +337,7 @@ def get_styles():
 
     styles.add(ParagraphStyle(
         name='TableCellGreen',
-        fontName='Helvetica-Bold',
+        fontName=FONT_BOLD,
         fontSize=9,
         leading=12,
         textColor=POSITIVE_GREEN,
@@ -289,7 +347,7 @@ def get_styles():
     # --- Callout box styles ---
     styles.add(ParagraphStyle(
         name='CalloutText',
-        fontName='Helvetica',
+        fontName=FONT_REGULAR,
         fontSize=10,
         leading=14,
         textColor=BODY_TEXT_COLOR,
@@ -298,7 +356,7 @@ def get_styles():
 
     styles.add(ParagraphStyle(
         name='CalloutTitle',
-        fontName='Helvetica-Bold',
+        fontName=FONT_BOLD,
         fontSize=10,
         leading=14,
         textColor=BODY_TEXT_COLOR,
@@ -308,7 +366,7 @@ def get_styles():
     # --- KPI stat styles (HART executive summary / ROI summary style) ---
     styles.add(ParagraphStyle(
         name='KPINumber',
-        fontName='Helvetica-Bold',
+        fontName=FONT_BOLD,
         fontSize=26,
         leading=30,
         textColor=SPARE_BLUE_DARK,
@@ -317,7 +375,7 @@ def get_styles():
 
     styles.add(ParagraphStyle(
         name='KPILabel',
-        fontName='Helvetica',
+        fontName=FONT_REGULAR,
         fontSize=8.5,
         leading=11,
         textColor=SECONDARY_TEXT,
@@ -336,7 +394,7 @@ def get_styles():
     # --- Cover KPI box styles ---
     styles.add(ParagraphStyle(
         name='CoverKPITag',
-        fontName='Helvetica-Bold',
+        fontName=FONT_BOLD,
         fontSize=8,
         leading=10,
         textColor=white,
@@ -345,7 +403,7 @@ def get_styles():
 
     styles.add(ParagraphStyle(
         name='CoverKPIValue',
-        fontName='Helvetica-Bold',
+        fontName=FONT_BOLD,
         fontSize=22,
         leading=26,
         textColor=white,
@@ -354,7 +412,7 @@ def get_styles():
 
     styles.add(ParagraphStyle(
         name='CoverKPISublabel',
-        fontName='Helvetica',
+        fontName=FONT_REGULAR,
         fontSize=7.5,
         leading=10,
         textColor=HexColor('#B0BEC5'),
@@ -363,7 +421,7 @@ def get_styles():
 
     styles.add(ParagraphStyle(
         name='CoverStatValue',
-        fontName='Helvetica-Bold',
+        fontName=FONT_BOLD,
         fontSize=20,
         leading=24,
         textColor=HexColor('#5C9CE6'),
@@ -372,7 +430,7 @@ def get_styles():
 
     styles.add(ParagraphStyle(
         name='CoverStatLabel',
-        fontName='Helvetica',
+        fontName=FONT_REGULAR,
         fontSize=8,
         leading=10,
         textColor=HexColor('#B0BEC5'),
@@ -382,7 +440,7 @@ def get_styles():
     # --- Footer styles ---
     styles.add(ParagraphStyle(
         name='FooterLeft',
-        fontName='Helvetica',
+        fontName=FONT_REGULAR,
         fontSize=8,
         leading=10,
         textColor=FOOTER_TEXT,
@@ -390,7 +448,7 @@ def get_styles():
 
     styles.add(ParagraphStyle(
         name='FooterRight',
-        fontName='Helvetica',
+        fontName=FONT_REGULAR,
         fontSize=8,
         leading=10,
         textColor=FOOTER_TEXT,
@@ -410,7 +468,7 @@ def get_styles():
     # --- Bullet items ---
     styles.add(ParagraphStyle(
         name='BulletItem',
-        fontName='Helvetica',
+        fontName=FONT_REGULAR,
         fontSize=10,
         leading=14.5,
         textColor=BODY_TEXT_COLOR,
@@ -422,7 +480,7 @@ def get_styles():
     # --- Partnership callout on cover ---
     styles.add(ParagraphStyle(
         name='PartnershipTitle',
-        fontName='Helvetica-Bold',
+        fontName=FONT_BOLD,
         fontSize=9,
         leading=12,
         textColor=COVER_GOLD,
@@ -430,7 +488,7 @@ def get_styles():
 
     styles.add(ParagraphStyle(
         name='PartnershipBody',
-        fontName='Helvetica',
+        fontName=FONT_REGULAR,
         fontSize=8.5,
         leading=11,
         textColor=HexColor('#CFD8DC'),
@@ -469,27 +527,27 @@ def _draw_header_bar(canvas_obj, doc):
 
     # Left: "SPARE x [AGENCY]"
     canvas_obj.setFillColor(white)
-    canvas_obj.setFont("Helvetica-Bold", 8)
+    canvas_obj.setFont(FONT_BOLD, 8)
     agency_name = getattr(doc, '_agency_name', '')
     left_text = f"SPARE x {agency_name.upper()}" if agency_name else "SPARE"
     # Truncate left text if it would collide with center text (~1/3 of page width)
     max_left_width = PAGE_WIDTH * 0.35 - LEFT_MARGIN
-    while canvas_obj.stringWidth(left_text, "Helvetica-Bold", 8) > max_left_width and len(left_text) > 10:
+    while canvas_obj.stringWidth(left_text, FONT_BOLD, 8) > max_left_width and len(left_text) > 10:
         # Try common abbreviations first, then truncate
         left_text = left_text.replace(" TRANSPORTATION ", " TRANS. ").replace(" AUTHORITY", "")
-        if canvas_obj.stringWidth(left_text, "Helvetica-Bold", 8) > max_left_width:
+        if canvas_obj.stringWidth(left_text, FONT_BOLD, 8) > max_left_width:
             left_text = left_text[:int(len(left_text) * 0.85)] + "…"
     canvas_obj.drawString(LEFT_MARGIN, y_text, left_text)
 
     # Center: Document title
     doc_title = getattr(doc, '_doc_title', 'Paratransit Software Simulation')
-    canvas_obj.setFont("Helvetica", 7.5)
+    canvas_obj.setFont(FONT_REGULAR, 7.5)
     canvas_obj.drawCentredString(PAGE_WIDTH / 2, y_text, doc_title)
 
     # Right: "Confidential | Date"
     doc_date = getattr(doc, '_doc_date', '')
     right_text = f"Confidential  |  {doc_date}" if doc_date else "Confidential"
-    canvas_obj.setFont("Helvetica", 7.5)
+    canvas_obj.setFont(FONT_REGULAR, 7.5)
     canvas_obj.drawRightString(PAGE_WIDTH - RIGHT_MARGIN, y_text, right_text)
 
     canvas_obj.restoreState()
@@ -512,7 +570,7 @@ def _draw_footer(canvas_obj, doc):
 
     # Left: spare.com | Intelligent Transit Operations
     canvas_obj.setFillColor(FOOTER_TEXT)
-    canvas_obj.setFont("Helvetica", 7.5)
+    canvas_obj.setFont(FONT_REGULAR, 7.5)
     canvas_obj.drawString(LEFT_MARGIN, footer_y, "spare.com  |  Intelligent Transit Operations")
 
     # Right: Page N of N
@@ -624,7 +682,7 @@ def build_cover_page(agency_name, title="Simulation &\nROI Analysis",
                                         base_size=22, min_size=12)
     agency_style = ParagraphStyle(
         name='_CoverAgencyDynamic',
-        fontName='Helvetica-Bold',
+        fontName=FONT_BOLD,
         fontSize=agency_font_size,
         leading=agency_font_size + 4,
         textColor=COVER_GOLD,
@@ -698,7 +756,7 @@ def build_cover_page(agency_name, title="Simulation &\nROI Analysis",
                                             base_size=22, min_size=13)
             kpi_val_style = ParagraphStyle(
                 name='_CoverKPIDynamic',
-                fontName='Helvetica-Bold',
+                fontName=FONT_BOLD,
                 fontSize=kpi_val_font,
                 leading=kpi_val_font + 4,
                 textColor=white,
@@ -744,7 +802,7 @@ def build_cover_page(agency_name, title="Simulation &\nROI Analysis",
                                              base_size=20, min_size=12)
             stat_val_style = ParagraphStyle(
                 name='_CoverStatDynamic',
-                fontName='Helvetica-Bold',
+                fontName=FONT_BOLD,
                 fontSize=stat_val_font,
                 leading=stat_val_font + 4,
                 textColor=HexColor('#5C9CE6'),
@@ -960,7 +1018,7 @@ def build_data_table(headers, rows, col_widths=None, caption=None,
         # Header row
         ('BACKGROUND', (0, 0), (-1, 0), TABLE_HEADER_BG),
         ('TEXTCOLOR', (0, 0), (-1, 0), white),
-        ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
+        ('FONTNAME', (0, 0), (-1, 0), FONT_BOLD),
         ('FONTSIZE', (0, 0), (-1, 0), 9),
         # All cells
         ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
@@ -984,7 +1042,7 @@ def build_data_table(headers, rows, col_widths=None, caption=None,
                 style_commands.append(('BACKGROUND', (0, actual_idx), (-1, actual_idx),
                                        HexColor('#F0F4F8')))
                 style_commands.append(('FONTNAME', (0, actual_idx), (-1, actual_idx),
-                                       'Helvetica-Bold'))
+                                       FONT_BOLD))
 
     table.setStyle(TableStyle(style_commands))
 
@@ -1239,7 +1297,7 @@ def build_kpi_row(kpi_items, box_width=None):
                                         base_size=26, min_size=14)
         kpi_num_style = ParagraphStyle(
             name='_KPINumDynamic',
-            fontName='Helvetica-Bold',
+            fontName=FONT_BOLD,
             fontSize=kpi_num_font,
             leading=kpi_num_font + 4,
             textColor=SPARE_BLUE_DARK,
@@ -1300,13 +1358,13 @@ def build_kpi_comparison_row(items):
     for item in items:
         rows_data = [
             [Paragraph(str(item['label']), ParagraphStyle(
-                name='_KPICompLabel', fontName='Helvetica-Bold', fontSize=8,
+                name='_KPICompLabel', fontName=FONT_BOLD, fontSize=8,
                 textColor=SECONDARY_TEXT, alignment=TA_CENTER))],
             [Paragraph(f"Target: {item['target']}", ParagraphStyle(
-                name='_KPICompTarget', fontName='Helvetica', fontSize=8,
+                name='_KPICompTarget', fontName=FONT_REGULAR, fontSize=8,
                 textColor=SECONDARY_TEXT, alignment=TA_CENTER))],
             [Paragraph(str(item['achieved']), ParagraphStyle(
-                name='_KPICompValue', fontName='Helvetica-Bold', fontSize=22,
+                name='_KPICompValue', fontName=FONT_BOLD, fontSize=22,
                 textColor=SPARE_BLUE_DARK, alignment=TA_CENTER))],
         ]
 
@@ -1575,7 +1633,7 @@ def calculate_roi_metrics(current_opex_do, current_upt_do, current_vrh_do,
     return result
 
 
-def _auto_font_size(text, max_width_inches, base_size, min_size=8, font_name='Helvetica-Bold'):
+def _auto_font_size(text, max_width_inches, base_size, min_size=8, font_name=FONT_BOLD):
     """
     Calculate a font size that fits text within max_width_inches.
     Uses a simple heuristic: average char width ≈ fontSize * 0.55 for Helvetica-Bold.
@@ -1595,7 +1653,7 @@ def _auto_font_size(text, max_width_inches, base_size, min_size=8, font_name='He
     # Helvetica-Bold average char width ≈ 0.55 * fontSize (in points)
     # 1 inch = 72 points
     max_width_pts = max_width_inches * 72
-    char_factor = 0.58 if 'Bold' in font_name else 0.52
+    char_factor = 0.62 if 'Bold' in font_name or font_name == FONT_BOLD else 0.56
     needed_width = len(text) * base_size * char_factor
     if needed_width <= max_width_pts:
         return base_size
