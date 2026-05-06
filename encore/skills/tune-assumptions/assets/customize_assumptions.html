@@ -1,0 +1,936 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Customize Assumptions — Encore</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.5.0/dist/chart.umd.js" integrity="sha384-iU8HYtnGQ8Cy4zl7gbNMOhsDTTKX02BTXptVP/vqAWIaTfM7isw76iyZCsjL2eVi" crossorigin="anonymous"></script>
+<style>
+:root {
+  color-scheme: light;
+  /* Spare brand palette */
+  --purple-900: #2D0B30;
+  --purple-800: #4A154B;
+  --purple-700: #6B2D6B;
+  --violet-600: #7C3AED;
+  --violet-500: #8B5CF6;
+  --lavender:   #F3E8FF;
+  --lilac-bg:   #FAF5FF;
+  --lilac-100:  #EDE9FE;
+  --navy:       #1A1A2E;
+  /* Neutrals */
+  --ink-900: #0F172A;
+  --ink-800: #1F2937;
+  --ink-600: #475569;
+  --ink-500: #64748B;
+  --ink-400: #94A3B8;
+  --hairline: #E2E8F0;
+  --tile-bg:  #F8FAFC;
+  --positive: #059669;
+  --shadow-sm: 0 1px 2px rgba(15,23,42,0.05);
+  --shadow-md: 0 4px 12px rgba(74,21,75,0.08);
+  --radius: 8px;
+  font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; padding: 0;
+  background: transparent;
+  color: var(--ink-800);
+  font-size: 14px;
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+.page { max-width: 1180px; margin: 0 auto; padding: 18px 18px 64px; }
+
+/* ====================== Header ====================== */
+.app-header {
+  background: linear-gradient(135deg, var(--purple-900) 0%, var(--purple-800) 60%, var(--violet-600) 130%);
+  color: white;
+  padding: 22px 26px;
+  border-radius: var(--radius) var(--radius) 0 0;
+  display: flex; align-items: center; justify-content: space-between;
+  flex-wrap: wrap; gap: 12px;
+}
+.app-header h1 {
+  font-size: 22px; margin: 0; font-weight: 700; letter-spacing: -0.01em;
+  display: flex; align-items: center; gap: 12px;
+}
+.spare-mark {
+  font-weight: 800; letter-spacing: 0.02em;
+  background: rgba(255,255,255,0.16);
+  padding: 4px 10px; border-radius: 4px;
+  font-size: 14px;
+}
+.app-header .breadcrumb {
+  font-size: 12px; opacity: 0.85; letter-spacing: 0.04em;
+  text-transform: uppercase; font-weight: 600;
+}
+.subtitle-bar {
+  background: var(--purple-900); color: rgba(255,255,255,0.85);
+  padding: 9px 26px;
+  font-size: 11px;
+  letter-spacing: 0.10em; text-transform: uppercase; font-weight: 600;
+}
+
+main {
+  background: white;
+  border: 1px solid var(--hairline); border-top: none;
+  border-radius: 0 0 var(--radius) var(--radius);
+  padding: 26px 28px 32px;
+  box-shadow: var(--shadow-md);
+}
+
+/* ====================== Section headings ====================== */
+h2 {
+  font-size: 11px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.10em;
+  color: var(--purple-700);
+  margin: 26px 0 12px;
+  display: flex; align-items: center; gap: 10px;
+}
+h2:first-of-type { margin-top: 8px; }
+h2::after {
+  content: ""; flex: 1; height: 1px;
+  background: linear-gradient(90deg, var(--hairline) 0%, transparent 100%);
+}
+
+/* ====================== Cards ====================== */
+.card {
+  background: white;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius);
+  padding: 18px 20px;
+  margin-bottom: 12px;
+  box-shadow: var(--shadow-sm);
+}
+.card.muted { background: var(--tile-bg); }
+
+/* ====================== Headline scenario tiles ====================== */
+.scenario-tiles {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.tile {
+  position: relative;
+  background: white;
+  border: 1.5px solid var(--hairline);
+  border-radius: var(--radius);
+  padding: 18px 20px;
+  text-align: center;
+  transition: all 0.2s ease;
+}
+.tile.active {
+  background: linear-gradient(180deg, white 0%, var(--lavender) 100%);
+  border-color: var(--purple-800);
+  box-shadow: 0 4px 14px rgba(74,21,75,0.15);
+  transform: translateY(-2px);
+}
+.tile .tag {
+  position: absolute; top: 10px; right: 12px;
+  font-size: 9px; letter-spacing: 0.08em; font-weight: 700;
+  color: var(--ink-400); text-transform: uppercase;
+}
+.tile.active .tag { color: var(--purple-700); }
+.tile .label {
+  font-size: 11px; letter-spacing: 0.08em;
+  text-transform: uppercase; font-weight: 700;
+  color: var(--ink-500);
+}
+.tile.active .label { color: var(--purple-700); }
+.tile .y1 {
+  font-size: 30px; font-weight: 700;
+  color: var(--purple-800); margin-top: 6px;
+  letter-spacing: -0.02em; line-height: 1.1;
+  font-feature-settings: "tnum" 1;
+}
+.tile.active .y1 { color: var(--purple-900); }
+.tile .lr {
+  font-size: 12px; color: var(--ink-500); margin-top: 4px;
+}
+.tile .lr strong { color: var(--ink-800); font-weight: 600; }
+.tile .delta {
+  display: inline-block; margin-top: 6px;
+  font-size: 11px; padding: 2px 8px; border-radius: 999px;
+  background: var(--lilac-100); color: var(--purple-700);
+  font-weight: 600;
+}
+
+/* ====================== Inputs ====================== */
+.input-grid {
+  display: grid;
+  gap: 10px 18px;
+  grid-template-columns: repeat(2, 1fr);
+}
+.input-grid.three { grid-template-columns: repeat(3, 1fr); }
+.input-grid.four  { grid-template-columns: repeat(4, 1fr); }
+
+.field {
+  display: flex; flex-direction: column; gap: 4px;
+}
+.field label {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--ink-600);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  display: flex; align-items: center; gap: 6px;
+}
+.field label .help-tip {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 14px; height: 14px; border-radius: 50%;
+  background: var(--lilac-100); color: var(--purple-700);
+  font-size: 9px; font-weight: 800;
+  cursor: help;
+}
+.field input[type="text"],
+.field input[type="number"],
+.field select {
+  width: 100%;
+  padding: 9px 11px;
+  border: 1.5px solid var(--hairline);
+  border-radius: 6px;
+  font-size: 14px;
+  font-family: inherit;
+  color: var(--ink-900);
+  background: white;
+  transition: border-color 0.15s, box-shadow 0.15s;
+  font-feature-settings: "tnum" 1;
+}
+.field input:focus,
+.field select:focus {
+  outline: none;
+  border-color: var(--purple-800);
+  box-shadow: 0 0 0 3px var(--lavender);
+}
+.field .input-prefix {
+  position: relative;
+}
+.field .input-prefix::before {
+  content: attr(data-prefix);
+  position: absolute; left: 12px; top: 50%;
+  transform: translateY(-50%);
+  color: var(--ink-400); font-size: 13px; pointer-events: none;
+}
+.field .input-prefix input { padding-left: 24px; }
+.field .input-suffix {
+  position: relative;
+}
+.field .input-suffix::after {
+  content: attr(data-suffix);
+  position: absolute; right: 12px; top: 50%;
+  transform: translateY(-50%);
+  color: var(--ink-400); font-size: 13px; pointer-events: none;
+}
+.field .input-suffix input { padding-right: 30px; }
+
+.checkbox-row {
+  display: flex; align-items: center; gap: 8px;
+  padding: 8px 0;
+}
+.checkbox-row input[type="checkbox"] {
+  width: 18px; height: 18px;
+  accent-color: var(--purple-800);
+  cursor: pointer;
+}
+.checkbox-row label {
+  font-size: 13px; color: var(--ink-800);
+  cursor: pointer; font-weight: 500;
+}
+
+.note {
+  font-size: 12px; color: var(--ink-500);
+  margin-top: 4px; line-height: 1.5;
+}
+
+/* ====================== Lever sliders ====================== */
+.lever-grid {
+  display: flex; flex-direction: column; gap: 14px;
+}
+.lever-row {
+  background: white;
+  border: 1.5px solid var(--hairline);
+  border-radius: var(--radius);
+  padding: 14px 18px;
+}
+.lever-row .lever-header {
+  display: flex; justify-content: space-between; align-items: center;
+  margin-bottom: 10px;
+}
+.lever-row .lever-name {
+  font-size: 13px; font-weight: 700; color: var(--ink-900);
+}
+.lever-row .lever-knob-name {
+  font-size: 11px; color: var(--ink-500);
+  text-transform: uppercase; letter-spacing: 0.04em;
+}
+.lever-row .scenario-knobs {
+  display: grid; grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+}
+.lever-row .knob {
+  display: flex; flex-direction: column; gap: 4px;
+}
+.lever-row .knob label {
+  font-size: 10px; font-weight: 700;
+  text-transform: uppercase; letter-spacing: 0.06em;
+  color: var(--ink-500);
+}
+.lever-row .knob.cons label { color: var(--ink-500); }
+.lever-row .knob.mid label  { color: var(--purple-800); }
+.lever-row .knob.opt label  { color: var(--violet-600); }
+.lever-row .knob input {
+  padding: 7px 10px;
+  border: 1.5px solid var(--hairline);
+  border-radius: 5px;
+  font-size: 13px;
+  font-family: inherit;
+  text-align: center;
+  font-feature-settings: "tnum" 1;
+}
+.lever-row .knob.mid input {
+  border-color: var(--purple-800);
+  background: var(--lavender);
+  font-weight: 600;
+}
+.lever-row .knob input:focus {
+  outline: none;
+  border-color: var(--purple-700);
+  box-shadow: 0 0 0 3px var(--lavender);
+}
+
+/* ====================== Chart ====================== */
+.chart-card {
+  background: white;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius);
+  padding: 18px 22px;
+  margin-top: 14px;
+}
+canvas { max-height: 280px; }
+
+/* ====================== YAML output ====================== */
+.yaml-card {
+  background: var(--lilac-bg);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius);
+  padding: 18px;
+  margin-top: 18px;
+}
+.yaml-card header {
+  display: flex; align-items: center; justify-content: space-between;
+  margin-bottom: 12px;
+}
+.yaml-card header strong {
+  color: var(--purple-800); font-size: 12px;
+  letter-spacing: 0.06em; text-transform: uppercase; font-weight: 800;
+}
+.yaml-card pre {
+  background: white;
+  border: 1px solid var(--hairline);
+  border-radius: 6px;
+  padding: 14px;
+  margin: 0;
+  font-family: ui-monospace, "SF Mono", Menlo, Monaco, Consolas, monospace;
+  font-size: 12px;
+  color: var(--ink-900);
+  white-space: pre;
+  overflow-x: auto;
+  max-height: 320px; overflow-y: auto;
+}
+
+/* ====================== Buttons ====================== */
+.btn {
+  font-family: inherit; cursor: pointer;
+  padding: 9px 16px; border-radius: 6px;
+  font-size: 13px; font-weight: 600;
+  border: 1.5px solid transparent;
+  transition: all 0.15s ease;
+  display: inline-flex; align-items: center; gap: 6px;
+}
+.btn-primary {
+  background: var(--purple-800); color: white;
+  border-color: var(--purple-800);
+}
+.btn-primary:hover { background: var(--violet-600); border-color: var(--violet-600); transform: translateY(-1px); box-shadow: 0 4px 10px rgba(124,58,237,0.3); }
+.btn-secondary {
+  background: white; color: var(--purple-800);
+  border-color: var(--hairline);
+}
+.btn-secondary:hover { border-color: var(--purple-800); background: var(--lavender); }
+
+/* ====================== Final action bar ====================== */
+.action-bar {
+  position: sticky; bottom: 16px;
+  background: white;
+  border: 1.5px solid var(--purple-800);
+  border-radius: var(--radius);
+  padding: 14px 22px;
+  margin-top: 24px;
+  display: flex; justify-content: space-between; align-items: center;
+  box-shadow: 0 -4px 20px rgba(74,21,75,0.12);
+  z-index: 10;
+}
+.action-bar .summary {
+  font-size: 13px; color: var(--ink-700);
+}
+.action-bar .summary strong { color: var(--purple-800); font-size: 15px; }
+.action-bar .actions { display: flex; gap: 8px; }
+
+.preset-pills {
+  display: flex; gap: 6px;
+  margin-bottom: 6px;
+}
+.preset-pill {
+  font-size: 11px; padding: 5px 10px;
+  border-radius: 999px; cursor: pointer;
+  border: 1px solid var(--hairline);
+  background: white;
+  color: var(--ink-600);
+  font-weight: 600;
+  transition: all 0.15s;
+}
+.preset-pill:hover { border-color: var(--purple-700); color: var(--purple-700); }
+.preset-pill.active {
+  background: var(--purple-800); color: white; border-color: var(--purple-800);
+}
+
+/* ====================== Mobile ====================== */
+@media (max-width: 720px) {
+  .scenario-tiles { grid-template-columns: 1fr; }
+  .input-grid, .input-grid.three, .input-grid.four { grid-template-columns: 1fr; }
+  .lever-row .scenario-knobs { grid-template-columns: 1fr; gap: 6px; }
+  .action-bar { flex-direction: column; gap: 10px; align-items: stretch; }
+}
+</style>
+</head>
+<body>
+<div class="page">
+
+<header class="app-header">
+  <h1>
+    <span class="spare-mark">SPARE</span>
+    Customize Assumptions
+  </h1>
+  <div class="breadcrumb">Encore  ·  ROI Tuner</div>
+</header>
+<div class="subtitle-bar">Multi-scenario ROI tuner — sliders update all three scenarios live  ·  Generate the branded PDF when you're ready</div>
+
+<main>
+
+<!-- ============================ AGENCY ============================ -->
+<h2>Agency</h2>
+<div class="card">
+  <div class="input-grid four">
+    <div class="field">
+      <label>Agency Name</label>
+      <input type="text" id="i_name" value="Hillsborough Area Regional Transit" placeholder="e.g. CapMetro">
+    </div>
+    <div class="field">
+      <label>Short Name</label>
+      <input type="text" id="i_short" value="HART" placeholder="e.g. CapMetro">
+    </div>
+    <div class="field">
+      <label>NTD ID</label>
+      <input type="text" id="i_ntd" value="40041" placeholder="e.g. 6056">
+    </div>
+    <div class="field">
+      <label>Service Types</label>
+      <select id="i_service">
+        <option value="paratransit" selected>Paratransit only</option>
+        <option value="paratransit,fixed_route">Paratransit + Fixed Route</option>
+        <option value="paratransit,microtransit">Paratransit + Microtransit (commingling)</option>
+        <option value="paratransit,microtransit,fixed_route">All three modes</option>
+      </select>
+    </div>
+  </div>
+  <div class="input-grid four" style="margin-top:12px;">
+    <div class="field">
+      <label>City</label>
+      <input type="text" id="i_city" value="Tampa" placeholder="e.g. Austin">
+    </div>
+    <div class="field">
+      <label>State</label>
+      <input type="text" id="i_state" value="FL" placeholder="e.g. TX">
+    </div>
+    <div class="field">
+      <label>Competitor / Incumbent</label>
+      <input type="text" id="i_competitor" value="Trapeze" placeholder="e.g. Routematch">
+    </div>
+    <div class="field">
+      <label>Doc Title</label>
+      <input type="text" id="i_doctitle" value="Paratransit Software Simulation" placeholder="e.g. ROI Analysis">
+    </div>
+  </div>
+</div>
+
+<!-- ============================ BASELINE ============================ -->
+<h2>Operational Baseline</h2>
+<div class="card">
+  <div class="input-grid four">
+    <div class="field">
+      <label>Annual Ridership <span class="help-tip" title="Annual unlinked passenger trips (UPT) per NTD">?</span></label>
+      <input type="number" id="i_ridership" value="267149" min="1000" step="1000">
+    </div>
+    <div class="field">
+      <label>Vehicle Hours / yr <span class="help-tip" title="Annual vehicle revenue hours per NTD">?</span></label>
+      <input type="number" id="i_vh" value="151283" min="100" step="100">
+    </div>
+    <div class="field">
+      <label>Annual Calls <span class="help-tip" title="Estimated call-center volume; ~5x trips for paratransit">?</span></label>
+      <input type="number" id="i_calls" value="1350000" min="0" step="1000">
+    </div>
+    <div class="field">
+      <label>Current OTP %</label>
+      <div class="input-suffix" data-suffix="%"><input type="number" id="i_current_otp" value="88" min="50" max="100" step="1"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ============================ COST PARAMETERS ============================ -->
+<h2>Cost &amp; OTP Parameters</h2>
+<div class="card">
+  <div class="input-grid four">
+    <div class="field">
+      <label>Cost per Vehicle Hour <span class="help-tip" title="Used as the multiplier when converting VH saved into $ savings">?</span></label>
+      <div class="input-prefix" data-prefix="$"><input type="number" id="cost_vh" value="95" min="20" max="250" step="1"></div>
+    </div>
+    <div class="field">
+      <label>Cost per Call</label>
+      <div class="input-prefix" data-prefix="$"><input type="number" id="cost_call" value="5" min="0.5" max="20" step="0.25"></div>
+    </div>
+    <div class="field">
+      <label>OTP Window <span class="help-tip" title="A trip is on-time if actual pickup is within ±N min of scheduled. Used by csv_ingest.">?</span></label>
+      <div class="input-suffix" data-suffix="min"><input type="number" id="otp_window" value="15" min="5" max="30" step="1"></div>
+    </div>
+    <div class="field">
+      <label style="visibility:hidden">Penalize</label>
+      <div class="checkbox-row" style="padding-top:7px;">
+        <input type="checkbox" id="penalize_early" checked>
+        <label for="penalize_early">Penalize early arrivals</label>
+      </div>
+    </div>
+  </div>
+  <p class="note">OTP Window and "Penalize early arrivals" are documented in the report's Methodology section. They configure how csv_ingest measures OTP from a trip manifest; they don't feed the 5-lever ROI math directly.</p>
+</div>
+
+<!-- ============================ LIVE ROI ============================ -->
+<h2>Live ROI Projection</h2>
+<div class="scenario-tiles">
+  <div class="tile" id="tile-cons">
+    <div class="tag">Floor</div>
+    <div class="label">Conservative</div>
+    <div class="y1" data-y1="cons">$0</div>
+    <div class="lr">long-run <strong data-lr="cons">$0</strong></div>
+    <div class="delta" data-cum="cons">5-yr cumulative —</div>
+  </div>
+  <div class="tile active" id="tile-mid">
+    <div class="tag">Recommended</div>
+    <div class="label">Midpoint</div>
+    <div class="y1" data-y1="mid">$0</div>
+    <div class="lr">long-run <strong data-lr="mid">$0</strong></div>
+    <div class="delta" data-cum="mid">5-yr cumulative —</div>
+  </div>
+  <div class="tile" id="tile-opt">
+    <div class="tag">Ceiling</div>
+    <div class="label">Optimistic</div>
+    <div class="y1" data-y1="opt">$0</div>
+    <div class="lr">long-run <strong data-lr="opt">$0</strong></div>
+    <div class="delta" data-cum="opt">5-yr cumulative —</div>
+  </div>
+</div>
+
+<div class="chart-card">
+  <canvas id="leverChart"></canvas>
+</div>
+
+<!-- ============================ LEVER KNOBS ============================ -->
+<h2>Per-Lever Assumptions</h2>
+<div class="preset-pills">
+  <button class="preset-pill active" id="preset-default">Reset to defaults</button>
+  <button class="preset-pill" id="preset-aggressive">Aggressive midpoint</button>
+  <button class="preset-pill" id="preset-conservative">Conservative midpoint</button>
+</div>
+<div class="lever-grid" id="lever-grid"><!-- populated by JS --></div>
+
+<!-- ============================ YAML ============================ -->
+<div class="yaml-card">
+  <header>
+    <strong>Generated YAML</strong>
+    <button class="btn btn-secondary" id="copy-btn">Copy</button>
+  </header>
+  <pre id="yaml-output">assumptions: ...</pre>
+  <p class="note" style="margin-top:8px">Paste this block into <code>~/.encore/prospects/&lt;slug&gt;.yaml</code> under the agency's profile. The engine merges these overrides into every subsequent calculation.</p>
+</div>
+
+<!-- ============================ ACTION BAR ============================ -->
+<div class="action-bar">
+  <div class="summary">
+    Midpoint Year-1 <strong id="bar-y1">$0</strong> &nbsp;·&nbsp;
+    Long-run <strong id="bar-lr">$0</strong> &nbsp;·&nbsp;
+    5-Year <strong id="bar-cum">$0</strong>
+  </div>
+  <div class="actions">
+    <button class="btn btn-secondary" id="copy-yaml-btn">Copy YAML</button>
+    <button class="btn btn-primary" id="generate-pdf-btn">Generate Branded PDF →</button>
+  </div>
+</div>
+
+</main>
+</div>
+
+<script>
+// =============================================================================
+// 5-Lever ROI engine - JS port of encore/lib/roi_engine.py
+// =============================================================================
+
+const RAMP_OPT = 0.8, RAMP_OF = 0.5;
+
+function computeOptimization({annual_vh, cost_per_vh, improvement_percent}) {
+  const factor = improvement_percent / 100;
+  const improved = annual_vh / (1 + factor);
+  const saved = annual_vh - improved;
+  const full = saved * cost_per_vh;
+  return { year1: full * RAMP_OPT, long_run: full, applicable: true,
+           breakdown: { vehicle_hours_saved: saved, improved_vehicle_hours: improved } };
+}
+function computeSelfServe({annual_calls, cost_per_call, impactable_pct, reduction_rate, adoption_y1, adoption_lr}) {
+  const impactable = annual_calls * impactable_pct;
+  return {
+    year1:    impactable * adoption_y1 * reduction_rate * cost_per_call,
+    long_run: impactable * adoption_lr * reduction_rate * cost_per_call,
+    applicable: true,
+    breakdown: { remaining_y1: annual_calls - impactable * adoption_y1 * reduction_rate,
+                 remaining_lr: annual_calls - impactable * adoption_lr * reduction_rate }
+  };
+}
+function computeAiVoice({remaining_y1, remaining_lr, cost_per_call, ai_eligible_pct,
+                          resolution_y1, resolution_lr, ai_cost_per_call, charge_failed_ai}) {
+  function leg(remaining, rate) {
+    const ai_fwd = remaining * ai_eligible_pct;
+    const direct = remaining - ai_fwd;
+    const ai_resolved = ai_fwd * rate;
+    const ai_escalated = ai_fwd - ai_resolved;
+    const current_cost = remaining * cost_per_call;
+    const ai_infra = ai_fwd * ai_cost_per_call;
+    const escalated_human = charge_failed_ai ? ai_escalated * cost_per_call : 0;
+    const direct_human = direct * cost_per_call;
+    return current_cost - (ai_infra + escalated_human + direct_human);
+  }
+  return { year1: leg(remaining_y1, resolution_y1), long_run: leg(remaining_lr, resolution_lr), applicable: true };
+}
+function computeOpenFleet({annual_vh, cost_per_vh, annual_ridership, fleet_reduction_pct, tnc_overflow_factor, tnc_cost_per_trip}) {
+  const saved = annual_vh * fleet_reduction_pct;
+  const vh_savings = saved * cost_per_vh;
+  const trips_to_tnc = annual_ridership * fleet_reduction_pct * tnc_overflow_factor;
+  const tnc_cost = trips_to_tnc * tnc_cost_per_trip;
+  const full = vh_savings - tnc_cost;
+  if (full <= 0) return { year1: 0, long_run: 0, applicable: false };
+  return { year1: full * RAMP_OF, long_run: full, applicable: true };
+}
+function computeCommingling({service_types}) {
+  const set = new Set(service_types);
+  return { year1: 0, long_run: 0, applicable: set.has("paratransit") && set.has("microtransit") };
+}
+function calculate(inputs, levers) {
+  const calls = inputs.annual_calls > 0 ? inputs.annual_calls : Math.round(inputs.annual_ridership * 5);
+  const opt = computeOptimization({ annual_vh: inputs.annual_vh, cost_per_vh: inputs.cost_per_vh,
+                                     improvement_percent: levers.optimization.improvement_percent });
+  const ss = computeSelfServe({ annual_calls: calls, cost_per_call: inputs.cost_per_call,
+                                 impactable_pct: levers.self_serve.impactable_call_percent,
+                                 reduction_rate: levers.self_serve.call_reduction_rate,
+                                 adoption_y1: levers.self_serve.app_adoption_year1,
+                                 adoption_lr: levers.self_serve.app_adoption_long_run });
+  const aiv = computeAiVoice({ remaining_y1: ss.breakdown.remaining_y1, remaining_lr: ss.breakdown.remaining_lr,
+                                cost_per_call: inputs.cost_per_call,
+                                ai_eligible_pct: levers.ai_voice.ai_eligible_percent,
+                                resolution_y1: levers.ai_voice.resolution_rate_year1,
+                                resolution_lr: levers.ai_voice.resolution_rate_long_run,
+                                ai_cost_per_call: levers.ai_voice.ai_cost_per_call,
+                                charge_failed_ai: levers.ai_voice.charge_failed_ai_calls });
+  const com = computeCommingling({ service_types: inputs.service_types });
+  const of = computeOpenFleet({ annual_vh: opt.breakdown.improved_vehicle_hours, cost_per_vh: inputs.cost_per_vh,
+                                 annual_ridership: inputs.annual_ridership,
+                                 fleet_reduction_pct: levers.open_fleet.fleet_reduction_percent,
+                                 tnc_overflow_factor: levers.open_fleet.tnc_overflow_factor,
+                                 tnc_cost_per_trip: levers.open_fleet.tnc_cost_per_trip });
+  return {
+    levers: { optimization: opt, self_serve: ss, ai_voice: aiv, commingling: com, open_fleet: of },
+    total: { year1: opt.year1 + ss.year1 + aiv.year1 + com.year1 + of.year1,
+             long_run: opt.long_run + ss.long_run + aiv.long_run + com.long_run + of.long_run }
+  };
+}
+
+// =============================================================================
+// Defaults & state
+// =============================================================================
+
+const DEFAULTS = {
+  conservative: {
+    optimization: { improvement_percent: 5 },
+    self_serve:   { app_adoption_year1: 0.20, app_adoption_long_run: 0.30, impactable_call_percent: 0.90, call_reduction_rate: 0.75 },
+    ai_voice:     { ai_eligible_percent: 0.50, resolution_rate_year1: 0.40, resolution_rate_long_run: 0.70, ai_cost_per_call: 0.75, charge_failed_ai_calls: true },
+    open_fleet:   { fleet_reduction_percent: 0.10, tnc_overflow_factor: 0.90, tnc_cost_per_trip: 25 },
+  },
+  midpoint: {
+    optimization: { improvement_percent: 10 },
+    self_serve:   { app_adoption_year1: 0.30, app_adoption_long_run: 0.45, impactable_call_percent: 0.90, call_reduction_rate: 0.75 },
+    ai_voice:     { ai_eligible_percent: 0.66, resolution_rate_year1: 0.50, resolution_rate_long_run: 0.80, ai_cost_per_call: 0.75, charge_failed_ai_calls: true },
+    open_fleet:   { fleet_reduction_percent: 0.10, tnc_overflow_factor: 0.80, tnc_cost_per_trip: 25 },
+  },
+  optimistic: {
+    optimization: { improvement_percent: 15 },
+    self_serve:   { app_adoption_year1: 0.40, app_adoption_long_run: 0.60, impactable_call_percent: 0.90, call_reduction_rate: 0.75 },
+    ai_voice:     { ai_eligible_percent: 0.75, resolution_rate_year1: 0.60, resolution_rate_long_run: 0.90, ai_cost_per_call: 0.75, charge_failed_ai_calls: true },
+    open_fleet:   { fleet_reduction_percent: 0.10, tnc_overflow_factor: 0.70, tnc_cost_per_trip: 25 },
+  },
+};
+
+const KNOBS = [
+  { lever: "optimization", key: "improvement_percent",      label: "Optimization", knob: "Productivity Improvement", suffix: "%" },
+  { lever: "self_serve",   key: "app_adoption_long_run",    label: "Self-Serve",   knob: "App Adoption (Long-run)",  suffix: "0-1" },
+  { lever: "ai_voice",     key: "ai_eligible_percent",      label: "AI Voice",     knob: "% Eligible Calls",         suffix: "0-1" },
+  { lever: "ai_voice",     key: "resolution_rate_long_run", label: "AI Voice",     knob: "Resolution Rate (Long-run)", suffix: "0-1" },
+  { lever: "open_fleet",   key: "fleet_reduction_percent",  label: "Open Fleet",   knob: "Fleet Reduction",          suffix: "0-1" },
+  { lever: "open_fleet",   key: "tnc_cost_per_trip",        label: "Open Fleet",   knob: "TNC Cost / Trip ($)",      suffix: "$" },
+];
+
+const state = { scenarios: JSON.parse(JSON.stringify(DEFAULTS)) };
+
+// =============================================================================
+// UI binding
+// =============================================================================
+
+function buildLeverRows() {
+  const grid = document.getElementById("lever-grid");
+  KNOBS.forEach((knob, idx) => {
+    const row = document.createElement("div");
+    row.className = "lever-row";
+    row.innerHTML = `
+      <div class="lever-header">
+        <span class="lever-name">${knob.label}</span>
+        <span class="lever-knob-name">${knob.knob} (${knob.suffix})</span>
+      </div>
+      <div class="scenario-knobs">
+        ${["conservative","midpoint","optimistic"].map(sc => `
+          <div class="knob ${sc.slice(0,3) === 'con' ? 'cons' : sc.slice(0,3)}">
+            <label>${sc.charAt(0).toUpperCase() + sc.slice(1)}</label>
+            <input type="number" data-scenario="${sc}" data-lever="${knob.lever}" data-key="${knob.key}"
+                   value="${state.scenarios[sc][knob.lever][knob.key]}" step="0.05">
+          </div>
+        `).join("")}
+      </div>`;
+    grid.appendChild(row);
+  });
+  grid.querySelectorAll("input[data-scenario]").forEach(inp => {
+    inp.addEventListener("input", () => {
+      const sc = inp.dataset.scenario, lever = inp.dataset.lever, key = inp.dataset.key;
+      state.scenarios[sc][lever][key] = parseFloat(inp.value) || 0;
+      recalc();
+    });
+  });
+}
+
+function readInputs() {
+  return {
+    name:               document.getElementById("i_name").value.trim(),
+    short_name:         document.getElementById("i_short").value.trim(),
+    ntd_id:             document.getElementById("i_ntd").value.trim(),
+    city:               document.getElementById("i_city").value.trim(),
+    state:              document.getElementById("i_state").value.trim(),
+    competitor:         document.getElementById("i_competitor").value.trim(),
+    doctitle:           document.getElementById("i_doctitle").value.trim(),
+    annual_ridership:   parseFloat(document.getElementById("i_ridership").value) || 0,
+    annual_vh:          parseFloat(document.getElementById("i_vh").value) || 0,
+    annual_calls:       parseFloat(document.getElementById("i_calls").value) || 0,
+    current_otp:        parseFloat(document.getElementById("i_current_otp").value) || 0,
+    cost_per_vh:        parseFloat(document.getElementById("cost_vh").value) || 0,
+    cost_per_call:      parseFloat(document.getElementById("cost_call").value) || 0,
+    otp_window:         parseInt(document.getElementById("otp_window").value, 10) || 15,
+    penalize_early:     document.getElementById("penalize_early").checked,
+    service_types:      document.getElementById("i_service").value.split(","),
+  };
+}
+
+function fmtUSD(n) {
+  n = Math.max(0, n);
+  if (n >= 1e6) return `$${(n / 1e6).toFixed(2)}M`;
+  if (n >= 1e3) return `$${Math.round(n / 1e3).toLocaleString()}K`;
+  return `$${Math.round(n).toLocaleString()}`;
+}
+
+let leverChart;
+function recalc() {
+  const inputs = readInputs();
+  const results = {};
+  ["conservative","midpoint","optimistic"].forEach(sc => {
+    results[sc] = calculate(inputs, state.scenarios[sc]);
+  });
+
+  document.querySelectorAll('[data-y1]').forEach(el => {
+    const sc = ({cons:"conservative",mid:"midpoint",opt:"optimistic"})[el.dataset.y1];
+    el.textContent = fmtUSD(results[sc].total.year1);
+  });
+  document.querySelectorAll('[data-lr]').forEach(el => {
+    const sc = ({cons:"conservative",mid:"midpoint",opt:"optimistic"})[el.dataset.lr];
+    el.textContent = fmtUSD(results[sc].total.long_run);
+  });
+  document.querySelectorAll('[data-cum]').forEach(el => {
+    const sc = ({cons:"conservative",mid:"midpoint",opt:"optimistic"})[el.dataset.cum];
+    el.textContent = `5-yr cumulative ${fmtUSD(results[sc].total.long_run * 5)}`;
+  });
+
+  document.getElementById("bar-y1").textContent  = fmtUSD(results.midpoint.total.year1);
+  document.getElementById("bar-lr").textContent  = fmtUSD(results.midpoint.total.long_run);
+  document.getElementById("bar-cum").textContent = fmtUSD(results.midpoint.total.long_run * 5);
+
+  drawChart(results);
+  document.getElementById("yaml-output").textContent = renderYaml(inputs, results);
+}
+
+function drawChart(results) {
+  const ctx = document.getElementById("leverChart").getContext("2d");
+  const labels = ["Optimization", "Self-Serve", "AI Voice", "Commingling", "Open Fleet"];
+  const dsFor = (sc, color) => ({
+    label: sc.charAt(0).toUpperCase() + sc.slice(1),
+    data: ["optimization","self_serve","ai_voice","commingling","open_fleet"]
+            .map(k => Math.max(0, results[sc].levers[k].year1)),
+    backgroundColor: color, borderRadius: 6, borderSkipped: false,
+  });
+  const data = { labels, datasets: [
+    dsFor("conservative", "rgba(107, 45, 107, 0.55)"),
+    dsFor("midpoint",     "rgba(74, 21, 75, 0.95)"),
+    dsFor("optimistic",   "rgba(124, 58, 237, 0.65)"),
+  ]};
+  const opts = {
+    responsive: true, maintainAspectRatio: false,
+    plugins: {
+      title: { display: true, text: "Year-1 Contribution by Lever",
+               color: "#4A154B", font: { size: 14, weight: "700" }, padding: { bottom: 12 } },
+      legend: { position: "bottom", labels: { boxWidth: 12, padding: 14, font: { size: 12 } } },
+      tooltip: { callbacks: { label: c => `${c.dataset.label}: ${fmtUSD(c.raw)}` } },
+    },
+    scales: {
+      x: { grid: { display: false }, ticks: { color: "#475569", font: { weight: "600" } } },
+      y: { grid: { color: "#E2E8F0" }, ticks: { color: "#475569", callback: v => fmtUSD(v) } },
+    },
+  };
+  if (leverChart) { leverChart.data = data; leverChart.options = opts; leverChart.update(); }
+  else { leverChart = new Chart(ctx, { type: "bar", data, options: opts }); }
+}
+
+function renderYaml(inputs, results) {
+  const lines = [
+    "agency:",
+    `  name: ${JSON.stringify(inputs.name)}`,
+    `  short_name: ${JSON.stringify(inputs.short_name)}`,
+    `  ntd_id: ${JSON.stringify(inputs.ntd_id)}`,
+    `  city: ${JSON.stringify(inputs.city)}`,
+    `  state: ${JSON.stringify(inputs.state)}`,
+    `  service_types: [${inputs.service_types.map(s => JSON.stringify(s)).join(", ")}]`,
+    "operational:",
+    `  annual_ridership: ${inputs.annual_ridership}`,
+    `  annual_vehicle_hours: ${inputs.annual_vh}`,
+    `  annual_call_volume: ${inputs.annual_calls}`,
+    `  cost_per_vehicle_hour: ${inputs.cost_per_vh}`,
+    `  cost_per_call: ${inputs.cost_per_call}`,
+    `  current_otp_pct: ${inputs.current_otp}`,
+    "strategic:",
+    `  competitor: ${JSON.stringify(inputs.competitor)}`,
+    "assumptions:",
+    `  cost_per_vehicle_hour: ${inputs.cost_per_vh}`,
+    `  cost_per_call: ${inputs.cost_per_call}`,
+    `  otp_window_minutes: ${inputs.otp_window}`,
+    `  penalize_early_arrivals: ${inputs.penalize_early}`,
+    "  lever_overrides:",
+  ];
+  KNOBS.forEach(knob => {
+    const tag = `${knob.lever}.${knob.key}`;
+    lines.push(`    ${tag.replace('.', ': { ')}: { conservative: ${state.scenarios.conservative[knob.lever][knob.key]}, midpoint: ${state.scenarios.midpoint[knob.lever][knob.key]}, optimistic: ${state.scenarios.optimistic[knob.lever][knob.key]} }`);
+  });
+  lines.push("");
+  lines.push(`# Live calculation summary @ ${new Date().toLocaleString()}`);
+  lines.push(`#   Conservative: Y1 ${fmtUSD(results.conservative.total.year1)}, LR ${fmtUSD(results.conservative.total.long_run)}`);
+  lines.push(`#   Midpoint:     Y1 ${fmtUSD(results.midpoint.total.year1)}, LR ${fmtUSD(results.midpoint.total.long_run)}`);
+  lines.push(`#   Optimistic:   Y1 ${fmtUSD(results.optimistic.total.year1)}, LR ${fmtUSD(results.optimistic.total.long_run)}`);
+  return lines.join("\n");
+}
+
+// =============================================================================
+// Action wiring
+// =============================================================================
+
+function copyYaml() {
+  const text = document.getElementById("yaml-output").textContent;
+  navigator.clipboard.writeText(text).then(() => {
+    [document.getElementById("copy-btn"), document.getElementById("copy-yaml-btn")].forEach(b => {
+      const orig = b.textContent;
+      b.textContent = "Copied ✓";
+      setTimeout(() => b.textContent = orig, 1500);
+    });
+  });
+}
+document.getElementById("copy-btn").addEventListener("click", copyYaml);
+document.getElementById("copy-yaml-btn").addEventListener("click", copyYaml);
+
+document.getElementById("generate-pdf-btn").addEventListener("click", () => {
+  const inputs = readInputs();
+  const yamlBlob = document.getElementById("yaml-output").textContent;
+  if (typeof window.cowork === "undefined" || !window.cowork.sendPrompt) {
+    alert("This artifact's Generate-PDF button uses Cowork's sendPrompt; copy the YAML and run the report build manually.");
+    return;
+  }
+  const prompt = (
+    `Generate a Spare-branded paratransit ROI PDF for ${inputs.name} (${inputs.short_name}, NTD ID ${inputs.ntd_id}, ${inputs.city}, ${inputs.state}). ` +
+    `Use the canonical 12-section structure (Cover, Executive Summary, Current State, Methodology, Fleet, Detailed Sim Report 5a-5d, Answering Key Question, Risk Assessment, ROI Summary, Conclusions, Sources, Disclaimer) and Chris Adams' bundled report template. ` +
+    `Use the following YAML profile + assumption overrides verbatim:\n\n\`\`\`yaml\n${yamlBlob}\n\`\`\`\n\n` +
+    `Save the PDF to /Users/oskar/Library/Application Support/Claude/local-agent-mode-sessions/.../outputs/${inputs.short_name.replace(/[^A-Za-z0-9]/g,'_')}_Spare_Paratransit_ROI_<YYYYMMDD>.pdf and open it.`
+  );
+  window.cowork.sendPrompt(prompt);
+});
+
+// Preset pills (bulk reset / aggressive / conservative)
+document.getElementById("preset-default").addEventListener("click", () => applyPreset(DEFAULTS, "preset-default"));
+document.getElementById("preset-aggressive").addEventListener("click", () => {
+  const p = JSON.parse(JSON.stringify(DEFAULTS));
+  p.midpoint.optimization.improvement_percent = 13;
+  p.midpoint.self_serve.app_adoption_long_run = 0.55;
+  p.midpoint.ai_voice.ai_eligible_percent = 0.72;
+  applyPreset(p, "preset-aggressive");
+});
+document.getElementById("preset-conservative").addEventListener("click", () => {
+  const p = JSON.parse(JSON.stringify(DEFAULTS));
+  p.midpoint.optimization.improvement_percent = 7;
+  p.midpoint.self_serve.app_adoption_long_run = 0.35;
+  p.midpoint.ai_voice.ai_eligible_percent = 0.55;
+  applyPreset(p, "preset-conservative");
+});
+function applyPreset(p, activeId) {
+  state.scenarios = JSON.parse(JSON.stringify(p));
+  document.querySelectorAll("input[data-scenario]").forEach(inp => {
+    const sc = inp.dataset.scenario, lever = inp.dataset.lever, key = inp.dataset.key;
+    inp.value = state.scenarios[sc][lever][key];
+  });
+  document.querySelectorAll(".preset-pill").forEach(b => b.classList.remove("active"));
+  document.getElementById(activeId).classList.add("active");
+  recalc();
+}
+
+["i_name","i_short","i_ntd","i_city","i_state","i_competitor","i_doctitle",
+ "i_ridership","i_vh","i_calls","i_current_otp","i_service",
+ "cost_vh","cost_call","otp_window","penalize_early"].forEach(id => {
+  const el = document.getElementById(id);
+  el.addEventListener("input", recalc);
+  el.addEventListener("change", recalc);
+});
+
+buildLeverRows();
+recalc();
+</script>
+</body>
+</html>
