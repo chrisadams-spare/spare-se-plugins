@@ -878,20 +878,60 @@ function copyYaml() {
 document.getElementById("copy-btn").addEventListener("click", copyYaml);
 document.getElementById("copy-yaml-btn").addEventListener("click", copyYaml);
 
-document.getElementById("generate-pdf-btn").addEventListener("click", () => {
-  const inputs = readInputs();
+document.getElementById("generate-pdf-btn").addEventListener("click", async () => {
+  const btn = document.getElementById("generate-pdf-btn");
   const yamlBlob = document.getElementById("yaml-output").textContent;
-  if (typeof window.cowork === "undefined" || !window.cowork.sendPrompt) {
-    alert("This artifact's Generate-PDF button uses Cowork's sendPrompt; copy the YAML and run the report build manually.");
+  const origLabel = btn.textContent;
+
+  // Status helper
+  function setStatus(msg, busy) {
+    btn.textContent = msg;
+    btn.disabled = !!busy;
+    btn.style.opacity = busy ? "0.7" : "1";
+  }
+
+  if (typeof window.cowork === "undefined" || !window.cowork.callMcpTool) {
+    // No Cowork bridge available (running outside Cowork). Trigger a YAML
+    // download so the user has something useful.
+    const blob = new Blob([yamlBlob], { type: "text/yaml" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${(document.getElementById("i_short").value || "agency").replace(/[^A-Za-z0-9]/g, "_")}_assumptions.yaml`;
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    setStatus("YAML downloaded ✓", false);
+    setTimeout(() => setStatus(origLabel, false), 2200);
     return;
   }
-  const prompt = (
-    `Generate a Spare-branded paratransit ROI PDF for ${inputs.name} (${inputs.short_name}, NTD ID ${inputs.ntd_id}, ${inputs.city}, ${inputs.state}). ` +
-    `Use the canonical 12-section structure (Cover, Executive Summary, Current State, Methodology, Fleet, Detailed Sim Report 5a-5d, Answering Key Question, Risk Assessment, ROI Summary, Conclusions, Sources, Disclaimer) and Chris Adams' bundled report template. ` +
-    `Use the following YAML profile + assumption overrides verbatim:\n\n\`\`\`yaml\n${yamlBlob}\n\`\`\`\n\n` +
-    `Save the PDF to /Users/oskar/Library/Application Support/Claude/local-agent-mode-sessions/.../outputs/${inputs.short_name.replace(/[^A-Za-z0-9]/g,'_')}_Spare_Paratransit_ROI_<YYYYMMDD>.pdf and open it.`
-  );
-  window.cowork.sendPrompt(prompt);
+
+  setStatus("Generating PDF…", true);
+  try {
+    const result = await window.cowork.callMcpTool(
+      "mcp__encore-engine__generate_roi_pdf",
+      { profile_yaml: yamlBlob }
+    );
+    // result.content[0].text is JSON-encoded by the MCP server
+    const inner = JSON.parse(result.content[0].text);
+    if (inner.error) throw new Error(inner.error);
+    setStatus(`PDF: ${inner.pdf_path.split("/").pop()} ✓`, false);
+    // Show the View link in the action bar
+    const actions = btn.parentElement;
+    const existing = document.getElementById("view-pdf-link");
+    if (existing) existing.remove();
+    const link = document.createElement("a");
+    link.id = "view-pdf-link";
+    link.href = "computer://" + inner.pdf_path;
+    link.textContent = "View PDF →";
+    link.className = "btn btn-secondary";
+    link.style.textDecoration = "none";
+    actions.insertBefore(link, btn);
+    setTimeout(() => setStatus(origLabel, false), 2500);
+  } catch (e) {
+    setStatus(`✗ ${e.message || "Generation failed"}`, false);
+    console.error(e);
+    setTimeout(() => setStatus(origLabel, false), 4000);
+  }
 });
 
 // Preset pills (bulk reset / aggressive / conservative)

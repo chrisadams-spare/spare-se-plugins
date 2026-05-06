@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "encore-engine": {
+      "command": "python3",
+      "args": ["${CLAUDE_PLUGIN_ROOT}/mcp-servers/encore-engine/server.py"],
+      "description": "Encore engine: generate canonical 12-section ROI PDFs from a profile YAML. One tool: generate_roi_pdf(profile_yaml, out_dir?). Uses encore.lib.roi_engine + scenarios + report_template (Chris Adams' canonical template with Spare-brand polish)."
+    }
+  }
+}
