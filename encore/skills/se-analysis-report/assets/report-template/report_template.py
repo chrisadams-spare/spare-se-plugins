@@ -73,6 +73,7 @@ def _register_brand_fonts():
         "medium":   ("Poppins-Medium", "Poppins-Medium.ttf"),
         "semibold": ("Poppins-SemiBold", "Poppins-SemiBold.ttf"),
         "bold":     ("Poppins-Bold", "Poppins-Bold.ttf"),
+        "italic":   ("Poppins-Italic", "Poppins-Italic.ttf"),
     }
     out = {}
     try:
@@ -109,6 +110,7 @@ FONT_REGULAR  = _BRAND_FONTS["regular"]
 FONT_MEDIUM   = _BRAND_FONTS["medium"]
 FONT_SEMIBOLD = _BRAND_FONTS["semibold"]
 FONT_BOLD     = _BRAND_FONTS["bold"]
+FONT_ITALIC   = _BRAND_FONTS["italic"]
 
 
 # =============================================================================
@@ -231,7 +233,7 @@ def get_styles():
 
     styles.add(ParagraphStyle(
         name='CoverFooterText',
-        fontName='Helvetica-Oblique',
+        fontName=FONT_ITALIC,
         fontSize=9,
         leading=12,
         textColor=HexColor('#90A4AE'),
@@ -289,7 +291,7 @@ def get_styles():
     # --- Captions (italic gray, centered — HART table caption style) ---
     styles.add(ParagraphStyle(
         name='Caption',
-        fontName='Helvetica-Oblique',
+        fontName=FONT_ITALIC,
         fontSize=8,
         leading=10,
         textColor=CAPTION_TEXT,
@@ -384,7 +386,7 @@ def get_styles():
 
     styles.add(ParagraphStyle(
         name='KPISublabel',
-        fontName='Helvetica-Oblique',
+        fontName=FONT_ITALIC,
         fontSize=7.5,
         leading=10,
         textColor=POSITIVE_GREEN,
@@ -458,7 +460,7 @@ def get_styles():
     # --- Source attribution ---
     styles.add(ParagraphStyle(
         name='SourceAttribution',
-        fontName='Helvetica-Oblique',
+        fontName=FONT_ITALIC,
         fontSize=8,
         leading=10,
         textColor=SECONDARY_TEXT,
@@ -582,8 +584,13 @@ def _draw_footer(canvas_obj, doc):
 
 
 def cover_page_template(canvas_obj, doc):
-    """Template for the cover page — no header bar or footer (cover has its own layout)."""
-    pass
+    """Full-bleed dark Spare navy background for the cover page."""
+    canvas_obj.saveState()
+    canvas_obj.setFillColor(SPARE_NAVY)
+    canvas_obj.rect(0, 0, doc.pagesize[0], doc.pagesize[1], stroke=0, fill=1)
+    canvas_obj.restoreState()
+
+
 
 
 def interior_page_template(canvas_obj, doc):
@@ -876,8 +883,8 @@ def build_cover_page(agency_name, title="Simulation &\nROI Analysis",
     )
     full_cover.setStyle(TableStyle([
         ('BACKGROUND', (0, 0), (-1, -1), SPARE_NAVY),
-        ('LEFTPADDING', (0, 0), (-1, -1), 20),
-        ('RIGHTPADDING', (0, 0), (-1, -1), 20),
+        ('LEFTPADDING', (0, 0), (-1, -1), 0),
+        ('RIGHTPADDING', (0, 0), (-1, -1), 0),
         ('TOPPADDING', (0, 0), (-1, -1), 2),
         ('BOTTOMPADDING', (0, 0), (-1, -1), 2),
         ('VALIGN', (0, 0), (-1, -1), 'TOP'),

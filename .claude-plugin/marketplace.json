@@ -37,7 +37,7 @@
       "name": "encore",
       "source": "./encore",
       "description": "End-to-end ROI analyses for transit prospects: friendly agency-intake gathers an NTD-grounded baseline (live FTA Socrata + bundled fallback), saves a YAML profile, and every downstream skill reads from it. Local 5-lever calculation engine matched to DS-tool to the cent. Two PDF paths: a quick HART-style local renderer (download-report), or the consulting-grade se-analysis-report (originally authored by Chris Adams, now bundled into encore) for high-stakes RFP / city-official deliverables. No DS-tool auth required for the standard flow.",
-      "version": "0.7.1",
+      "version": "0.7.2",
       "category": "solutions-engineering",
       "keywords": [
         "roi",
