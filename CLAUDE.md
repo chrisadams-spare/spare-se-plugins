@@ -235,3 +235,32 @@ prospect call coming up
 ```
 
 When adding a fourth plugin, think about whether it slots into this chain or starts a new one. Document the handoff in both READMEs and both Notion pages.
+
+## Branded PDF rendering — one canonical template, no custom code
+
+Every PDF this repo generates routes through one canonical template:
+
+    encore/skills/se-analysis-report/assets/report-template/report_template.py
+
+That template was originally authored by **Chris Adams** (chris.adams@spare.com), developed through the real HART (Hillsborough Area Regional Transit) engagement that produced the HART Simulation Report V8 visual benchmark. It encodes Spare's exact brand colors, typography, table styles, callout boxes, KPI rows, and cover-page layout.
+
+**Hard rule for any new plugin or skill that produces a branded PDF:**
+
+1. Import the canonical template via `encore/lib/pdf_report.py`'s loader pattern, or directly with `sys.path.insert(0, '<plugin>/skills/se-analysis-report/assets/report-template')`.
+2. Use ONLY the template's building blocks: `create_document`, `cover_page_template`, `interior_page_template`, `build_cover_page`, `section_heading`, `section_divider`, `body_text`, `bullet_list`, `build_data_table`, `build_callout_box`, `build_math_callout`, `build_kpi_row`, `build_kpi_comparison_row`, `build_rfp_traceability_table`, `build_day_type_table`, `source_attribution`.
+3. Do NOT define your own ReportLab styles, colors, page templates, headers, or footers anywhere in the repo. If the canonical template doesn't have what you need, extend the template (in a PR that bumps encore's version), don't bypass it.
+4. Always credit Chris Adams in the renderer's docstring, the skill's frontmatter description, the per-plugin README's attribution section, and the Notion page for the plugin.
+
+**Why this is non-negotiable:** every report that goes to a Spare prospect must be visually consistent. Custom ReportLab code has produced inconsistent, off-brand output every time it's been tried. The template is the single source of visual truth.
+
+When adding a new top-level plugin that produces PDFs, your two options are:
+- Depend on encore (require it to be installed alongside) and call `encore.lib.pdf_report.render_report`
+- Copy the template into your plugin's assets folder under the same path structure (and credit Chris in your plugin's README + Notion page)
+
+The first is preferred for any plugin that lives inside this marketplace; the second is only for plugins distributed outside the marketplace where encore can't be assumed.
+
+## Voice and brand
+
+- Spare brand colors: see `encore/skills/se-analysis-report/assets/brand-style/spare-brand-guide.md`. Steel blue / navy palette is calibrated to HART V8 (the canonical visual benchmark). Spare's general brand guide separately documents the purple palette for non-HART contexts; if a future report is meant to use Spare's purple instead of HART's blue, the canonical template needs a colorway parameter — extend the template, don't fork it.
+- Voice rules from the brand guide apply to every customer-facing string the renderer produces. No em-dashes (the YAML frontmatter validator rejects them and the writing guide bans them in customer text). Lead customer-facing comments with `Spare` or `Spare's` where natural.
+- The skill body of `se-analysis-report` includes the full prompt-pattern playbook (`encore/skills/se-analysis-report/references/prompt-patterns.md`). Read it when authoring any new content that will be rendered through the template.
