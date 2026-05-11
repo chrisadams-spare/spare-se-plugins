@@ -1,6 +1,6 @@
 ---
 name: roi-detailed
-description: Run an Advanced Mode ROI analysis from a real trip-manifest CSV. Use when the SE says "run an advanced ROI", "I have a CSV for [agency]", "analyze this CSV", "do a detailed ROI from this manifest", or uploads a trip-manifest CSV. Auto-detects column roles (heuristic + optional Claude tiebreaker), aggregates per day type, computes BPVH/OTP from real trips, merges into the agency profile, then runs the full canonical multi-scenario report. Mirrors DS-tool Advanced Mode without DS auth.
+description: PRIMARY ENTRY POINT for any CSV-driven ROI analysis. Use ONLY when the SE has uploaded a trip-manifest CSV and wants a full ROI report. Exact user phrases that trigger this skill: 'run an advanced ROI', 'I have a CSV for [agency]', 'analyze this trip manifest', 'do an advanced ROI from this CSV file', or any user message that includes a CSV file path or CSV upload alongside an ROI request. DO NOT use this skill if the SE has no CSV (route to roi-quick instead). DO NOT use this skill if another skill is already running on the same prompt; one CSV produces one report. This skill chains internally: csv_ingest -> profile merge -> generate_roi_pdf MCP tool. It does NOT also call download-report or se-analysis-report separately - the PDF render happens inside this chain via the bundled encore-engine MCP server.
 ---
 
 # ROI Detailed (Advanced Mode)

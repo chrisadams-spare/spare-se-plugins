@@ -1,6 +1,6 @@
 ---
 name: se-analysis-report
-description: Build consulting-grade simulation analysis and ROI reports for transit agency prospects. Use when the user mentions a simulation report, ROI analysis, agency analysis, paratransit analysis, NTD data, cost-per-trip analysis, BPVH calculations, or preparing a deliverable for city officials. Originally authored by Chris Adams (chris.adams@spare.com); bundled into encore as the consulting-grade renderer alongside the lighter-weight roi-quick + download-report flow.
+description: Build a consulting-grade simulation analysis and ROI report when the SE has Spare Engine SIMULATION DATA (BPVH per day type, OTP results, trip counts from actual sim runs). DO NOT use this skill for profile-only or NTD-only analyses (route to download-report). DO NOT use this skill for CSV-driven analyses (route to roi-detailed). Originally authored by Chris Adams (chris.adams@spare.com); bundled into encore as the consulting-grade renderer that requires sim outputs alongside the YAML profile. Exact user phrases: 'build a sim report', 'I have BPVH results from a Spare Engine run', 'turn my sim output into a deliverable'.
 ---
 
 # SE Analysis Report Builder

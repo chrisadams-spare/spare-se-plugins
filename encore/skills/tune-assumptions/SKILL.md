@@ -1,6 +1,6 @@
 ---
 name: tune-assumptions
-description: Open the interactive Customize Assumptions tuner — a Spare-branded Cowork artifact with sliders for cost/VH, cost/call, OTP window, penalize-early-arrivals, plus per-lever Conservative/Midpoint/Optimistic knobs (productivity, app adoption, AI eligibility, fleet reduction, TNC cost). Live multi-scenario ROI updates as the user slides; bar chart shows per-lever Year-1 contribution. Generate-PDF button triggers the full canonical 12-section ROI report. Use when the user says "tune assumptions", "customize the assumptions", "open the ROI tuner", "I want sliders for the levers", "let me change the productivity %", "show the live ROI calculator". Mirrors DS-tool's Customize Assumptions surface.
+description: Open the interactive Customize Assumptions tuner as a Spare-branded Cowork artifact (sliders for cost/VH, cost/call, OTP window, penalize-early-arrivals, plus per-lever Conservative/Midpoint/Optimistic knobs). Live multi-scenario calc; Generate-PDF button calls the encore-engine MCP server to render the canonical report. DO NOT use this skill when the SE is doing a fast headline calc (route to roi-quick) or wants a one-shot PDF without tuning (route to download-report). Exact user phrases: 'tune assumptions', 'open the ROI tuner', 'customize the assumptions', 'I want sliders for the levers', 'show the live ROI calculator'.
 ---
 
 # Tune Assumptions

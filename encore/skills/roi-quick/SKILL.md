@@ -1,6 +1,6 @@
 ---
 name: roi-quick
-description: Run the standard ROI calculation against a saved prospect profile and present headline numbers in chat. Use when the user says "run the ROI", "give me the headline numbers", "what does Conservative look like", "run quick ROI for [agency]", "calculate ROI for [prospect]". Reads the YAML profile that agency-intake produced; if no profile exists, hands off to intake first. No DS-tool auth required - uses the local engine.
+description: Print headline ROI numbers in chat from a saved YAML profile. CHAT OUTPUT ONLY - does NOT produce a PDF. Exact user phrases: 'run the quick ROI', 'give me the headline numbers', 'what's the midpoint look like', 'show me the ROI for [agency]' (when NO CSV is attached and the user did not ask for a PDF). DO NOT use this skill if the SE uploaded a CSV (route to roi-detailed). DO NOT use this skill if the SE asked for a PDF / report / deliverable (route to download-report). DO NOT use this skill if the SE wants to tune assumptions (route to tune-assumptions). This skill is for fast chat exploration; the user typically chains to download-report afterwards if they want the PDF.
 ---
 
 # ROI Quick

@@ -1,6 +1,6 @@
 ---
 name: download-report
-description: Generate a branded ROI PDF for a prospect. Hands off to the bundled se-analysis-report skill (originally authored by Chris Adams) which produces the full consulting-grade deliverable using Spare's canonical report template with Poppins typography and the purple brand palette. Use when the user says "download the ROI", "give me the PDF", "save the analysis", "render the deck", "build the deliverable". Chains naturally from roi-quick after a calculation.
+description: Render the canonical 12-section Spare-branded ROI PDF from an existing prospect profile, via the bundled encore-engine MCP server's generate_roi_pdf tool. Exact user phrases: 'download the ROI', 'give me the PDF', 'save the analysis as a PDF', 'render the deliverable' (when the SE already has a profile and just wants the PDF, with NO CSV upload). DO NOT use this skill if the SE uploaded a CSV - roi-detailed handles the CSV ingest + PDF render in one chain. DO NOT use this skill if the SE has not yet run agency-intake or doesn't have a profile saved (route to agency-intake first). This skill is the standalone PDF entry point; it is also chained from roi-quick when the user accepts the headline numbers and then asks for the PDF.
 ---
 
 # Download Report
