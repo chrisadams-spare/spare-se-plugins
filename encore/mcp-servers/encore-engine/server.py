@@ -822,11 +822,19 @@ def _build_canonical_report(tmpl, out_path, agency_name, short_name, agency, op,
     ))
     elements.append(Spacer(1, 8))
 
-    # 5-card hero. OTP Lift is shown only when STAR-specific OTP is available;
-    # otherwise we substitute Vehicle Hours Saved/Year — an always-measurable
-    # outcome that doesn't require a baseline OTP figure.
+    # 5-card hero. OTP Lift uses a Spare deployment target that scales with the
+    # agency's baseline: 92% for agencies starting in the 70s/low 80s, lifted to
+    # the agency's-baseline-plus-5 for already-strong agencies (90%+ baseline).
+    # The profile's `assumptions.spare_target_otp_pct` overrides this default.
+    # When no OTP is available, the tile substitutes VRH Saved/Year -- the
+    # always-measurable outcome.
     if current_otp and current_otp < 100:
-        otp_tile = (f"+{int(92 - current_otp)} pts", "OTP Lift")
+        target_otp = (asm.get("spare_target_otp_pct")
+                      if isinstance(asm, dict) else None)
+        if not target_otp:
+            target_otp = max(current_otp + 5, 92)
+        otp_lift = max(0, int(round(target_otp - current_otp)))
+        otp_tile = (f"+{otp_lift} pts", "OTP Lift")
     else:
         otp_tile = (fmt_int(vh_saved), "VRH Saved / Year")
 
@@ -1058,9 +1066,13 @@ def _build_canonical_report(tmpl, out_path, agency_name, short_name, agency, op,
         ["Cost per call", fmt_usd(cost_per_call, 2) + star("cost_per_call"),
          ("Industry default" if "cost_per_call" in assumed_values else "Agency-provided"),
          (assumed_values.get("cost_per_call", "Agency-provided"))],
-        ["Current STAR OTP", (f"{current_otp:.0f}%" if current_otp else "Not measured for STAR") + star("current_otp_pct"),
-         ("Industry default" if "current_otp_pct" in assumed_values else "Agency-provided"),
-         (assumed_values.get("current_otp_pct", "Agency-provided"))],
+        ["Current STAR OTP",
+         (f"{current_otp:.0f}%" + (f" ({op.get('otp_window_minutes')}-min window)" if op.get('otp_window_minutes') else "")
+          if current_otp else "Not measured for STAR") + star("current_otp_pct"),
+         ("Industry default" if "current_otp_pct" in assumed_values else "Agency-published"),
+         (assumed_values.get("current_otp_pct")
+          if "current_otp_pct" in assumed_values
+          else (op.get("notes_on_otp", "").strip() or "Agency-published"))],
         ["Projected BPVH (Midpoint)", f"{proj_bpvh:.2f}",
          "Derived from engine",
          "Current BPVH × (1 + Midpoint productivity-improvement %)"],
