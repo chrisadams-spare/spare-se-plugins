@@ -475,6 +475,38 @@ def _build_canonical_report(tmpl, out_path, agency_name, short_name, agency, op,
             bold_first_col=True,
         ))
 
+    # NEW: 3-year NTD historical trend table (when provided)
+    ntd_hist = op.get("ntd_historical") or []
+    if ntd_hist:
+        elements.append(Spacer(1, 14))
+        elements.append(tmpl.section_heading("Three-Year NTD Trend", level=2))
+        hist_rows = []
+        for h in ntd_hist:
+            hist_rows.append([
+                str(h.get("year", "—")),
+                fmt_int(h.get("do_trips", 0)),
+                fmt_int(h.get("do_vrh", 0)),
+                f"{h.get('do_bpvh', 0):.2f}",
+                fmt_int(h.get("tx_trips", 0)),
+                fmt_int(h.get("tx_vrh", 0)),
+                f"{h.get('tx_bpvh', 0):.2f}",
+                fmt_int(h.get("combined_trips", 0)),
+            ])
+        first, last = ntd_hist[0], ntd_hist[-1]
+        delta_pct = (last.get("combined_trips", 0) / max(1, first.get("combined_trips", 1)) - 1) * 100
+        elements.extend(tmpl.build_data_table(
+            headers=["Year", "DO Trips", "DO VRH", "DO BPVH", "TX Trips", "TX VRH", "TX BPVH", "Combined Trips"],
+            rows=hist_rows,
+            col_widths=[0.6 * 72, 0.85 * 72, 0.85 * 72, 0.7 * 72, 0.85 * 72, 0.85 * 72, 0.7 * 72, 1.05 * 72],
+            caption=f"FTA NTD Annual Data — Demand Response, {first.get('year')}-{last.get('year')}. Combined ridership change: +{delta_pct:.0f}%.",
+            table_num=3,
+            bold_first_col=True,
+        ))
+        trend = op.get("trend_observations")
+        if trend:
+            elements.append(Spacer(1, 6))
+            elements.append(tmpl.body_text(f"<i>{trend.strip()}</i>"))
+
     # Key observations
     elements.append(Spacer(1, 14))
     elements.append(tmpl.section_heading("Key Observations", level=2))
@@ -501,13 +533,24 @@ def _build_canonical_report(tmpl, out_path, agency_name, short_name, agency, op,
             + ". " + (competitor_notes if competitor_notes else
                        "Migration off the incumbent is a standing modernization priority.")
         )
-    if current_otp and current_otp < 92:
+    # OTP - prefer notes_on_otp if provided (richer context than a single number)
+    otp_notes = op.get("notes_on_otp")
+    if otp_notes:
+        observations.append(f"<b>On-time performance context.</b> {otp_notes.strip()}")
+    elif current_otp and current_otp < 92:
         observations.append(
             f"<b>OTP at {current_otp:.0f}%{star('current_otp_pct')}</b> sits below the 92% threshold most "
             f"agencies target. Spare projections place {short_name} at 94-96% within 90 days of "
             f"deployment, driven by real-time traffic-aware dispatching."
         )
     elements.extend(tmpl.bullet_list(observations))
+
+    # Recent strategic initiatives (when provided)
+    recent = strategic.get("recent_initiatives") or []
+    if recent:
+        elements.append(Spacer(1, 12))
+        elements.append(tmpl.section_heading("Recent Strategic Initiatives", level=2))
+        elements.extend(tmpl.bullet_list(recent))
 
     elements.append(Spacer(1, 12))
     elements.append(tmpl.build_opportunity_callout(
