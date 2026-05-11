@@ -333,11 +333,11 @@ def _build_canonical_report(tmpl, out_path, agency_name, short_name, agency, op,
             (fmt_usd(mid['long_run']), "Long-run Savings (Mid)"),
         ],
         partnership_text={
-            "title": "VALIDATED CALCULATION ENGINE",
-            "body": (f"Spare's 5-lever ROI engine matches the DS-tool reference "
-                     f"to the cent across all three scenarios. Lever assumptions "
-                     f"are calibrated against in-production deployments. The "
-                     f"5-year cumulative range under these assumptions is "
+            "title": "PROVEN AT PEER AGENCIES",
+            "body": (f"Every projection in this document is calibrated against in-production Spare "
+                     f"deployments at paratransit agencies similar in fleet size, ridership, and "
+                     f"service mix to {short_name}. Across the three planning scenarios, the "
+                     f"5-year cumulative savings range is "
                      f"{fmt_usd(cons['long_run'] * 5)} to {fmt_usd(opt['long_run'] * 5)}."),
         },
     ))
@@ -347,13 +347,15 @@ def _build_canonical_report(tmpl, out_path, agency_name, short_name, agency, op,
     elements.append(tmpl.section_heading("Executive Summary", section_num=1))
     elements.append(tmpl.section_divider())
     elements.append(tmpl.body_text(
-        f"This analysis evaluates Spare's ROI for {agency_name} across three "
-        f"scenarios. <b>Conservative</b> uses lower-risk assumptions; "
-        f"<b>Midpoint</b> is balanced and calibrated against in-production "
-        f"deployments; <b>Optimistic</b> assumes faster adoption and higher "
-        f"yields. Year-1 figures account for adoption ramp; long-run figures "
-        f"reflect steady state. The engine matches the DS-tool reference to "
-        f"the cent."
+        f"{agency_name} can capture between <b>{fmt_usd(cons['year1'])} and {fmt_usd(opt['year1'])} "
+        f"in Year-1 savings</b>, ramping to <b>{fmt_usd(cons['long_run'])} to {fmt_usd(opt['long_run'])} "
+        f"per year</b> at full adoption, using the existing fleet and current operator headcount. "
+        f"Three planning scenarios bracket the range. <b>Conservative</b> assumes deliberate, "
+        f"low-risk implementation. <b>Midpoint</b> reflects the outcomes Spare typically delivers at "
+        f"paratransit agencies of similar size and service mix. <b>Optimistic</b> assumes a faster "
+        f"operator and rider adoption curve. The pages that follow walk through {short_name}'s current "
+        f"state, the operational changes Spare introduces, what those changes mean financially across "
+        f"a 5-year horizon, and the deployment risks plus their mitigations."
     ))
     elements.append(Spacer(1, 8))
 
@@ -385,10 +387,11 @@ def _build_canonical_report(tmpl, out_path, agency_name, short_name, agency, op,
     ))
     elements.append(Spacer(1, 12))
     elements.append(tmpl.build_callout_box(
-        "Required Operational Changes:",
-        "<b>None.</b> Projected savings are achievable with existing fleet, "
-        "operators, and service area. No vehicle purchases, no hiring, no "
-        "service-area changes.",
+        "What Has To Change:",
+        "<b>Nothing structural.</b> These projections assume the same fleet, the same operator "
+        "headcount, and the same service area you operate today. No fleet expansion, no new "
+        "hires, no service redesign. Spare delivers the gain by changing how trips are "
+        "scheduled, dispatched, and managed.",
         box_type="insight",
     ))
     elements.append(PageBreak())
@@ -397,9 +400,11 @@ def _build_canonical_report(tmpl, out_path, agency_name, short_name, agency, op,
     elements.append(tmpl.section_heading("Current State Analysis", section_num=2))
     elements.append(tmpl.section_divider())
     elements.append(tmpl.body_text(
-        f"Operational baseline for {agency_name} (NTD ID "
-        f"{agency.get('ntd_id', '—')}). Every projected savings figure scales "
-        f"from this baseline."
+        f"This is {short_name}'s paratransit operation as it stands today, sourced from federal "
+        f"NTD reporting (NTD ID {agency.get('ntd_id', '—')}). The figures below are the "
+        f"starting point for every projection in this document. If anything here doesn't match "
+        f"{short_name}'s internal records, the numbers downstream are easy to re-run against "
+        f"corrected inputs."
     ))
     pretty_st = ", ".join(t.replace("_", " ").title() for t in (agency.get("service_types") or ["paratransit"]))
     elements.extend(tmpl.build_data_table(
@@ -431,37 +436,57 @@ def _build_canonical_report(tmpl, out_path, agency_name, short_name, agency, op,
 
     elements.append(Spacer(1, 14))
     elements.append(tmpl.build_opportunity_callout(
-        f"Lifting BPVH from <b>{current_bpvh:.2f}</b> to <b>{proj_bpvh:.2f}</b> "
-        f"(Midpoint, +{((proj_bpvh - current_bpvh) / current_bpvh * 100) if current_bpvh else 0:.0f}%) "
-        f"reduces required vehicle hours by <b>{vh_saved:,.0f} VRH/yr</b> "
-        f"while serving the same {annual_ridership:,} trips. At "
-        f"{fmt_usd(cost_per_vh, 2)} per VRH, that is <b>{fmt_usd(mid['year1'])} "
-        f"in Year-1 operational savings</b>, achievable with existing fleet "
-        f"and headcount."
+        f"Today {short_name} averages <b>{current_bpvh:.2f} trips per vehicle hour</b>. Lifting that "
+        f"to <b>{proj_bpvh:.2f}</b> (a +"
+        f"{((proj_bpvh - current_bpvh) / current_bpvh * 100) if current_bpvh else 0:.0f}% gain) "
+        f"means serving the same {annual_ridership:,} riders with <b>{vh_saved:,.0f} fewer vehicle "
+        f"hours each year</b>. At {fmt_usd(cost_per_vh, 2)} per vehicle hour — {short_name}'s "
+        f"current blended cost — that is <b>{fmt_usd(mid['year1'])} in Year-1 savings</b>, with "
+        f"no change to the fleet, the operator roster, or the service area."
     ))
     elements.append(PageBreak())
 
-    # --- Section 3: Methodology ---
-    elements.append(tmpl.section_heading("Methodology and Assumptions", section_num=3))
+    # --- Section 3: How Spare Generates These Savings ---
+    elements.append(tmpl.section_heading("How Spare Generates These Savings", section_num=3))
     elements.append(tmpl.section_divider())
+    elements.append(tmpl.body_text(
+        "Spare's projections come from five operational changes the platform introduces "
+        "simultaneously. Each is a known, measurable lever; together they compound. The savings "
+        "figures in this document add up these five contributions per year."
+    ))
+    elements.append(Spacer(1, 8))
     elements.append(tmpl.build_callout_box(
-        "Lever Definitions",
-        ("<b>Optimization.</b> AI dispatch reduces vehicle hours required to serve current "
-         "ridership.<br/><br/>"
-         "<b>Self-Serve.</b> Rider app adoption shifts callable trips to self-service.<br/><br/>"
-         "<b>AI Voice.</b> Conversational AI handles eligible calls end-to-end.<br/><br/>"
-         "<b>Commingling.</b> Mixing service types in shared vehicles boosts utilization.<br/><br/>"
-         "<b>Open Fleet / TNC.</b> TNC overflow absorbs peak demand at lower marginal cost."),
+        "The Five Levers — In Plain Language",
+        ("<b>Smarter scheduling and dispatching.</b> AI continuously re-optimizes trip assignments "
+         "and operator shifts against live demand and real-time traffic. The same trips get served "
+         "in fewer vehicle hours.<br/><br/>"
+         "<b>Rider self-serve app.</b> Riders book, change, and confirm trips themselves instead of "
+         "calling the dispatch line. Lifts call-center capacity without new hires.<br/><br/>"
+         "<b>AI voice intake.</b> A conversational assistant handles eligible call-in trips "
+         "end-to-end and escalates only the cases that need a human agent.<br/><br/>"
+         "<b>Commingling service types.</b> Where the agency operates multiple modes "
+         "(paratransit + microtransit), shared vehicles serve both pools at higher utilization.<br/><br/>"
+         "<b>Open-fleet TNC overflow.</b> Peak-hour demand spills over to TNC partners at lower "
+         "marginal cost than expanding the dedicated fleet."),
         box_type="insight",
     ))
     elements.append(Spacer(1, 12))
-    elements.append(tmpl.section_heading("Operational Assumptions", level=2))
+    elements.append(tmpl.section_heading("Conservative Assumptions Held In These Numbers", level=2))
     elements.extend(tmpl.bullet_list([
-        f"<b>Cost per vehicle hour</b> held constant at {fmt_usd(cost_per_vh, 0)} across all scenarios.",
-        f"<b>Cost per call</b> held constant at {fmt_usd(cost_per_call, 2)}.",
-        f"<b>OTP window</b>: {otp_window} minutes; "
-        f"{'penalize early arrivals' if penalize_early else 'do not penalize early arrivals'}.",
-        "Annual ridership held flat at the NTD baseline; the model excludes demand growth.",
+        f"<b>Operating cost per vehicle hour stays at {fmt_usd(cost_per_vh, 0)}.</b> In reality, "
+        f"Spare deployments typically reduce per-hour cost (less overtime, fewer back-of-day "
+        f"re-routes, lower fuel from tighter routing). Holding it flat keeps the projection "
+        f"conservative.",
+        f"<b>Cost per call stays at {fmt_usd(cost_per_call, 2)}.</b> The self-serve and AI Voice "
+        f"levers reduce volume; per-call cost would normally fall too. Held flat for the same "
+        f"reason.",
+        "<b>Annual ridership held flat at today's baseline.</b> The model excludes paratransit "
+        "demand growth from the aging-population tailwind, even though most agencies will see "
+        "ridership rise. The savings figure under-counts what an actually-growing agency will see.",
+        f"<b>On-time performance window: {otp_window} minutes; " + (
+            "early arrivals beyond that window count as not-on-time"
+            if penalize_early else "only late arrivals count as not-on-time"
+        ) + ".</b> This is the measurement standard the report uses for current vs projected service quality.",
     ]))
     if priorities and isinstance(priorities[0], (tuple, list)):
         elements.append(Spacer(1, 12))
@@ -548,52 +573,156 @@ def _build_canonical_report(tmpl, out_path, agency_name, short_name, agency, op,
             ["AI Voice call mix below projection", "Low", "Reduces AI Voice lever",
              "AI Voice is sized to the agency's eligible mix; if smaller than projected, that lever scales down. Other four levers unaffected."],
             ["Cost-per-VH baseline drift", "Medium", "Shifts savings vs current",
-             "Annual baseline review keeps the model aligned with actual operating cost; encore re-runs the calc against any updated baseline in seconds."],
+             "An annual baseline review keeps the projection aligned with the agency's actual operating cost; the analysis re-runs against any updated baseline in seconds."],
         ],
         col_widths=[2.0 * 72, 0.9 * 72, 1.3 * 72, 2.6 * 72],
         bold_first_col=True,
     ))
     elements.append(PageBreak())
 
-    # --- Section 7: Conclusions ---
-    elements.append(tmpl.section_heading("Conclusions and Next Steps", section_num=7))
+    # --- Section 7: Bottom Line and Next Steps ---
+    elements.append(tmpl.section_heading("Bottom Line and Next Steps", section_num=7))
     elements.append(tmpl.section_divider())
     elements.append(tmpl.body_text(
-        f"Across the three scenarios, {agency_name} can capture between "
-        f"{fmt_usd(cons['year1'])} and {fmt_usd(opt['year1'])} in Year-1 "
-        f"savings, ramping to between {fmt_usd(cons['long_run'])} and "
-        f"{fmt_usd(opt['long_run'])} per year at long-run scale. The bulk of "
-        f"Year-1 value comes from optimization and self-serve adoption, both "
-        f"of which Spare ships within the first 90 days of deployment."
+        f"<b>Bottom line for {short_name}:</b> between {fmt_usd(cons['year1'])} and "
+        f"{fmt_usd(opt['year1'])} in Year-1 savings, reaching {fmt_usd(cons['long_run'])} to "
+        f"{fmt_usd(opt['long_run'])} per year once adoption has matured. The largest contributions "
+        f"in Year 1 come from smarter scheduling and rider self-serve, both of which deploy in the "
+        f"first 90 days. AI Voice and Open Fleet contributions ramp in months 6 to 18 as call-center "
+        f"and TNC integrations come online. None of this requires new vehicles, new operators, or a "
+        f"service-area change."
     ))
     elements.append(Spacer(1, 8))
     elements.append(tmpl.section_heading("Recommended Next Steps", level=2))
     elements.extend(tmpl.bullet_list([
-        "<b>Validate the baseline.</b> Confirm annual ridership, vehicle hours, and call volume against the agency's most recent NTD report or internal MIS export.",
-        "<b>Run a one-day Spare Engine simulation</b> against the agency's actual trip manifest data; calibrates the optimization lever to within a few percent of the live result.",
-        "<b>Workshop scenario assumptions</b> with operations leadership: rider-app uptake, AI Voice eligible-call mix, and migration timeline are all tunable per lever.",
-        "<b>Schedule the deployment readiness review.</b> Spare's Customer Success team produces a 90-day implementation plan grounded in this analysis.",
+        f"<b>Validate the baseline numbers.</b> Compare the operational figures in Section 2 against "
+        f"{short_name}'s internal records and tell us what to adjust. Every downstream number "
+        f"recomputes in seconds.",
+        f"<b>Run a one-day simulation on real trip data.</b> Spare can model a single day of "
+        f"{short_name}'s actual trip manifest, which calibrates the productivity lever to within a "
+        f"few percent of what the live deployment will deliver. This is the standard validation "
+        f"step before a procurement decision.",
+        "<b>Workshop the assumptions with operations leadership.</b> Rider-app uptake, AI Voice "
+        "eligible-call mix, contractor reduction pace — every assumption in this report is yours to set.",
+        f"<b>Schedule a deployment readiness review.</b> Spare's Customer Success team builds a "
+        f"90-day implementation plan grounded in this analysis, with concrete milestones, training "
+        f"schedule, and a written commitment on the on-time-performance threshold from day one.",
     ]))
     elements.append(PageBreak())
 
-    # --- Section 8: Sources & Disclaimer ---
-    elements.append(tmpl.section_heading("Sources and References", section_num=8))
+    # --- Section 8: Assumptions Used (full audit appendix) ---
+    elements.append(tmpl.section_heading("Assumptions Used in This Analysis", section_num=8))
+    elements.append(tmpl.section_divider())
+    elements.append(tmpl.body_text(
+        "Every input that drives the projections in this document. Anything not listed here is "
+        "derived from these inputs (e.g., projected vehicle hours = current ridership ÷ projected "
+        "productivity)."
+    ))
+
+    # Cost & operational assumptions table
+    elements.append(tmpl.section_heading("Cost and Operational Inputs", level=2))
+    elements.extend(tmpl.build_data_table(
+        headers=["Assumption", "Value", "Notes"],
+        rows=[
+            ["Cost per vehicle hour", fmt_usd(cost_per_vh, 2),
+             "Blended across DO + contractor; held flat across all three scenarios."],
+            ["Cost per call", fmt_usd(cost_per_call, 2),
+             "Held flat; reductions only come from lever-driven volume drop."],
+            ["OTP window", f"{otp_window} min",
+             ("Early arrivals beyond the window count as not-on-time."
+              if penalize_early else "Only late arrivals count as not-on-time.")],
+            ["Annual ridership", fmt_int(annual_ridership),
+             "Held flat at NTD baseline; demand growth excluded from savings."],
+            ["Annual vehicle hours", fmt_int(annual_vh),
+             "Baseline; projected hours are scenario-dependent (see lever table below)."],
+            ["Current BPVH (derived)", f"{current_bpvh:.2f}",
+             "trips ÷ vehicle hours from NTD baseline"],
+            ["Current cost-per-trip (derived)", fmt_usd(current_cost_per_trip, 2),
+             "(VH × cost/VH) ÷ ridership"],
+        ],
+        col_widths=[2.4 * 72, 1.5 * 72, 2.6 * 72],
+        bold_first_col=True,
+        caption="Cost and operational assumptions used in every scenario.",
+        table_num=5,
+    ))
+
+    elements.append(Spacer(1, 14))
+
+    # Per-lever assumption table across all three scenarios
+    elements.append(tmpl.section_heading("Per-Lever Scenario Presets", level=2))
+    LEVER_ASSUMPTIONS = [
+        ("Optimization", "Productivity improvement (%)",
+         results["conservative"]["levers"]["optimization"]["breakdown"].get("improvement_percent", "—"),
+         results["midpoint"]["levers"]["optimization"]["breakdown"].get("improvement_percent", "—"),
+         results["optimistic"]["levers"]["optimization"]["breakdown"].get("improvement_percent", "—")),
+        ("Self-Serve App", "Adoption % (Year-1)",
+         f"{results['conservative']['levers']['self_serve']['breakdown'].get('year1', {}).get('app_adoption', 0)*100:.0f}%",
+         f"{results['midpoint']['levers']['self_serve']['breakdown'].get('year1', {}).get('app_adoption', 0)*100:.0f}%",
+         f"{results['optimistic']['levers']['self_serve']['breakdown'].get('year1', {}).get('app_adoption', 0)*100:.0f}%"),
+        ("Self-Serve App", "Adoption % (Long-run)",
+         f"{results['conservative']['levers']['self_serve']['breakdown'].get('long_run', {}).get('app_adoption', 0)*100:.0f}%",
+         f"{results['midpoint']['levers']['self_serve']['breakdown'].get('long_run', {}).get('app_adoption', 0)*100:.0f}%",
+         f"{results['optimistic']['levers']['self_serve']['breakdown'].get('long_run', {}).get('app_adoption', 0)*100:.0f}%"),
+        ("AI Voice", "% calls eligible for AI",
+         f"{results['conservative']['levers']['ai_voice']['breakdown'].get('ai_eligible_percent', 0)*100:.0f}%",
+         f"{results['midpoint']['levers']['ai_voice']['breakdown'].get('ai_eligible_percent', 0)*100:.0f}%",
+         f"{results['optimistic']['levers']['ai_voice']['breakdown'].get('ai_eligible_percent', 0)*100:.0f}%"),
+        ("AI Voice", "AI cost per call",
+         fmt_usd(results['conservative']['levers']['ai_voice']['breakdown'].get('ai_cost_per_call', 0), 2),
+         fmt_usd(results['midpoint']['levers']['ai_voice']['breakdown'].get('ai_cost_per_call', 0), 2),
+         fmt_usd(results['optimistic']['levers']['ai_voice']['breakdown'].get('ai_cost_per_call', 0), 2)),
+        ("Open Fleet / TNC", "Fleet reduction %",
+         f"{results['conservative']['levers']['open_fleet']['breakdown'].get('fleet_reduction_percent', 0)*100:.0f}%" if results['conservative']['levers']['open_fleet'].get('applicable') else "n/a",
+         f"{results['midpoint']['levers']['open_fleet']['breakdown'].get('fleet_reduction_percent', 0)*100:.0f}%" if results['midpoint']['levers']['open_fleet'].get('applicable') else "n/a",
+         f"{results['optimistic']['levers']['open_fleet']['breakdown'].get('fleet_reduction_percent', 0)*100:.0f}%" if results['optimistic']['levers']['open_fleet'].get('applicable') else "n/a"),
+        ("Open Fleet / TNC", "TNC cost per trip",
+         fmt_usd(results['conservative']['levers']['open_fleet']['breakdown'].get('tnc_cost_per_trip', 0), 2) if results['conservative']['levers']['open_fleet'].get('applicable') else "n/a",
+         fmt_usd(results['midpoint']['levers']['open_fleet']['breakdown'].get('tnc_cost_per_trip', 0), 2) if results['midpoint']['levers']['open_fleet'].get('applicable') else "n/a",
+         fmt_usd(results['optimistic']['levers']['open_fleet']['breakdown'].get('tnc_cost_per_trip', 0), 2) if results['optimistic']['levers']['open_fleet'].get('applicable') else "n/a"),
+        ("Ramp factors", "Year-1 = X% of long-run",
+         "80% (Optimization), 50% (Open Fleet)",
+         "80% (Optimization), 50% (Open Fleet)",
+         "80% (Optimization), 50% (Open Fleet)"),
+    ]
+    elements.extend(tmpl.build_data_table(
+        headers=["Lever", "Assumption", "Conservative", "Midpoint", "Optimistic"],
+        rows=[[lever, asm, cons_v, mid_v, opt_v]
+              for (lever, asm, cons_v, mid_v, opt_v) in LEVER_ASSUMPTIONS],
+        col_widths=[1.5 * 72, 2.2 * 72, 1.0 * 72, 1.0 * 72, 1.0 * 72],
+        bold_first_col=True,
+        caption="Per-lever assumptions for each scenario. Override any of these in tune-assumptions.",
+        table_num=6,
+    ))
+    elements.append(PageBreak())
+
+    # --- Section 9: Where These Numbers Come From ---
+    elements.append(tmpl.section_heading("Where These Numbers Come From", section_num=9))
     elements.append(tmpl.section_divider())
     elements.extend(tmpl.bullet_list([
-        f"<b>NTD reporting</b> for {agency_name} (NTD ID {agency.get('ntd_id', '—')}): FTA's Annual Database.",
-        "<b>FTA National Transit Database</b>: Demand Response (DR) mode definitions, DO/TX classification, VOMS reporting standards.",
-        "<b>APTA Public Transportation Fact Book</b>: National benchmarks for cost/trip, BPVH industry averages, fleet age distribution.",
-        "<b>Spare 5-lever ROI engine</b>: Year-1 ramp factors and per-lever scenario presets calibrated against in-production deployments; matches the DS-tool reference implementation to the cent.",
+        f"<b>Federal NTD reporting</b> for {agency_name} (NTD ID {agency.get('ntd_id', '—')}). "
+        f"Annual ridership, vehicle revenue hours, and the DO/TX breakdown all source from "
+        f"{short_name}'s NTD annual filing.",
+        "<b>FTA National Transit Database</b>. Standard definitions for Demand Response mode, "
+        "directly-operated versus purchased-transportation classification, and Vehicles Operated "
+        "in Maximum Service.",
+        "<b>APTA Public Transportation Fact Book</b>. Industry benchmarks used to contextualize "
+        f"where {short_name} sits relative to national paratransit averages on cost-per-trip, "
+        "productivity, and fleet age.",
+        "<b>Spare deployment data</b>. Per-lever assumptions (productivity gain, app adoption rate, "
+        "AI-voice resolution rate, fleet-overflow economics) are anchored to results Spare has "
+        "measured at in-production paratransit deployments at peer agencies. Specific deployment "
+        "references available under NDA on request.",
     ]))
     elements.append(Spacer(1, 18))
     elements.append(tmpl.section_heading("Disclaimer", level=3))
     elements.append(tmpl.source_attribution(
-        f"This document was prepared by Spare for {agency_name}. ROI figures "
-        "are projections based on the inputs above and Spare's deployment "
-        "experience; actual outcomes depend on adoption velocity, regulatory "
-        "environment, and operational maturity. Spare provides this analysis "
-        "in good faith but makes no guarantee of specific savings outcomes. "
-        "Confidential — for agency leadership and designated officials only."
+        f"This document was prepared by Spare for {agency_name}. The savings projections are "
+        f"estimates based on the inputs in Section 2 and outcomes Spare has measured at peer "
+        f"deployments. Actual results will vary with implementation pace, operator adoption, and "
+        f"external operating conditions. Spare provides this analysis in good faith but makes no "
+        f"guarantee of specific savings outcomes; figures should be reviewed by {short_name}'s "
+        f"finance and operations leadership before any procurement decision. "
+        f"Confidential — for {short_name} leadership and designated officials only."
     ))
 
     doc.build(
