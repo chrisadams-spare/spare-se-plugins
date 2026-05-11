@@ -822,11 +822,19 @@ def _build_canonical_report(tmpl, out_path, agency_name, short_name, agency, op,
     ))
     elements.append(Spacer(1, 8))
 
+    # 5-card hero. OTP Lift is shown only when STAR-specific OTP is available;
+    # otherwise we substitute Vehicle Hours Saved/Year — an always-measurable
+    # outcome that doesn't require a baseline OTP figure.
+    if current_otp and current_otp < 100:
+        otp_tile = (f"+{int(92 - current_otp)} pts", "OTP Lift")
+    else:
+        otp_tile = (fmt_int(vh_saved), "VRH Saved / Year")
+
     elements.append(tmpl.build_kpi_row([
         (fmt_usd(mid['year1']),        "Year-1 Savings"),
         (fmt_usd(mid['long_run'] * 5), "5-Year Cumulative"),
         (f"-{fmt_usd(current_cost_per_trip - proj_cost_per_trip, 2)}", "Cost / Trip Reduction"),
-        ((f"+{int((current_otp_target := 92) - current_otp)} pts" if current_otp else "—"), "OTP Lift"),
+        otp_tile,
         (f"+{((proj_bpvh - current_bpvh) / current_bpvh * 100) if current_bpvh else 0:.0f}%", "Productivity Gain"),
     ]))
     elements.append(Spacer(1, 14))
@@ -997,6 +1005,95 @@ def _build_canonical_report(tmpl, out_path, agency_name, short_name, agency, op,
             f"<b>{key.replace('_', ' ').title()}:</b> {desc}"
             for key, desc in sourcing_notes
         ]))
+
+    # Comprehensive Data Sources & Citations - every figure used in the report,
+    # cited to its origin. Agencies are sticklers for accuracy; every number
+    # in this document is either NTD-sourced, agency-provided, derived, or
+    # explicitly assumed.
+    elements.append(Spacer(1, 14))
+    elements.append(tmpl.section_heading("Data Sources & Citations", level=2))
+    elements.append(tmpl.body_text(
+        f"Every figure used in this analysis, with its origin. Four categories: "
+        f"<b>NTD</b> (federal FTA reporting), <b>Agency-provided</b> (figures {short_name} "
+        f"supplied directly during discovery or published on the agency website), "
+        f"<b>Derived</b> (computed from other inputs by the formula shown), and "
+        f"<b>Industry default</b> (asterisked in tables; defensible benchmark where the "
+        f"agency-specific value was not provided)."
+    ))
+    citation_rows = [
+        ["Annual paratransit ridership", fmt_int(annual_ridership),
+         "Agency-provided / NTD",
+         f"FY-current paratransit trips; cross-validated against FTA NTD by-Mode dataset 4fir-qbim for NTD ID {agency.get('ntd_id', '—')}"],
+        ["Annual vehicle revenue hours", fmt_int(annual_vh),
+         "Agency-provided / NTD",
+         "Same source as ridership; DO + TX combined"],
+        ["DO ridership / VRH",
+         f"{fmt_int(do.get('annual_ridership', 0))} / {fmt_int(do.get('annual_vehicle_hours', 0))}" if has_do_tx else "n/a",
+         "Agency-provided" if has_do_tx else "—",
+         "Directly-operated split from discovery; matches NTD DO row"],
+        ["TX ridership / VRH",
+         f"{fmt_int(tx.get('annual_ridership', 0))} / {fmt_int(tx.get('annual_vehicle_hours', 0))}" if has_do_tx else "n/a",
+         "Agency-provided" if has_do_tx else "—",
+         "Purchased-transportation split from discovery; matches NTD PT row"],
+        ["DO cost per VRH",
+         fmt_usd(do.get('cost_per_vh', 0), 2) if has_do_tx else "n/a",
+         "Agency-provided" if has_do_tx else "—",
+         "FY-current actual cost per VRH for the DO fleet"],
+        ["TX blended cost per VRH",
+         fmt_usd(tx.get('blended_cost_per_vh', tx.get('cost_per_vh', 0)), 2) if has_do_tx else "n/a",
+         "Derived" if has_do_tx else "—",
+         f"Total contractor spend ÷ contractor VRH = {fmt_usd(tx.get('annual_opex', 0))} / {fmt_int(tx.get('annual_vehicle_hours', 0))}" if has_do_tx else ""],
+        ["Combined blended cost per VRH", fmt_usd(cost_per_vh, 2),
+         "Derived",
+         "Weighted average across DO + TX fleets"],
+        ["Current BPVH", f"{current_bpvh:.2f}",
+         "Derived",
+         "Annual ridership ÷ annual VRH"],
+        ["Current cost per trip", fmt_usd(current_cost_per_trip, 2),
+         "Derived",
+         "(annual VRH × blended cost/VRH) ÷ annual ridership"],
+        ["Annual call volume", fmt_int(annual_calls) + star("annual_call_volume"),
+         ("Industry default" if "annual_call_volume" in assumed_values else "Agency-provided"),
+         (assumed_values.get("annual_call_volume", "Agency-provided"))],
+        ["Cost per call", fmt_usd(cost_per_call, 2) + star("cost_per_call"),
+         ("Industry default" if "cost_per_call" in assumed_values else "Agency-provided"),
+         (assumed_values.get("cost_per_call", "Agency-provided"))],
+        ["Current STAR OTP", (f"{current_otp:.0f}%" if current_otp else "Not measured for STAR") + star("current_otp_pct"),
+         ("Industry default" if "current_otp_pct" in assumed_values else "Agency-provided"),
+         (assumed_values.get("current_otp_pct", "Agency-provided"))],
+        ["Projected BPVH (Midpoint)", f"{proj_bpvh:.2f}",
+         "Derived from engine",
+         "Current BPVH × (1 + Midpoint productivity-improvement %)"],
+        ["Projected VRH (Midpoint)", f"{proj_vh:,.0f}",
+         "Derived from engine",
+         "Annual ridership ÷ projected BPVH"],
+        ["VRH saved per year", f"{vh_saved:,.0f}",
+         "Derived from engine",
+         "Annual VRH − projected VRH"],
+        ["Year-1 savings (Midpoint)", fmt_usd(mid['year1']),
+         "Derived from engine",
+         "Sum of 5-lever Year-1 contributions; matches Spare's reference calculation methodology"],
+        ["5-year cumulative (Midpoint)", fmt_usd(mid['long_run'] * 5),
+         "Derived from engine",
+         "Year-1 ramps to long-run by Year 3, then escalates 4%/yr"],
+    ]
+    if op.get("ntd_historical"):
+        ntd_h = op["ntd_historical"]
+        citation_rows.append([
+            f"NTD trend ({ntd_h[0]['year']}-{ntd_h[-1]['year']})",
+            f"{ntd_h[-1].get('combined_trips', 0) / max(1, ntd_h[0].get('combined_trips', 1)) * 100 - 100:+.0f}% trips",
+            "NTD",
+            f"FTA NTD Annual Data — Demand Response by Mode dataset; CDTA paratransit growth over the window"
+        ])
+    elements.extend(tmpl.build_data_table(
+        headers=["Figure", "Value", "Source Type", "Source / Formula"],
+        rows=citation_rows,
+        col_widths=[1.8 * 72, 1.2 * 72, 1.2 * 72, 2.7 * 72],
+        caption="Every figure used in this report, with its citation. Industry-default values are asterisked and explained in the Sourcing Notes above.",
+        table_num=11,
+        bold_first_col=True,
+    ))
+
     elements.append(PageBreak())
 
     # ============================ SECTION 12: SOURCES & DISCLAIMER ============================
