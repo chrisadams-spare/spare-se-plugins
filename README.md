@@ -14,7 +14,7 @@ A shared marketplace of plugins that extend Cowork and Claude Code with SE-speci
 |---|---|---|
 | [checkmate](./checkmate) | 1.4.1 | Draft and QA RFP compliance matrices in Spare's voice. Bundled pure-stdlib MCP server (`checkmate-precedents`) performs deterministic per-row TF-IDF search over Spare's past-RFP corpus. Persistent per-user local cache with change-detection against the `Spare General` Google Shared Drive: first fill walks Drive once (~20 min), every fill after starts in seconds unless Drive content has changed. Pre-flight connector check and automatic row-height fixes on filled cells. Every row cites a returned precedent; hallucinated citations are blocked at review. Forbids no-bid and scope-judgment outputs. Replaces Responsive for RFP responses. |
 | [showtime](./showtime) | 0.7.0 | Spin up Spare SimCity simulations from Cowork or terminal so vehicles show up on the live map for prospect demos. Walks the SE through sim type, mode, fleets, services, depot, and rider distributions; inline org-prep when the target org is missing fleets / services / zones. Multi-token auth (superAdmin + per-org user) captured via paste-from-devtools. Pre-flight audit catches broken duties, missing addresses, and vehicle conflicts before going live. SE-only, scoped to test orgs. |
-| [encore](./encore) | 0.6.0 | End-to-end ROI analyses for transit prospects. Friendly agency-intake gathers an NTD-grounded baseline (live FTA Socrata `data.transportation.gov` + bundled fallback for non-NTD agencies), saves a YAML profile, and every downstream skill reads from it. Local 5-lever calculation engine matched to DS-tool to the cent. Two PDF paths: a quick HART-style local renderer (`download-report`), or the consulting-grade `se-analysis-report` (originally authored by [Chris Adams](mailto:chris.adams@spare.com)) for high-stakes RFP / city-official deliverables. No DS-tool auth required for the standard flow. |
+| [encore](./encore) | 0.13.0 | End-to-end ROI analyses for transit prospects. Drop in any combination of agency data — trip-requests CSV (Trapeze PASS, RideCo, Via, Adept, Spare, generic), driver-shifts CSV, metrics paste, TDP/SRP PDF, operational-summary URL, or just the agency name — and `start-roi` orchestrates ingest → severity classification (red/amber/green per field) → source-cited suggestions for missing fields (NTD lookup, agency-site scraping, TDP regex extraction, all with explicit SE confirmation) → pre-filled Customize Assumptions artifact with severity-gated Generate-PDF button → structured "anything else to include?" extras step → ONE consulting-grade PDF. Every figure cited inline or asterisked-and-explained in the appendix. Local 5-lever engine matched to DS-tool to the cent. Renders through the canonical template originally authored by [Chris Adams](mailto:chris.adams@spare.com) with Spare brand polish (Poppins typography, purple palette, full-bleed cover). No DS-tool auth required. |
 
 ## How the SE workflow lines up
 
@@ -23,9 +23,11 @@ prospect call coming up
   |
   +-> showtime: spin up the SimCity sim, demo the live map
   |
-  +-> encore: agency-intake -> profile -> roi-quick -> download-report
-  |                                                      |
-  |                                                      +-> branded PDF
+  +-> encore: drop whatever you have (CSV, PDF, paste, URL, name)
+  |           start-roi -> ingest -> severity check -> fetch
+  |           suggestions -> artifact -> extras -> ONE PDF
+  |                                                  |
+  |                                                  +-> branded PDF
   |
   +-> checkmate: when the prospect's RFP comes back,
                  fill the compliance matrix from Spare General
