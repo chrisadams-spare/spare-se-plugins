@@ -45,6 +45,7 @@ def calculate(
     cost_per_vehicle_hour: float = 95,
     cost_per_call: float = 5,
     service_types: Optional[List[str]] = None,
+    microtransit: Optional[Dict[str, Any]] = None,
     levers: Dict[str, Dict[str, Any]],
 ) -> Dict[str, Any]:
     """Compute the full ROI calculation locally. Returns the same shape DS
@@ -87,7 +88,11 @@ def calculate(
         **levers["open_fleet"],
     )
 
-    cm = _compute_commingling(service_types=service_types)
+    cm = _compute_commingling(
+        service_types=service_types,
+        microtransit=microtransit,
+        paratransit_cost_per_vh=cost_per_vehicle_hour,
+    )
 
     total_year1 = opt["year1"] + ss["year1"] + ai["year1"] + cm["year1"] + of["year1"]
     total_long_run = (
@@ -345,34 +350,80 @@ def _compute_open_fleet(
 # -- Commingling --------------------------------------------------------------
 
 
-def _compute_commingling(*, service_types: List[str]) -> Dict[str, Any]:
-    multi_modal_set = {"paratransit", "microtransit"}
-    applicable = len(set(service_types) & multi_modal_set) >= 2
+def _compute_commingling(
+    *,
+    service_types: List[str],
+    microtransit: Optional[Dict[str, Any]] = None,
+    paratransit_cost_per_vh: float = 95,
+) -> Dict[str, Any]:
+    """Commingling lever: value of running paratransit + microtransit on one
+    Spare platform with shared dispatch, shared fleet flexibility, and a single
+    software stack.
 
-    if not applicable:
+    Two savings buckets:
+    1. Platform consolidation -- retire the second vendor stack for the second
+       mode. Default $75K/year; overridable per profile via
+       microtransit.platform_consolidation_savings. Set to 0 if the agency does
+       not run a separate vendor for the second mode.
+    2. Operational efficiency on the microtransit fleet -- cross-mode dispatch,
+       shared analytics, and fleet flexibility into peak paratransit demand at
+       marginal cost. Default Year-1: 5% of microtransit operating cost.
+       Default Long-run: 8%. Both rates overridable per profile.
+
+    When microtransit annual_vehicle_hours and cost_per_vh aren't provided, the
+    operational-efficiency bucket is skipped and only platform consolidation
+    contributes.
+    """
+    multi_modal_set = {"paratransit", "microtransit"}
+    has_both = len(set(service_types) & multi_modal_set) >= 2
+
+    if not has_both and not microtransit:
         return {
             "year1": 0,
             "long_run": 0,
             "applicable": False,
             "breakdown": {
                 "reason": (
-                    "Commingling requires multiple service types "
-                    "(e.g., paratransit + microtransit)"
+                    "Commingling requires both paratransit and microtransit. "
+                    "Provide service_types=['paratransit','microtransit'] and a "
+                    "microtransit profile block to unlock this lever."
                 ),
                 "service_types": service_types,
             },
         }
 
-    # Multi-modal formula not yet derived — needs a sample response from a
-    # multi-modal agency calculation. Placeholder: contributes 0 until we
-    # reverse-engineer it from real data.
+    mt = microtransit or {}
+    mt_vrh = float(mt.get("annual_vehicle_hours") or 0)
+    mt_cost_per_vh = float(mt.get("cost_per_vh") or paratransit_cost_per_vh)
+    mt_opex = mt_vrh * mt_cost_per_vh
+    platform_savings = float(mt.get("platform_consolidation_savings", 75000))
+
+    eff_y1_pct = float(mt.get("efficiency_y1_pct", 0.05))
+    eff_lr_pct = float(mt.get("efficiency_long_run_pct", 0.08))
+    eff_y1 = mt_opex * eff_y1_pct
+    eff_lr = mt_opex * eff_lr_pct
+
+    year1 = eff_y1 + platform_savings
+    long_run = eff_lr + platform_savings
+
     return {
-        "year1": 0,
-        "long_run": 0,
+        "year1": year1,
+        "long_run": long_run,
         "applicable": True,
         "breakdown": {
-            "reason": "Multi-modal commingling formula not yet derived; pending sample data.",
             "service_types": service_types,
+            "microtransit_vrh": mt_vrh,
+            "microtransit_cost_per_vh": mt_cost_per_vh,
+            "microtransit_opex_estimate": mt_opex,
+            "platform_consolidation_savings": platform_savings,
+            "efficiency_y1_pct": eff_y1_pct,
+            "efficiency_long_run_pct": eff_lr_pct,
+            "efficiency_y1_savings": eff_y1,
+            "efficiency_long_run_savings": eff_lr,
+            "note": (
+                "Year-1 = (microtransit_opex x efficiency_y1_pct) + "
+                "platform_consolidation_savings. Long-run uses efficiency_long_run_pct."
+            ),
         },
     }
 

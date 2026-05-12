@@ -27,9 +27,18 @@
   --hairline: #E2E8F0;
   --tile-bg:  #F8FAFC;
   --positive: #059669;
+  --warn:     #B45309;
+  --danger:   #B91C1C;
   --shadow-sm: 0 1px 2px rgba(15,23,42,0.05);
   --shadow-md: 0 4px 12px rgba(74,21,75,0.08);
   --radius: 8px;
+  /* v0.13 severity tokens */
+  --green-bg:  #ECFDF5;
+  --green-fg:  #065F46;
+  --amber-bg:  #FEF3C7;
+  --amber-fg:  #92400E;
+  --red-bg:    #FEE2E2;
+  --red-fg:    #991B1B;
   font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
 }
 * { box-sizing: border-box; }
@@ -43,6 +52,75 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 .page { max-width: 1180px; margin: 0 auto; padding: 18px 18px 64px; }
+
+/* ====================== v0.13 Severity banner ====================== */
+.severity-banner {
+  position: sticky; top: 0; z-index: 100;
+  background: white; border: 1px solid var(--hairline);
+  border-radius: var(--radius); padding: 12px 16px; margin: 14px 0 18px;
+  box-shadow: var(--shadow-md);
+  display: flex; align-items: center; gap: 16px; flex-wrap: wrap;
+}
+.sev-counts { display: flex; gap: 14px; }
+.sev-counts .pill {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 600;
+}
+.sev-counts .pill.red    { background: var(--red-bg);   color: var(--red-fg); }
+.sev-counts .pill.amber  { background: var(--amber-bg); color: var(--amber-fg); }
+.sev-counts .pill.green  { background: var(--green-bg); color: var(--green-fg); }
+.sev-status { flex: 1; font-size: 13px; color: var(--ink-600); }
+.sev-status strong { color: var(--ink-900); }
+.sev-action-hint { font-size: 12px; color: var(--ink-500); }
+.sev-detail-toggle {
+  background: none; border: 1px solid var(--hairline); border-radius: 6px;
+  padding: 4px 10px; font-size: 12px; cursor: pointer; color: var(--ink-700);
+}
+.sev-detail-toggle:hover { background: var(--lilac-bg); }
+.sev-detail-list {
+  display: none; width: 100%; margin-top: 10px; padding-top: 10px;
+  border-top: 1px dashed var(--hairline);
+}
+.sev-detail-list.open { display: block; }
+.sev-row {
+  display: flex; justify-content: space-between; gap: 10px;
+  padding: 6px 0; border-bottom: 1px dotted var(--hairline);
+  font-size: 13px; align-items: center;
+}
+.sev-row:last-child { border-bottom: none; }
+.sev-row .label { flex: 1; color: var(--ink-700); }
+.sev-row .source { font-size: 11px; color: var(--ink-500); }
+.sev-row .badge {
+  font-size: 10px; font-weight: 700; padding: 2px 6px; border-radius: 4px;
+  text-transform: uppercase; letter-spacing: 0.4px;
+}
+.sev-row .badge.red    { background: var(--red-bg);   color: var(--red-fg); }
+.sev-row .badge.amber  { background: var(--amber-bg); color: var(--amber-fg); }
+.sev-row .badge.green  { background: var(--green-bg); color: var(--green-fg); }
+
+/* v0.13 Extras section */
+.extras-section { margin-top: 22px; }
+.extras-section .card { padding: 18px; }
+.extras-row {
+  display: grid; grid-template-columns: 220px 1fr 160px; gap: 12px;
+  align-items: center; padding: 10px 0; border-bottom: 1px dashed var(--hairline);
+}
+.extras-row:last-child { border-bottom: none; }
+.extras-row .ex-label { font-weight: 600; color: var(--ink-800); }
+.extras-row .ex-desc { font-size: 12px; color: var(--ink-500); }
+.extras-row input[type=number] { width: 100%; }
+.extras-row .ex-list-add {
+  background: var(--lilac-bg); color: var(--purple-800); border: 1px dashed var(--violet-500);
+  padding: 6px 10px; border-radius: 6px; font-size: 12px; cursor: pointer;
+}
+.extras-row .ex-list-add:hover { background: var(--lilac-100); }
+.extras-row .ex-list-items { display: flex; flex-direction: column; gap: 6px; }
+.extras-row .ex-list-item {
+  display: grid; grid-template-columns: 1fr 100px 24px; gap: 6px; align-items: center;
+}
+.extras-row .ex-list-item button.del {
+  background: none; border: none; color: var(--ink-500); cursor: pointer; font-size: 16px;
+}
 
 /* ====================== Header ====================== */
 .app-header {
@@ -421,6 +499,20 @@ canvas { max-height: 280px; }
 </header>
 <div class="subtitle-bar">Multi-scenario ROI tuner — sliders update all three scenarios live  ·  Generate the branded PDF when you're ready</div>
 
+<!-- ============================ v0.13 Severity banner ============================ -->
+<div class="severity-banner" id="severity-banner" hidden>
+  <div class="sev-counts">
+    <span class="pill red"   id="sev-red">0 critical missing</span>
+    <span class="pill amber" id="sev-amber">0 warnings</span>
+    <span class="pill green" id="sev-green">0 sourced</span>
+  </div>
+  <div class="sev-status" id="sev-status">
+    <strong>Loading severity report…</strong>
+  </div>
+  <button class="sev-detail-toggle" id="sev-toggle">Show details</button>
+  <div class="sev-detail-list" id="sev-detail-list"></div>
+</div>
+
 <main>
 
 <!-- ============================ AGENCY ============================ -->
@@ -567,6 +659,19 @@ canvas { max-height: 280px; }
   <pre id="yaml-output">assumptions: ...</pre>
   <p class="note" style="margin-top:8px">Paste this block into <code>~/.encore/prospects/&lt;slug&gt;.yaml</code> under the agency's profile. The engine merges these overrides into every subsequent calculation.</p>
 </div>
+
+<!-- ============================ v0.13 Anything else to include? ============================ -->
+<section class="extras-section">
+  <h2>Anything else to include?</h2>
+  <p style="margin: -4px 0 12px; color: var(--ink-500); font-size: 13px;">
+    Deal-specific adders. Each entry shows up in the report as a separate
+    "Additional Savings Identified" line — not co-mingled with the five core levers.
+  </p>
+  <div class="card" id="extras-card">
+    <!-- populated by JS on load via list_extras_prompts -->
+    <div style="color: var(--ink-500); font-size: 13px;">Loading prompts…</div>
+  </div>
+</section>
 
 <!-- ============================ ACTION BAR ============================ -->
 <div class="action-bar">
@@ -971,6 +1076,230 @@ function applyPreset(p, activeId) {
 
 buildLeverRows();
 recalc();
+
+// =============================================================================
+// v0.13 — Severity badge banner + extras section + PDF-button gating.
+// =============================================================================
+
+let _severityCache = null;
+let _extrasState = {};
+
+function hasMcp() {
+  return typeof window.cowork !== "undefined" && window.cowork.callMcpTool;
+}
+
+async function refreshSeverity() {
+  if (!hasMcp()) return;
+  const yamlBlob = document.getElementById("yaml-output").textContent;
+  try {
+    const result = await window.cowork.callMcpTool(
+      "mcp__encore-engine__classify_severity",
+      { profile_yaml: yamlBlob }
+    );
+    const report = JSON.parse(result.content[0].text);
+    _severityCache = report;
+    renderSeverityBanner(report);
+    gatePdfButton(report);
+  } catch (e) {
+    console.warn("severity refresh failed:", e);
+  }
+}
+
+function renderSeverityBanner(report) {
+  const banner = document.getElementById("severity-banner");
+  if (!banner) return;
+  banner.hidden = false;
+  const red   = (report.critical_missing || []).length;
+  const amber = (report.important_missing || []).length + (report.important_defaulted || []).length;
+  const green = (report.sourced || []).length;
+
+  document.getElementById("sev-red").textContent   = `${red} critical missing`;
+  document.getElementById("sev-amber").textContent = `${amber} warnings`;
+  document.getElementById("sev-green").textContent = `${green} sourced`;
+
+  const status = document.getElementById("sev-status");
+  if (red > 0) {
+    status.innerHTML =
+      `<strong>${red} critical field${red>1?'s':''} blocking the PDF.</strong> Provide values or accept a fetched suggestion for: ` +
+      (report.critical_missing || []).map(f => `<em>${f.label}</em>`).join(", ");
+  } else if (amber > 0) {
+    status.innerHTML =
+      `<strong>Ready to generate.</strong> ${amber} field${amber>1?'s':''} will be flagged with asterisks and an appendix note.`;
+  } else {
+    status.innerHTML = `<strong>Fully sourced.</strong> Every field has a citation or agency-provided value.`;
+  }
+
+  const detail = document.getElementById("sev-detail-list");
+  const all = (report.fields || [])
+    .filter(f => f.state !== "sourced" || (f.source_url || f.source_note));
+  detail.innerHTML = all.map(f => `
+    <div class="sev-row">
+      <span class="badge ${f.badge}">${f.badge}</span>
+      <span class="label">${f.label}</span>
+      <span class="source">${
+        f.source_url
+          ? `<a href="${f.source_url}" target="_blank" rel="noopener">${f.source_kind || 'source'}</a>`
+          : (f.source_note ? f.source_note.slice(0, 80) : (f.state === "needs_input" ? "needs your input" : ""))
+      }</span>
+    </div>
+  `).join("");
+}
+
+function gatePdfButton(report) {
+  const btn = document.getElementById("generate-pdf-btn");
+  if (!btn) return;
+  if (report.block_pdf) {
+    btn.disabled = true;
+    btn.style.opacity = "0.5";
+    btn.style.cursor = "not-allowed";
+    btn.title = `Cannot generate: ${(report.critical_missing || []).map(f => f.label).join(", ")}`;
+  } else {
+    btn.disabled = false;
+    btn.style.opacity = "1";
+    btn.style.cursor = "pointer";
+    btn.title = "";
+  }
+}
+
+document.getElementById("sev-toggle").addEventListener("click", () => {
+  const list = document.getElementById("sev-detail-list");
+  const toggle = document.getElementById("sev-toggle");
+  list.classList.toggle("open");
+  toggle.textContent = list.classList.contains("open") ? "Hide details" : "Show details";
+});
+
+// Refresh severity on every recalc (debounced).
+let _sevDebounce = null;
+const _origRecalc = recalc;
+recalc = function() {
+  _origRecalc();
+  if (_sevDebounce) clearTimeout(_sevDebounce);
+  _sevDebounce = setTimeout(refreshSeverity, 250);
+};
+recalc();   // kick once at load
+
+
+// -- Extras section -------------------------------------------------------
+
+async function loadExtras() {
+  const card = document.getElementById("extras-card");
+  if (!card) return;
+  if (!hasMcp()) {
+    card.innerHTML = `<div style="color:var(--ink-500);font-size:13px">Extras require Cowork MCP. Run inside Cowork to enable.</div>`;
+    return;
+  }
+  try {
+    const result = await window.cowork.callMcpTool(
+      "mcp__encore-engine__list_extras_prompts", {});
+    const inner = JSON.parse(result.content[0].text);
+    card.innerHTML = inner.extras.map(renderExtraRow).join("");
+    inner.extras.forEach(e => attachExtraHandlers(e));
+  } catch (e) {
+    card.innerHTML = `<div style="color:var(--red-fg);font-size:13px">Could not load extras: ${e.message}</div>`;
+  }
+}
+
+function renderExtraRow(e) {
+  if (e.type === "money") {
+    return `
+      <div class="extras-row">
+        <div>
+          <div class="ex-label">${e.label}</div>
+          <div class="ex-desc">${e.description}</div>
+        </div>
+        <div></div>
+        <input type="number" min="0" step="1000" placeholder="$/year" data-extra-key="${e.key}" />
+      </div>`;
+  }
+  if (e.type === "count") {
+    return `
+      <div class="extras-row">
+        <div>
+          <div class="ex-label">${e.label}</div>
+          <div class="ex-desc">${e.description}</div>
+        </div>
+        <div></div>
+        <input type="number" min="0" step="0.5" placeholder="FTE count" data-extra-key="${e.key}" />
+      </div>`;
+  }
+  if (e.type === "money_with_ramp") {
+    return `
+      <div class="extras-row">
+        <div>
+          <div class="ex-label">${e.label}</div>
+          <div class="ex-desc">${e.description}</div>
+        </div>
+        <div></div>
+        <input type="number" min="0" step="1000" placeholder="$ Year-1" data-extra-key="${e.key}" />
+      </div>`;
+  }
+  if (e.type === "money_list") {
+    return `
+      <div class="extras-row">
+        <div>
+          <div class="ex-label">${e.label}</div>
+          <div class="ex-desc">${e.description}</div>
+        </div>
+        <div class="ex-list-items" data-extra-list="${e.key}"></div>
+        <button type="button" class="ex-list-add" data-add="${e.key}">+ Add line</button>
+      </div>`;
+  }
+  return "";
+}
+
+function attachExtraHandlers(e) {
+  if (e.type === "money_list") {
+    const addBtn = document.querySelector(`[data-add="${e.key}"]`);
+    if (!addBtn) return;
+    addBtn.addEventListener("click", () => addListItem(e.key));
+  } else {
+    const inp = document.querySelector(`[data-extra-key="${e.key}"]`);
+    if (!inp) return;
+    inp.addEventListener("input", () => {
+      const v = parseFloat(inp.value || "0");
+      _extrasState[e.key] = isNaN(v) ? 0 : v;
+      reflectExtrasInYaml();
+    });
+  }
+}
+
+function addListItem(key) {
+  const list = document.querySelector(`[data-extra-list="${key}"]`);
+  if (!list) return;
+  const item = document.createElement("div");
+  item.className = "ex-list-item";
+  item.innerHTML = `
+    <input type="text" placeholder="Description (e.g., Legacy IVR)" />
+    <input type="number" min="0" step="1000" placeholder="$/year" />
+    <button type="button" class="del" title="remove">×</button>
+  `;
+  list.appendChild(item);
+  const [nameInp, costInp, delBtn] = item.children;
+  const sync = () => {
+    if (!_extrasState[key]) _extrasState[key] = [];
+    _extrasState[key] = Array.from(list.querySelectorAll(".ex-list-item")).map(it => {
+      const [n, c] = it.children;
+      return { name: n.value.trim(), annual_cost: parseFloat(c.value || "0") || 0 };
+    }).filter(x => x.name || x.annual_cost);
+    reflectExtrasInYaml();
+  };
+  nameInp.addEventListener("input", sync);
+  costInp.addEventListener("input", sync);
+  delBtn.addEventListener("click", () => { list.removeChild(item); sync(); });
+}
+
+function reflectExtrasInYaml() {
+  // The YAML output is computed by buildYaml(). We don't modify that; instead
+  // the start-roi skill reads _extrasState and passes it alongside the profile.
+  // For now, just refresh severity (extras don't gate severity but may in future).
+  if (_sevDebounce) clearTimeout(_sevDebounce);
+  _sevDebounce = setTimeout(refreshSeverity, 200);
+}
+
+// Expose for the parent skill to read on Generate-PDF click
+window.encoreGetExtras = () => _extrasState;
+
+loadExtras();
 </script>
 </body>
 </html>

@@ -267,30 +267,38 @@ The first is preferred for any plugin that lives inside this marketplace; the se
 
 ## Skill routing for the ROI flow — one skill per user prompt
 
-The ROI flow has five skills that can match a user request. They are intentionally NOT interchangeable. Trigger only ONE per prompt; chain explicitly when handing off.
+The ROI flow has six skills that can match a user request. They are intentionally NOT interchangeable. Trigger only ONE per prompt; chain explicitly when handing off.
+
+As of v0.13.0, the canonical entry point is `start-roi`. The older skills remain callable for power-user direct invocation but are no longer the documented first port of call.
 
 | User prompt pattern                            | The ONE skill that fires |
 |------------------------------------------------|--------------------------|
-| Uploaded CSV + any ROI request                 | `roi-detailed`           |
-| "Run the ROI" / "headline numbers" (no CSV, no PDF asked) | `roi-quick`              |
-| "Give me the PDF" / "download the ROI" (existing profile, no CSV) | `download-report`        |
-| "I have BPVH / sim results from a Spare Engine run" | `se-analysis-report`     |
-| "Tune the assumptions" / "open the ROI tuner"  | `tune-assumptions`       |
-| "Start an ROI for [agency]" / "build a profile" | `agency-intake`          |
+| ANY ROI request that drops data (CSV, PDF, paste, URL, agency name) | `start-roi` |
+| "Run the ROI" / "headline numbers" (no CSV, no PDF asked) | `roi-quick` |
+| "Give me the PDF" / "download the ROI" (existing profile, no CSV) | `download-report` |
+| "I have BPVH / sim results from a Spare Engine run" | `se-analysis-report` |
+| "Tune the assumptions" / "open the ROI tuner" (existing profile) | `tune-assumptions` |
+| "Build a profile for [agency]" with NO ROI/PDF mention | `agency-intake` |
 
-**Hard rule:** if a user message includes a CSV file or path AND asks for ROI, the ONLY skill that may fire is `roi-detailed`. That skill internally chains `csv_ingest -> profile merge -> generate_roi_pdf` via the bundled MCP server. It does NOT also trigger `download-report` or `se-analysis-report` separately. One CSV produces one PDF.
+**Hard rule:** if a user message includes ANY agency-data input (CSV, PDF, paste, URL) AND asks for ROI, the ONLY skill that fires is `start-roi`. It internally chains `ingest_data -> classify_severity -> fetch_field_suggestions (with SE confirmation) -> tune-assumptions artifact -> list_extras_prompts -> generate_roi_pdf` via the bundled MCP server. One prompt produces one PDF.
 
 **Hard rule:** if the bug "multiple PDFs generated for one prompt" appears again, the fix is in the SKILL.md `description` field, not in the skill body. Tighten the description so it has explicit negative triggers ("DO NOT use this skill if...") and an explicit positive trigger list.
 
 **Canonical chains** (each skill knows which one it hands off to):
 
 ```
-agency-intake          -> profile saved -> (suggest roi-quick or download-report)
-roi-detailed (CSV)     -> csv_ingest -> profile merge -> generate_roi_pdf MCP
-roi-quick (no CSV)     -> chat output only -> (suggest download-report for PDF)
-download-report        -> generate_roi_pdf MCP (using existing profile)
+start-roi (v0.13+)     -> ingest_data (CSV / PDF / paste)
+                       -> classify_severity
+                       -> fetch_field_suggestions (confirmed by SE per-field)
+                       -> tune-assumptions artifact (pre-filled, severity-gated)
+                       -> list_extras_prompts (anything-else step)
+                       -> generate_roi_pdf MCP -> ONE PDF
+
+agency-intake          -> profile saved -> (suggest start-roi or roi-quick)
+roi-quick              -> chat output only -> (suggest start-roi for PDF)
+download-report        -> generate_roi_pdf MCP (existing profile)
 tune-assumptions       -> Cowork artifact -> Generate-PDF button -> generate_roi_pdf MCP
 se-analysis-report     -> Chris's full flow, REQUIRES sim data
 ```
 
-All four PDF-producing paths converge on the same MCP server (`encore-engine`'s `generate_roi_pdf` tool), which renders the canonical 12-section report using Chris Adams' bundled template. Single visual style. Single calculation engine.
+All PDF-producing paths converge on the same MCP server (`encore-engine`'s `generate_roi_pdf` tool), which renders the canonical 12-section report using Chris Adams' bundled template. Single visual style. Single calculation engine. Single severity gate.

@@ -76,41 +76,90 @@ def _error(req_id: Any, code: int, message: str, data: Any = None) -> None:
 # ---------------------------------------------------------------------------
 
 
-_TOOLS = [{
-    "name": "generate_roi_pdf",
-    "description": (
-        "Render the canonical 12-section Spare-branded ROI PDF for a transit "
-        "agency. Takes a YAML string with agency identity (name, ntd_id, city, "
-        "state, service_types), operational baseline (annual_ridership, "
-        "annual_vehicle_hours, annual_call_volume, cost_per_vehicle_hour, "
-        "cost_per_call), strategic context, and optional assumption overrides "
-        "(otp_window_minutes, penalize_early_arrivals, per-lever knobs). Runs "
-        "all three scenarios (Conservative / Midpoint / Optimistic) through "
-        "encore's 5-lever engine and renders through Chris Adams' bundled "
-        "template (Poppins typography, Spare purple palette). Returns the "
-        "absolute path of the rendered PDF. Use this when an SE has finished "
-        "tuning assumptions in the Customize Assumptions artifact and wants "
-        "the deliverable, or any time you want to render an ROI from a "
-        "fully-specified profile YAML."
-    ),
-    "inputSchema": {
-        "type": "object",
-        "properties": {
-            "profile_yaml": {
-                "type": "string",
-                "description": "YAML string with agency / operational / "
-                               "assumptions blocks (output of the Customize "
-                               "Assumptions artifact, or hand-authored).",
+_TOOLS = [
+    {
+        "name": "generate_roi_pdf",
+        "description": (
+            "Render the canonical 12-section Spare-branded ROI PDF for a transit "
+            "agency. Takes a YAML string profile. Severity-gated: returns "
+            "block_pdf=True with the critical-missing list if any required "
+            "field is absent. On success, returns the PDF path."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "profile_yaml": {"type": "string"},
+                "out_dir": {"type": "string"},
             },
-            "out_dir": {
-                "type": "string",
-                "description": "Optional output folder. Defaults to "
-                               "$ENCORE_OUTPUT_DIR or ~/encore-reports.",
-            },
+            "required": ["profile_yaml"],
         },
-        "required": ["profile_yaml"],
     },
-}]
+    {
+        "name": "ingest_data",
+        "description": (
+            "Ingest one uploaded data file (CSV trip rows, CSV event rows, CSV "
+            "driver shifts, CSV metrics paste, or text/markdown paste). Detects "
+            "vendor profile (Trapeze PASS, RideCo, Via, Adept, Spare, generic), "
+            "pivots event-row schemas to trip rows, aggregates trip metrics, "
+            "and returns an IngestResult with derived field values keyed by "
+            "canonical dotted path (e.g. 'operational.annual_ridership')."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "path": {"type": "string", "description": "Absolute path to the file."},
+            },
+            "required": ["path"],
+        },
+    },
+    {
+        "name": "classify_severity",
+        "description": (
+            "Apply the v0.13 severity engine to a profile YAML. Returns the "
+            "list of red (critical) / amber (important) / green (sourced) fields, "
+            "the block_pdf gate, and per-field badges + source URLs. The artifact "
+            "calls this on every input change to keep the badges fresh."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "profile_yaml": {"type": "string"},
+            },
+            "required": ["profile_yaml"],
+        },
+    },
+    {
+        "name": "fetch_field_suggestions",
+        "description": (
+            "For one missing field in a profile, return ranked source suggestions "
+            "(NTD lookup, agency operational-summary URL, TDP PDF pattern, "
+            "industry default). The artifact's 'find for me' button calls this; "
+            "the SE picks a suggestion and the value is written into the profile "
+            "with its source citation."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "field_name": {"type": "string", "description": "Dotted field name, e.g. 'operational.annual_ridership'"},
+                "profile_yaml": {"type": "string"},
+                "ntd_id": {"type": "string"},
+                "agency_domain": {"type": "string", "description": "Agency website domain, e.g. 'cdta.org'"},
+                "tdp_text": {"type": "string", "description": "Pre-extracted text from an uploaded TDP/SRP PDF"},
+            },
+            "required": ["field_name", "profile_yaml"],
+        },
+    },
+    {
+        "name": "list_extras_prompts",
+        "description": (
+            "Return the structured 'anything else to include?' prompts the SE "
+            "is offered after primary fields are confirmed (on-prem server "
+            "cost, software being retired, dispatch FTE reduction, fleet "
+            "electrification incentives, other savings)."
+        ),
+        "inputSchema": {"type": "object", "properties": {}},
+    },
+]
 
 
 def _resolve_out_dir(arg: str | None) -> Path:
@@ -167,12 +216,36 @@ def _generate_roi_pdf(args: dict[str, Any]) -> dict[str, Any]:
     cost_per_call = float(asm.get("cost_per_call")
                           or op.get("cost_per_call") or 5)
     service_types = agency.get("service_types") or ["paratransit"]
+    microtransit = op.get("microtransit") or {}
+    if microtransit and "microtransit" not in service_types:
+        # Auto-promote: if a microtransit block is present, register the mode.
+        service_types = list(service_types) + ["microtransit"]
     otp_window = int(asm.get("otp_window_minutes") or 15)
     penalize_early = bool(asm.get("penalize_early_arrivals", True))
 
     if not annual_ridership or not annual_vh:
         return {"error": "annual_ridership and annual_vehicle_hours are "
                          "required in the operational block."}
+
+    # ----- v0.13: severity gate -----
+    # The PDF must not generate while any critical fields are missing.
+    # The severity engine is the single source of truth.
+    try:
+        import severity                  # type: ignore
+        import field_schema              # noqa: F401
+        severity.apply_minor_defaults(profile)
+        report = severity.classify(profile)
+        if report.block_pdf:
+            return {
+                "error": "PDF generation blocked: critical fields missing.",
+                "block_pdf": True,
+                "critical_missing": [f.name for f in report.critical_missing],
+                "severity_report": report.to_dict(),
+            }
+    except Exception as _sev_err:        # noqa: BLE001
+        # Severity layer is advisory. If it fails, log and continue with the
+        # legacy validation path above (which already enforces ridership + VRH).
+        _log(f"severity layer failed (continuing): {_sev_err}")
 
     # Lever overrides — flatten {lever: {key: {scenario: value}}} to per-scenario
     overrides = (asm.get("lever_overrides") or {})
@@ -208,6 +281,7 @@ def _generate_roi_pdf(args: dict[str, Any]) -> dict[str, Any]:
                 cost_per_vehicle_hour=cost_per_vh,
                 cost_per_call=cost_per_call,
                 service_types=service_types,
+                microtransit=microtransit or None,
                 levers=_scenario_levers(sc),
             )
             for sc in ("conservative", "midpoint", "optimistic")
@@ -602,7 +676,7 @@ def _build_canonical_report(tmpl, out_path, agency_name, short_name, agency, op,
         elements.append(tmpl.body_text(
             f"<b>Contracted spend (FY-current): {fmt_usd(contractor_spend)}.</b> Reducing this "
             f"line item is one of the largest single dollar-value opportunities Spare addresses, "
-            f"by lifting CDTA-operated productivity and enabling selective trip-internalization "
+            f"by lifting {short_name}-operated productivity and enabling selective trip-internalization "
             f"without compromising service quality."
         ))
 
@@ -1095,7 +1169,7 @@ def _build_canonical_report(tmpl, out_path, agency_name, short_name, agency, op,
             f"NTD trend ({ntd_h[0]['year']}-{ntd_h[-1]['year']})",
             f"{ntd_h[-1].get('combined_trips', 0) / max(1, ntd_h[0].get('combined_trips', 1)) * 100 - 100:+.0f}% trips",
             "NTD",
-            f"FTA NTD Annual Data — Demand Response by Mode dataset; CDTA paratransit growth over the window"
+            f"FTA NTD Annual Data — Demand Response by Mode dataset; {short_name} paratransit growth over the window"
         ])
     elements.extend(tmpl.build_data_table(
         headers=["Figure", "Value", "Source Type", "Source / Formula"],
@@ -1147,12 +1221,89 @@ def _build_canonical_report(tmpl, out_path, agency_name, short_name, agency, op,
 
 
 # ---------------------------------------------------------------------------
+# v0.13 MCP tools: ingest_data / classify_severity / fetch_field_suggestions
+# ---------------------------------------------------------------------------
+
+
+def _load_profile_yaml(yaml_text: str) -> dict[str, Any] | dict:
+    import yaml
+    if not yaml_text or not yaml_text.strip():
+        return {}
+    try:
+        prof = yaml.safe_load(yaml_text)
+        return prof if isinstance(prof, dict) else {}
+    except yaml.YAMLError as e:
+        return {"_yaml_error": str(e)}
+
+
+def _ingest_data(args: dict[str, Any]) -> dict[str, Any]:
+    path = args.get("path")
+    if not path:
+        return {"error": "`path` is required."}
+    try:
+        from ingest import ingest_file
+        result = ingest_file(path)
+        return result.to_dict()
+    except FileNotFoundError as e:
+        return {"error": f"File not found: {e}"}
+    except Exception as e:  # noqa: BLE001
+        return {"error": f"Ingest failed: {type(e).__name__}: {e}"}
+
+
+def _classify_severity(args: dict[str, Any]) -> dict[str, Any]:
+    profile_yaml = args.get("profile_yaml") or ""
+    profile = _load_profile_yaml(profile_yaml)
+    if profile.get("_yaml_error"):
+        return {"error": f"YAML parse error: {profile['_yaml_error']}"}
+    try:
+        import severity
+        severity.apply_minor_defaults(profile)
+        report = severity.classify(profile)
+        return report.to_dict()
+    except Exception as e:  # noqa: BLE001
+        return {"error": f"Severity classify failed: {type(e).__name__}: {e}"}
+
+
+def _fetch_field_suggestions(args: dict[str, Any]) -> dict[str, Any]:
+    field_name = args.get("field_name")
+    if not field_name:
+        return {"error": "`field_name` is required."}
+    profile = _load_profile_yaml(args.get("profile_yaml") or "")
+    if profile.get("_yaml_error"):
+        return {"error": f"YAML parse error: {profile['_yaml_error']}"}
+    try:
+        from fetch.confirm import suggest_for_field
+        suggestions = suggest_for_field(
+            field_name,
+            profile=profile,
+            ntd_id=args.get("ntd_id") or (profile.get("agency") or {}).get("ntd_id"),
+            agency_domain=args.get("agency_domain"),
+            tdp_text=args.get("tdp_text"),
+        )
+        return {"suggestions": [s.to_dict() for s in suggestions]}
+    except Exception as e:  # noqa: BLE001
+        return {"error": f"Fetch suggestions failed: {type(e).__name__}: {e}"}
+
+
+def _list_extras_prompts(args: dict[str, Any]) -> dict[str, Any]:
+    try:
+        import extras
+        return {"extras": extras.list_extras()}
+    except Exception as e:  # noqa: BLE001
+        return {"error": f"List extras failed: {type(e).__name__}: {e}"}
+
+
+# ---------------------------------------------------------------------------
 # MCP method dispatch
 # ---------------------------------------------------------------------------
 
 
 _HANDLERS: dict[str, Any] = {
     "generate_roi_pdf": _generate_roi_pdf,
+    "ingest_data": _ingest_data,
+    "classify_severity": _classify_severity,
+    "fetch_field_suggestions": _fetch_field_suggestions,
+    "list_extras_prompts": _list_extras_prompts,
 }
 
 
