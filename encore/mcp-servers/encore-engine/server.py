@@ -697,11 +697,21 @@ def _build_canonical_report(tmpl, out_path, agency_name, short_name, agency, op,
         elements.append(tmpl.section_heading("Incumbent Software Stack", level=2))
         sw_rows = []
         for item in incumbent_stack:
+            # `replacement_target` can be a bool (legacy: True -> "Primary migration target")
+            # or a string ("Primary", "Secondary -- ..." etc.) so SEs can stage
+            # migrations explicitly. The string form wins when present.
+            rt = item.get("replacement_target")
+            if isinstance(rt, str) and rt.strip():
+                position = rt
+            elif rt:
+                position = "Primary migration target"
+            else:
+                position = ""
             sw_rows.append([
                 item.get("name", "—"),
                 item.get("role", "—"),
                 item.get("deployment", "—"),
-                "Primary migration target" if item.get("replacement_target") else "",
+                position,
             ])
         elements.extend(tmpl.build_data_table(
             headers=["Software", "Role", "Deployment", "Spare Position"],
@@ -841,6 +851,90 @@ def _build_canonical_report(tmpl, out_path, agency_name, short_name, agency, op,
     ))
     elements.append(PageBreak())
 
+    # ============================ POST-LAUNCH SUPPORT MODEL ============================
+    # CDTA leadership has been explicit: the software story is broadly comparable
+    # across the major paratransit platforms; what actually decides the deal is
+    # what happens AFTER cutover -- support cadence, response time, willingness
+    # to keep tuning past the honeymoon period. This section makes Spare's
+    # support model visible BEFORE the risk-and-ROI sections so the reader knows
+    # Spare is not "deploy and forget."
+    elements.append(tmpl.section_heading("Post-Launch Support Model", level=2))
+    elements.append(tmpl.body_text(
+        f"Software differentiation across the leading paratransit platforms is narrowing every year. "
+        f"What actually determines whether the projection in this document becomes the lived "
+        f"outcome at {short_name} is what happens after cutover. Spare's commercial model is "
+        f"built around continuous tuning, not deployment-and-handoff."
+    ))
+    elements.append(Spacer(1, 6))
+    elements.extend(tmpl.build_data_table(
+        headers=["Phase", "Cadence", "What Spare Does"],
+        rows=[
+            ["First 90 days (cutover)", "Weekly",
+             "Dedicated Customer Success Manager + Solutions Engineer on weekly tuning calls. Real-time OTP, BPVH, and rider-app adoption dashboards reviewed live. Per-lever knobs adjusted against the agency's actual data, not Spare's defaults."],
+            ["Months 4 to 12 (ramp)", "Bi-weekly",
+             "Continued tuning as adoption matures. Quarterly business reviews with operations leadership. New rider-app features rolled out behind feature flags so the agency can opt in on its own pace."],
+            ["Year 2+ (steady state)", "Monthly",
+             "Monthly check-ins anchored on the four KPIs that drive this projection (BPVH, cost-per-trip, OTP, call deflection). Roadmap input meetings every quarter so the agency shapes Spare's product direction."],
+            ["Operational support", "24/7",
+             "Dispatch-grade support hours match operating hours. P1 incident SLA measured in minutes, not business-day-hours. Customer Success owns the relationship; Engineering is one Slack channel away."],
+        ],
+        col_widths=[1.6 * 72, 1.0 * 72, 4.1 * 72],
+        bold_first_col=True,
+        caption="Spare's post-launch support cadence. The cadence stays tight past the deployment honeymoon.",
+        table_num=7,
+    ))
+    elements.append(Spacer(1, 10))
+    elements.append(tmpl.build_callout_box(
+        "Why this matters to the projection",
+        (f"The lever values in this document assume an agency that keeps tuning past month three. "
+         f"Spare's support cadence is what makes that assumption real. Deploy-and-handoff vendors "
+         f"see the agency revert toward its pre-deployment numbers within 12 months; Spare's "
+         f"engagement model is designed to prevent that drift."),
+        box_type="insight",
+    ))
+    elements.append(Spacer(1, 12))
+
+    # ============================ WHY SPARE (vs PEER PLATFORMS) ============================
+    # Calibrated to the conversation CDTA leadership has actually had about peers.
+    # No agency names called out by default; the points are differentiators where
+    # Spare has clear, verifiable separation from the other major platforms an
+    # agency would evaluate alongside us.
+    elements.append(tmpl.section_heading("Where Spare Stands Apart", level=2))
+    elements.append(tmpl.body_text(
+        f"{short_name} has named the major peer platforms it has evaluated. Below are the five "
+        f"points where Spare is structurally different, not just incrementally better. Each point "
+        f"is backed by a Spare deployment {short_name} can verify with reference calls."
+    ))
+    elements.append(Spacer(1, 4))
+    elements.extend(tmpl.bullet_list([
+        "<b>Vertically integrated platform, one vendor.</b> Rider app, driver app, dispatch console, "
+        "scheduling optimizer, AI Voice intake, and analytics all built and supported by Spare. "
+        "Other platforms in this category typically integrate two or three of these from outside vendors "
+        "and stitch them with middleware -- the seams show under load.",
+
+        "<b>Continuous-tuning customer success model.</b> Spare's commercial agreement explicitly "
+        "covers post-launch optimization work: weekly tuning calls through month three, bi-weekly "
+        "through month twelve, monthly thereafter. Spare's CSMs are paid on the agency's measured KPI "
+        "improvement, not on contract renewal alone. This is the operational difference Spare-deployed "
+        "agencies cite most often when asked what changed for them.",
+
+        "<b>AI Voice intake built in, not bolted on.</b> Spare's AI Voice handles eligible call-in "
+        "trips end-to-end at roughly $0.75 per call versus human-agent cost. It is part of the platform, "
+        "not a third-party reseller integration; the rider, driver, and dispatcher experiences stay "
+        "consistent across the channel.",
+
+        "<b>Open-fleet TNC overflow at marginal cost.</b> Spare's open-fleet integration absorbs "
+        "demand spikes through TNC partners at a known per-trip cost, sized against the agency's actual "
+        "demand curve. Other platforms treat open-fleet as a separate product or charge per-trip platform "
+        "fees on top of the TNC cost.",
+
+        "<b>Commingled paratransit + microtransit on one optimizer.</b> Spare's optimizer makes "
+        "real-time vehicle-assignment decisions across both modes against the same fleet. Other platforms "
+        "run separate optimizers per mode, which is why most multi-modal agencies on those platforms still "
+        "run separate dispatch teams per service.",
+    ]))
+    elements.append(PageBreak())
+
     # Section 7 (Answering Stated Priorities) intentionally removed in v0.13.1.
     # The previous implementation rendered identical boilerplate ("Spare addresses
     # this priority through the operational changes detailed in Sections 4 and 5")
@@ -946,7 +1040,7 @@ def _build_canonical_report(tmpl, out_path, agency_name, short_name, agency, op,
           "annual_value": fmt_usd(info["year1"]),
           "basis": LEVER_BASIS.get(lid, "")} for lid, info in contribs],
         caption="Per-lever Year-1 contribution under the Midpoint scenario.",
-        table_num=7,
+        table_num=8,
     ))
 
     elements.append(Spacer(1, 14))
@@ -965,7 +1059,7 @@ def _build_canonical_report(tmpl, out_path, agency_name, short_name, agency, op,
         rows=proj_rows,
         col_widths=[1.7 * 72, 1.7 * 72, 1.7 * 72, 1.7 * 72],
         caption="Year-1 ramps to long-run by Year 3, then escalates 4%/yr. Excludes demand growth, deferred fleet replacement, contractor internalization.",
-        table_num=8,
+        table_num=9,
         highlight_rows=[5],
         bold_first_col=True,
     ))
