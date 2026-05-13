@@ -1199,8 +1199,10 @@ def build_callout_box(title, body_content, box_type="insight"):
         bg_color = CALLOUT_BG
         border_color = SPARE_BLUE_DARK
 
-    # Combine title and body into a single rich-text paragraph (HART style)
-    combined_text = f"<b>{title}</b> {body_content}"
+    # Combine title and body. The title sits on its own visual line above the
+    # body so a callout titled "The Five Levers" doesn't read as
+    # "The Five Levers Smarter scheduling and dispatching."
+    combined_text = f"<b>{title}</b><br/><br/>{body_content}"
 
     inner_table = Table(
         [[Paragraph(combined_text, STYLES['CalloutText'])]],

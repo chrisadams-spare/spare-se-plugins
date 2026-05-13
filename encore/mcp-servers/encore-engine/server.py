@@ -426,8 +426,8 @@ def _build_canonical_report(tmpl, out_path, agency_name, short_name, agency, op,
         partnership_text={
             "title": "PROVEN AT PEER AGENCIES",
             "body": (f"Every projection in this document is calibrated against in-production Spare "
-                     f"deployments at paratransit agencies similar in fleet size, ridership, and "
-                     f"service mix to {short_name}. Across the three planning scenarios, the "
+                     f"deployments at agencies running paratransit services similar in fleet size, "
+                     f"ridership, and service mix to {short_name}. Across the three planning scenarios, the "
                      f"5-year cumulative savings range is "
                      f"{fmt_usd(cons['long_run'] * 5)} to {fmt_usd(opt['long_run'] * 5)}."),
         },
@@ -442,8 +442,8 @@ def _build_canonical_report(tmpl, out_path, agency_name, short_name, agency, op,
         f"in Year-1 savings</b>, ramping to <b>{fmt_usd(cons['long_run'])} to {fmt_usd(opt['long_run'])} "
         f"per year</b> at full adoption, using the existing fleet and current operator headcount. "
         f"Three planning scenarios bracket the range. <b>Conservative</b> assumes deliberate, "
-        f"low-risk implementation. <b>Midpoint</b> reflects the outcomes Spare typically delivers at "
-        f"paratransit agencies of similar size and service mix. <b>Optimistic</b> assumes a faster "
+        f"low-risk implementation. <b>Midpoint</b> reflects outcomes Spare typically delivers for "
+        f"paratransit services at agencies of similar size and service mix. <b>Optimistic</b> assumes a faster "
         f"operator and rider adoption curve. The pages that follow walk through {short_name}'s current "
         f"state, the operational changes Spare introduces, what those changes mean financially across "
         f"a 5-year horizon, and the deployment risks plus their mitigations."
@@ -493,8 +493,7 @@ def _build_canonical_report(tmpl, out_path, agency_name, short_name, agency, op,
     elements.append(tmpl.body_text(
         f"This is {short_name}'s paratransit operation as it stands today, sourced from federal "
         f"NTD reporting (NTD ID {agency.get('ntd_id', '—')}) and the operational figures you "
-        f"provided in discovery. If anything here doesn't match {short_name}'s internal records, "
-        f"the figures downstream are easy to re-run against corrected inputs."
+        f"provided in discovery."
     ))
 
     # DO/TX/Combined table when split is provided
@@ -525,7 +524,7 @@ def _build_canonical_report(tmpl, out_path, agency_name, short_name, agency, op,
                 "Cost Per VRH":              fmt_usd(cost_per_vh, 2),
                 "Boardings Per Vehicle Hr":  f"{current_bpvh:.2f}",
             },
-            caption=f"{short_name} Demand Response operations, blended FY-current. DO = directly-operated, TX = purchased transportation.",
+            caption=f"{short_name} Demand Response operations, blended FY-current. DO = directly-operated, PT = purchased transportation.",
             table_num=2,
         ))
     else:
@@ -569,7 +568,7 @@ def _build_canonical_report(tmpl, out_path, agency_name, short_name, agency, op,
         first, last = ntd_hist[0], ntd_hist[-1]
         delta_pct = (last.get("combined_trips", 0) / max(1, first.get("combined_trips", 1)) - 1) * 100
         elements.extend(tmpl.build_data_table(
-            headers=["Year", "DO Trips", "DO VRH", "DO BPVH", "TX Trips", "TX VRH", "TX BPVH", "Combined Trips"],
+            headers=["Year", "DO Trips", "DO VRH", "DO BPVH", "PT Trips", "PT VRH", "PT BPVH", "Combined Trips"],
             rows=hist_rows,
             col_widths=[0.6 * 72, 0.85 * 72, 0.85 * 72, 0.7 * 72, 0.85 * 72, 0.85 * 72, 0.7 * 72, 1.05 * 72],
             caption=f"FTA NTD Annual Data — Demand Response, {first.get('year')}-{last.get('year')}. Combined ridership change: +{delta_pct:.0f}%.",
@@ -585,10 +584,23 @@ def _build_canonical_report(tmpl, out_path, agency_name, short_name, agency, op,
     elements.append(Spacer(1, 14))
     elements.append(tmpl.section_heading("Key Observations", level=2))
     observations = []
+    # Productivity baseline observation. The peer-deployment range is profile-
+    # driven (`strategic.peer_productivity_target`) so SE can reference a
+    # specific agency Spare has verified data on. Fall back to a conservative
+    # generic phrasing when no peer reference is supplied.
+    peer_target = strategic.get("peer_productivity_target")
+    if peer_target:
+        peer_phrase = peer_target
+    else:
+        peer_phrase = (
+            "peer paratransit deployments on Spare have lifted productivity by "
+            "10-15% under similar fleet and demand conditions"
+        )
     observations.append(
         f"<b>Combined cost-per-trip is {fmt_usd(current_cost_per_trip, 2)}</b>, driven by current "
-        f"productivity of {current_bpvh:.2f} trips per vehicle hour. AI-optimized dispatch typically "
-        f"lifts this to 1.9-2.2 trips/VH on similar fleets."
+        f"productivity of {current_bpvh:.2f} trips per vehicle hour. Spare's AI-optimized dispatch "
+        f"closes the gap between the in-house and contracted productivity numbers above; "
+        f"{peer_phrase}."
     )
     if has_do_tx:
         tx_share = (tx.get('annual_ridership', 0) / max(1, annual_ridership)) * 100
@@ -611,11 +623,11 @@ def _build_canonical_report(tmpl, out_path, agency_name, short_name, agency, op,
     otp_notes = op.get("notes_on_otp")
     if otp_notes:
         observations.append(f"<b>On-time performance context.</b> {otp_notes.strip()}")
-    elif current_otp and current_otp < 92:
+    elif current_otp and current_otp < 90:
         observations.append(
-            f"<b>OTP at {current_otp:.0f}%{star('current_otp_pct')}</b> sits below the 92% threshold most "
-            f"agencies target. Spare projections place {short_name} at 94-96% within 90 days of "
-            f"deployment, driven by real-time traffic-aware dispatching."
+            f"<b>OTP at {current_otp:.0f}%{star('current_otp_pct')}</b> sits below the range most "
+            f"agencies target for paratransit service quality. Specific OTP performance is workshopped "
+            f"during the deployment readiness review against {short_name}'s historical baseline."
         )
     elements.extend(tmpl.bullet_list(observations))
 
@@ -657,10 +669,10 @@ def _build_canonical_report(tmpl, out_path, agency_name, short_name, agency, op,
             rates = c.get("rates_per_hour") or {}
             rate_note = ", ".join(f"{k} ${v:.2f}/hr" for k, v in rates.items())
             rows.append([c.get("name", "—"), str(c.get("vehicles", "—")),
-                         "Contracted overflow", rate_note])
+                         "Core contracted provider", rate_note])
         if fleet.get("peak_vehicles"):
             rows.append(["Peak deployment", str(fleet['peak_vehicles']),
-                         "Across DO + TX at peak demand", ""])
+                         "Across in-house + contracted at peak demand", ""])
         if rows:
             elements.extend(tmpl.build_data_table(
                 headers=["Operator", "Vehicles", "Service Role", "Notes"],
@@ -729,8 +741,11 @@ def _build_canonical_report(tmpl, out_path, agency_name, short_name, agency, op,
     elements.append(Spacer(1, 12))
     elements.append(tmpl.section_heading("Conservative Assumptions Held In These Numbers", level=2))
     elements.extend(tmpl.bullet_list([
-        f"<b>Operating cost per vehicle hour stays at {fmt_usd(cost_per_vh, 0)}.</b> In reality, "
-        f"Spare deployments typically reduce per-hour cost; holding it flat keeps the projection conservative.",
+        f"<b>Operating cost per vehicle hour held flat at {fmt_usd(cost_per_vh, 0)}.</b> In reality, "
+        f"Spare deployments typically reduce per-hour cost (less overtime, fewer back-of-day re-routes, "
+        f"lower fuel). Holding it flat keeps the projection conservative. Note: cost-per-trip still "
+        f"falls in the projection because the same ridership is served in fewer vehicle hours -- "
+        f"that drop is a derived consequence of the productivity gain, not a separate assumption.",
         f"<b>Cost per call stays at {fmt_usd(cost_per_call, 2)}{star('cost_per_call')}.</b> Self-serve and AI Voice "
         f"reduce volume; per-call cost would normally fall too. Held flat for the same reason.",
         "<b>Annual ridership held flat at today's baseline.</b> The model excludes paratransit "
@@ -826,38 +841,17 @@ def _build_canonical_report(tmpl, out_path, agency_name, short_name, agency, op,
     ))
     elements.append(PageBreak())
 
-    # ============================ SECTION 7: ANSWERING STATED PRIORITIES ============================
-    elements.append(tmpl.section_heading(f"Answering {short_name}'s Stated Priorities", section_num=7))
-    elements.append(tmpl.section_divider())
-    elements.append(tmpl.body_text(
-        f"<i>The priorities {short_name} identified for paratransit modernization. Spare addresses "
-        f"each directly using existing fleet, existing operators, and existing service area.</i>"
-    ))
+    # Section 7 (Answering Stated Priorities) intentionally removed in v0.13.1.
+    # The previous implementation rendered identical boilerplate ("Spare addresses
+    # this priority through the operational changes detailed in Sections 4 and 5")
+    # under every priority, which read as filler and asked the reader to flip
+    # between sections to find anything concrete. Stated priorities are now
+    # surfaced in the Current State observations (Section 2) where the agency-
+    # specific context lives, and the per-priority connection is made implicitly
+    # by the lever breakdown in Sections 4-5.
 
-    for i, item in enumerate(priorities, start=1):
-        priority, implementation = (item if isinstance(item, (tuple, list)) else (item, None))
-        elements.append(Spacer(1, 10))
-        elements.append(tmpl.section_heading(f"{i}. {priority}", level=2))
-        if implementation:
-            elements.append(tmpl.body_text(implementation))
-        else:
-            elements.append(tmpl.body_text(
-                f"Spare addresses this priority through the operational changes detailed in "
-                f"Sections 4 and 5. Specific deployment milestones are workshopped during the "
-                f"deployment readiness review."
-            ))
-
-    elements.append(Spacer(1, 14))
-    elements.append(tmpl.build_result_callout(
-        f"Same fleet. Same operators. Same service area. <b>{fmt_usd(mid['year1'])} in Year-1 savings</b>, "
-        f"projected productivity of <b>{proj_bpvh:.2f} BPVH</b>, and "
-        f"<b>{fmt_usd(current_cost_per_trip - proj_cost_per_trip, 2)} reduction in cost-per-trip</b> — "
-        f"all running on Spare's vertically integrated platform on {short_name}'s existing footprint."
-    ))
-    elements.append(PageBreak())
-
-    # ============================ SECTION 8: RISK ASSESSMENT ============================
-    elements.append(tmpl.section_heading("Risk Assessment", section_num=8))
+    # ============================ SECTION 7: RISK ASSESSMENT ============================
+    elements.append(tmpl.section_heading("Risk Assessment", section_num=7))
     elements.append(tmpl.section_divider())
     elements.append(tmpl.body_text(
         f"Items below capture the most common deviations from projection seen across Spare "
@@ -866,14 +860,12 @@ def _build_canonical_report(tmpl, out_path, agency_name, short_name, agency, op,
     elements.extend(tmpl.build_data_table(
         headers=["Risk", "Likelihood", "Impact", "Spare Mitigation"],
         rows=[
-            ["OTP below target in early ops", "Medium", "Slows ramp",
-             "First 90 days: parallel-run with the incumbent, real-time OTP dashboard, weekly tuning calls. Spare commits to the OTP threshold within 90 days post-cutover."],
+            ["OTP ramps slower than projected in early ops", "Medium", "Delays full lever-savings ramp",
+             "First 90 days: parallel-run with the incumbent, real-time OTP dashboard, weekly tuning calls. Live deployments tune up against the agency's own historical OTP baseline; specific targets workshopped during the deployment readiness review."],
             ["Operator adoption friction during migration", "Medium", "Slows ramp",
-             "Phased rollout with parallel-run of the incumbent platform; in-cab training, driver-led champions, change-management built into onboarding."],
+             "Phased rollout with parallel-run of the incumbent platform; in-vehicle training, driver-led champions, change-management built into onboarding."],
             ["AI Voice call mix below projection", "Low", "Reduces AI Voice lever",
              "AI Voice is sized to the agency's eligible call mix; if smaller than projected, that lever scales down. Other four levers unaffected."],
-            ["Traffic data gaps in periphery zones", "Low", "Marginal OTP impact",
-             "Google Maps Platform coverage extends to the full service area; periphery routes use the same real-time data as core zones."],
             ["Demand spikes beyond simulated volume", "Medium", "Capacity headroom needed",
              "Spare's open-fleet integration absorbs spikes via TNC overflow at marginal cost; existing contractor relationships continue."],
             ["ADA compliance exception", "Low", "Reputational",
@@ -884,8 +876,8 @@ def _build_canonical_report(tmpl, out_path, agency_name, short_name, agency, op,
     ))
     elements.append(PageBreak())
 
-    # ============================ SECTION 9: ROI SUMMARY ============================
-    elements.append(tmpl.section_heading("ROI Summary", section_num=9))
+    # ============================ SECTION 8: ROI SUMMARY ============================
+    elements.append(tmpl.section_heading("ROI Summary", section_num=8))
     elements.append(tmpl.section_divider())
     elements.append(tmpl.body_text(
         f"Headline ROI figures across all three scenarios. The Midpoint scenario is the recommended "
@@ -900,15 +892,21 @@ def _build_canonical_report(tmpl, out_path, agency_name, short_name, agency, op,
     # agency's baseline: 92% for agencies starting in the 70s/low 80s, lifted to
     # the agency's-baseline-plus-5 for already-strong agencies (90%+ baseline).
     # The profile's `assumptions.spare_target_otp_pct` overrides this default.
-    # When no OTP is available, the tile substitutes VRH Saved/Year -- the
-    # always-measurable outcome.
-    if current_otp and current_otp < 100:
+    # When the agency is already at or above an 85% OTP baseline, we don't claim
+    # an OTP Lift in the hero -- the agency is already running well and writing
+    # a numeric OTP commitment into a customer-facing report is something Spare
+    # cannot stand behind. Substitute VRH Saved / Year, which is the actual
+    # operational outcome Spare delivers. The OTP-gap case (baseline < 85%) is
+    # the only situation where the lift tile fires, and even then it's framed
+    # as a peer-deployment reference rather than a Spare commitment.
+    OTP_HERO_THRESHOLD = 85
+    if current_otp and current_otp < OTP_HERO_THRESHOLD:
         target_otp = (asm.get("spare_target_otp_pct")
                       if isinstance(asm, dict) else None)
         if not target_otp:
             target_otp = max(current_otp + 5, 92)
         otp_lift = max(0, int(round(target_otp - current_otp)))
-        otp_tile = (f"+{otp_lift} pts", "OTP Lift")
+        otp_tile = (f"+{otp_lift} pts", "OTP Lift (peer range)")
     else:
         otp_tile = (fmt_int(vh_saved), "VRH Saved / Year")
 
@@ -973,8 +971,8 @@ def _build_canonical_report(tmpl, out_path, agency_name, short_name, agency, op,
     ))
     elements.append(PageBreak())
 
-    # ============================ SECTION 10: BOTTOM LINE ============================
-    elements.append(tmpl.section_heading("Bottom Line and Next Steps", section_num=10))
+    # ============================ SECTION 9: BOTTOM LINE ============================
+    elements.append(tmpl.section_heading("Bottom Line and Next Steps", section_num=9))
     elements.append(tmpl.section_divider())
     elements.append(tmpl.body_text(
         f"<b>Bottom line for {short_name}:</b> between {fmt_usd(cons['year1'])} and "
@@ -984,24 +982,44 @@ def _build_canonical_report(tmpl, out_path, agency_name, short_name, agency, op,
         f"first 90 days. AI Voice and Open Fleet contributions ramp in months 6 to 18. None of this "
         f"requires new vehicles, new operators, or a service-area change."
     ))
+    elements.append(Spacer(1, 10))
+    # Reinvestment narrative: the freed capacity is reallocated, not cut.
+    recent = strategic.get("recent_initiatives") or []
+    if recent:
+        reinvest_hooks = "; ".join(recent[:3])
+        elements.append(tmpl.body_text(
+            f"<b>Where the freed capacity goes.</b> The hours and headcount Spare's optimization "
+            f"unlocks are not a layoff vector. They are reinvestment runway. {short_name} has multiple "
+            f"in-flight initiatives that benefit from added operational capacity: {reinvest_hooks}. "
+            f"Spare's recommendation is to redirect the saved hours toward those initiatives -- "
+            f"expanding service rather than reducing the workforce."
+        ))
+    else:
+        elements.append(tmpl.body_text(
+            f"<b>Where the freed capacity goes.</b> The hours and headcount Spare's optimization "
+            f"unlocks are not a layoff vector. They are reinvestment runway. {short_name} can "
+            f"redirect the saved hours toward expanding service area, increasing trip availability, "
+            f"or supporting in-flight strategic initiatives without growing the operating budget."
+        ))
     elements.append(Spacer(1, 8))
     elements.append(tmpl.section_heading("Recommended Next Steps", level=2))
     elements.extend(tmpl.bullet_list([
         f"<b>Validate the baseline numbers.</b> Compare the operational figures in Section 2 against "
-        f"{short_name}'s internal records and tell us what to adjust. Every downstream number recomputes in seconds.",
+        f"{short_name}'s internal records and flag anything that needs correcting; Spare will re-run "
+        f"the projection against your corrected inputs.",
         f"<b>Run a one-day simulation on real trip data.</b> Spare can model a single day of "
         f"{short_name}'s actual trip manifest, which calibrates the productivity lever to within a "
         f"few percent of what the live deployment will deliver.",
         "<b>Workshop the assumptions with operations leadership.</b> Rider-app uptake, AI Voice "
         "eligible-call mix, and contractor reduction pace are all yours to set.",
         f"<b>Schedule a deployment readiness review.</b> Spare's Customer Success team builds a "
-        f"90-day implementation plan with concrete migration milestones from the incumbent stack and "
-        f"a written commitment on the OTP threshold from day one.",
+        f"90-day implementation plan with concrete migration milestones from the incumbent stack "
+        f"and the operational tuning loop that protects {short_name}'s service quality through cutover.",
     ]))
     elements.append(PageBreak())
 
-    # ============================ SECTION 11: ASSUMPTIONS USED ============================
-    elements.append(tmpl.section_heading("Assumptions Used in This Analysis", section_num=11))
+    # ============================ SECTION 10: ASSUMPTIONS USED ============================
+    elements.append(tmpl.section_heading("Assumptions Used in This Analysis", section_num=10))
     elements.append(tmpl.section_divider())
     elements.append(tmpl.body_text(
         f"Every input driving these projections. Anything not in this section is derived from these "
@@ -1108,26 +1126,26 @@ def _build_canonical_report(tmpl, out_path, agency_name, short_name, agency, op,
          f"FY-current paratransit trips; cross-validated against FTA NTD by-Mode dataset 4fir-qbim for NTD ID {agency.get('ntd_id', '—')}"],
         ["Annual vehicle revenue hours", fmt_int(annual_vh),
          "Agency-provided / NTD",
-         "Same source as ridership; DO + TX combined"],
-        ["DO ridership / VRH",
+         "Same source as ridership; in-house plus contracted (PT) combined"],
+        ["Directly-operated ridership / VRH",
          f"{fmt_int(do.get('annual_ridership', 0))} / {fmt_int(do.get('annual_vehicle_hours', 0))}" if has_do_tx else "n/a",
          "Agency-provided" if has_do_tx else "—",
-         "Directly-operated split from discovery; matches NTD DO row"],
-        ["TX ridership / VRH",
+         "In-house split from discovery; matches NTD directly-operated row"],
+        ["Contracted (PT) ridership / VRH",
          f"{fmt_int(tx.get('annual_ridership', 0))} / {fmt_int(tx.get('annual_vehicle_hours', 0))}" if has_do_tx else "n/a",
          "Agency-provided" if has_do_tx else "—",
          "Purchased-transportation split from discovery; matches NTD PT row"],
-        ["DO cost per VRH",
+        ["Directly-operated cost per VRH",
          fmt_usd(do.get('cost_per_vh', 0), 2) if has_do_tx else "n/a",
          "Agency-provided" if has_do_tx else "—",
-         "FY-current actual cost per VRH for the DO fleet"],
-        ["TX blended cost per VRH",
+         "FY-current actual cost per VRH for the in-house fleet"],
+        ["Contracted (PT) blended cost per VRH",
          fmt_usd(tx.get('blended_cost_per_vh', tx.get('cost_per_vh', 0)), 2) if has_do_tx else "n/a",
          "Derived" if has_do_tx else "—",
          f"Total contractor spend ÷ contractor VRH = {fmt_usd(tx.get('annual_opex', 0))} / {fmt_int(tx.get('annual_vehicle_hours', 0))}" if has_do_tx else ""],
         ["Combined blended cost per VRH", fmt_usd(cost_per_vh, 2),
          "Derived",
-         "Weighted average across DO + TX fleets"],
+         "Weighted average across in-house and contracted (purchased-transportation) fleets"],
         ["Current BPVH", f"{current_bpvh:.2f}",
          "Derived",
          "Annual ridership ÷ annual VRH"],
@@ -1182,8 +1200,8 @@ def _build_canonical_report(tmpl, out_path, agency_name, short_name, agency, op,
 
     elements.append(PageBreak())
 
-    # ============================ SECTION 12: SOURCES & DISCLAIMER ============================
-    elements.append(tmpl.section_heading("Where These Numbers Come From", section_num=12))
+    # ============================ SECTION 11: SOURCES & DISCLAIMER ============================
+    elements.append(tmpl.section_heading("Where These Numbers Come From", section_num=11))
     elements.append(tmpl.section_divider())
     elements.extend(tmpl.bullet_list([
         f"<b>Federal NTD reporting</b> for {agency_name} (NTD ID {agency.get('ntd_id', '—')}). "

@@ -29,9 +29,12 @@ from __future__ import annotations
 from typing import Any, Dict, List, Optional
 
 
-# Year-1 ramp factors (long-run = full potential; year-1 = full × ramp).
-# Derived from the optimization and open_fleet sample data — all three
-# scenarios show the exact same ratio for each lever.
+# Year-1 ramp factors: long-run = full potential; year-1 = full × ramp.
+# These came from a HART-era set of DS-tool calculation responses where every
+# scenario showed the exact same Year-1 / long-run ratio per lever. They are
+# reasonable defaults across paratransit deployments but agencies with
+# materially different adoption curves should override via
+# `assumptions.ramp_overrides.{optimization|open_fleet}` in the profile.
 RAMP_OPTIMIZATION = 0.8
 RAMP_OPEN_FLEET = 0.5
 
@@ -57,10 +60,15 @@ def calculate(
     """
     service_types = service_types or ["paratransit"]
 
+    # Pass the agency's actual current BPVH so the engine projects from THAT,
+    # not from a generic 2.0 baseline. Critical for SE credibility -- a CDTA-
+    # style agency at 1.57 BPVH should project to ~1.73 at the midpoint, not 2.20.
+    current_bpvh = (annual_ridership / annual_vehicle_hours) if annual_vehicle_hours else 0
     opt = _compute_optimization(
         current_vehicle_hours=annual_vehicle_hours,
         cost_per_vehicle_hour=cost_per_vehicle_hour,
         improvement_percent=levers["optimization"]["improvement_percent"],
+        current_bpvh=current_bpvh,
     )
 
     # self_serve operates on annual_call_volume; if not provided, treat as 0
@@ -119,8 +127,13 @@ def _compute_optimization(
     current_vehicle_hours: float,
     cost_per_vehicle_hour: float,
     improvement_percent: float,
+    current_bpvh: float = 0,
 ) -> Dict[str, Any]:
-    current_productivity = 2.0  # boardings per vehicle hour, baseline
+    # Project from the agency's actual current BPVH if provided. Fall back to a
+    # 2.0 baseline only if no BPVH was passed (legacy callers). This is what
+    # makes the productivity projection defensible -- it scales with where the
+    # agency starts, not from a hardcoded HART-era reference.
+    current_productivity = current_bpvh if current_bpvh else 2.0
     improved_productivity = current_productivity * (1 + improvement_percent / 100)
     improved_vehicle_hours = current_vehicle_hours / (1 + improvement_percent / 100)
     vehicle_hours_saved = current_vehicle_hours - improved_vehicle_hours
