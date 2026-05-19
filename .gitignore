@@ -14,3 +14,15 @@ __pycache__/
 .idea/
 .vscode/
 *.swp
+
+# Pre-refactor backups
+*.before-*
+*.bak
+
+# Workspace artifacts (drafts, smoke-test outputs, post drafts that live
+# in the workspace folder but are not repo files).
+/cdta_onsite_slack_post.md
+/onsite_best_practices_notion.md
+/wwl_smoketest_*.pdf
+/build_what_we_learned.py
+/build_roi_slides.py

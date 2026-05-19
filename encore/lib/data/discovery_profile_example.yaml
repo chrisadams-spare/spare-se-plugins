@@ -1,0 +1,174 @@
+# Example discovery profile used to render the What We Learned PDF.
+# Captures the structure SEs should fill in after an onsite visit.
+# Modeled on the CDTA onsite, May 2026. Sanitized for reuse as a reference
+# only; the actual CDTA profile lives in the deal folder, not here.
+
+agency:
+  name: "Capital District Transportation Authority"
+  short_name: "CDTA"
+
+discovery:
+  onsite_date: "May 2026"
+
+  cover:
+    quote: "I just react."
+    attribution: "Scott · Senior Dispatcher · CDTA STAR"
+
+  synthesis: |
+    Spare's team spent the day on the floor at CDTA with the people who run STAR
+    and FLEX. The product gap between the platforms CDTA is evaluating narrows
+    every year. The partnership gap, what happens after cutover and who is still
+    on the floor with you six and twelve months in, is what decides which
+    agencies reach their projected outcomes and which revert to baseline. The
+    workflows on the pages that follow are where that partnership matters most
+    at CDTA.
+
+  leadership_themes:
+    - title: "Match results, improve workflows"
+      body: "Holding the operational metrics that matter today while removing
+        the manual lift behind them is the win. Rich was explicit that process
+        improvement against current outcomes is success, not a stretch
+        productivity target."
+    - title: "Trip denials are technically zero, and that is the problem"
+      body: "Alton called out trip denials as the figure leadership watches.
+        The team fulfills nearly every trip, but only by working around the
+        system. The zero-denial number masks the effort behind it."
+    - title: "Automate the manual work, reinvest the time"
+      body: "Throughout the day, staff named things they would do if the
+        routine work was off their plate. The freed capacity is the
+        operational runway behind the projections in the companion document."
+
+  workflows:
+    - name: "Eligibility"
+      hero: "400 applications a month. The system tracks the 21-day deadline. Nothing tells anyone it's coming."
+      attribution: "Alexis · Eligibility Specialist"
+      attribution_supplement: "supported by Laurie, ADA Intake"
+      observation_paragraphs:
+        - "Eligibility runs almost entirely on Alexis. Applications arrive by
+          fax, get scanned to PDF, and are manually entered into the incumbent
+          platform. The 21-day federal compliance clock starts the moment a
+          packet arrives. Trapeze records the deadline, but it does not notify
+          anyone as the deadline approaches, so Alexis maintains her own
+          spreadsheet to track which applications are nearing their due date.
+          Reports inside the platform return different counts when run twice
+          on the same data, so the spreadsheet is the source of truth, not the
+          system. Letters to riders are generated from a hand-built Excel
+          workaround, and application history is not preserved across
+          recertifications."
+        - "Any rider whose application has not yet been entered into Trapeze
+          is invisible to the rest of the operation. Dispatchers cannot see
+          their status, reservationists cannot book them, and the inbound
+          calls about that rider stack up at Alexis's desk. About ten percent
+          of the active roster are riders who should have been deactivated
+          but were not, because the workflow has no automatic path to do so.
+          When Alexis is out, the queue stalls. She has written a PowerPoint
+          to document her own job."
+
+    - name: "Reservations and Where's-My-Ride"
+      hero: "Two hours of every day spent verifying addresses outside the system."
+      attribution: "Mike · Reservationist"
+      observation_paragraphs:
+        - "CDTA has approximately fifteen reservationists fielding ninety to
+          nearly two hundred calls a day, with a third of that volume being
+          where-is-my-ride questions. The incumbent's map does not validate
+          addresses reliably, and the map itself does not always load, so
+          reservationists cross-check addresses against CDTA's published zone
+          boundaries and Google Maps before every booking. A trip change
+          cannot be made in place; the existing trip is canceled and rebooked.
+          Times are entered in 24-hour format with the agency's own midnight
+          convention (2400 for midnight, 2500 for 1am the next day).
+          Reservationists hop between four systems (Hastus, ITCS, the
+          incumbent paratransit platform, and Moovit) to answer a single
+          rider question."
+
+    - name: "Scheduling"
+      hero: "Auto-batch un-matches the trips. The day is rebuilt by hand."
+      attribution: "Joe · Scheduler"
+      observation_paragraphs:
+        - "Schedulers have two to two-and-a-half hours to build the day's
+          plan against 1,300 to 1,600 trips. If auto-batching is on, Trapeze
+          frequently moves already-matched trips to the unmatched queue and
+          does not rematch them, which means a scheduler can end the run
+          needing to reschedule a large portion of the day by hand. Web
+          bookings get prioritized over standing recurring trips, so riders
+          with appointments get bumped. Trip ordering is unreliable (an 8:20
+          pickup ends up scheduled before an 8:15) because the scheduling
+          engine assumes no traffic, no signals, and no real-world travel
+          times. Although rare, the system occasionally dispatches a vehicle
+          that cannot support the rider's mobility aid. The driver arrives,
+          the trip cancels, a second vehicle is dispatched to recover. Beyond
+          the rider impact, the double-dispatch itself drags the entire day's
+          efficiency down."
+
+    - name: "Dispatching"
+      hero: "Twenty-five to fifty percent of trips manually adjusted, every day."
+      attribution: "Scott · Senior Dispatcher"
+      attribution_supplement: "supported by LaShan, Dispatcher"
+      observation_paragraphs:
+        - "Dispatch is the absorber for everything upstream. Roughly a quarter
+          to half of all trips are manually adjusted during the day. The 2 to
+          6pm peak is the hardest window, because 50 drivers in the morning
+          compress to 30 in the afternoon as shifts end. Drivers running FLEX
+          have both apps installed but can only see one at a time; switching
+          between them produces a blind spot where dispatch loses visibility
+          into the driver until they surface in the other queue. The driver
+          status in Moovit does not automatically update, so dispatchers
+          manually flip drivers between the two services. The incumbent
+          platform and the radio system both go down often enough that
+          recovery is part of the day."
+
+    - name: "Tech and data foundation"
+      hero: "Four on-premises servers. Updating a zone is a 2-week change request. A new zone is 2 to 4 weeks."
+      attribution: "Thomas · Director of Information Technology"
+      observation_paragraphs:
+        - "CDTA runs the incumbent paratransit platform on four on-premises
+          servers, plus a separate microtransit platform with its own
+          infrastructure footprint. Updating an existing zone polygon is a
+          change request to the vendor that takes around two weeks to land.
+          Adding a new zone takes two to four weeks. The data foundation
+          underneath has known integrity issues, including duplicate riders,
+          inactive riders surfacing as active, and reports that return
+          different numbers when run twice."
+
+  whats_working:
+    - title: "FLEX is the most successful part of the operation"
+      body: "Microtransit does not run itself, but it is the smoothest part of
+        the day and the closest the team gets to service that bends to the
+        rider rather than the system."
+    - title: "The operational depth is exceptional"
+      body: "Schedulers and dispatchers have built custom views, parallel batch
+        processes, and tracking spreadsheets to keep the service running. The
+        institutional knowledge is real, and any successful migration has to
+        carry that knowledge forward rather than reset it."
+    - title: "The team is candid about what is broken"
+      body: "Across every conversation, the CDTA team named specific friction
+        with specific examples. That clarity is the single largest predictor
+        of a deployment that lands well."
+
+  how_the_day_changes:
+    - title: "Eligibility"
+      body: "Eligibility gets visibility, reminders, and an activity feed for
+        every application. A 21-day deadline that the system already records
+        gets paired with automatic notifications. Faxed applications are
+        scanned and parsed by an AI pass that removes the duplicate manual
+        entry and the guesswork on bad handwriting."
+    - title: "Reservations"
+      body: "Reservations book against validated addresses and live zone
+        boundaries inside one interface, not four. Trip changes are in-place
+        edits, not cancel-and-rebook. The system's map matches the agency's
+        published zones because both are driven by the same data."
+    - title: "Scheduling, dispatch, and same-day operations"
+      body: "All run on automation at the core. Historical traffic informs
+        the next-day estimate. Live traffic shapes same-day decisions. Trips
+        reshuffle automatically when the day changes. A scheduler or
+        dispatcher can still step in and override anything they want to."
+    - title: "Dispatch"
+      body: "Runs against a single live map for both paratransit and
+        microtransit, with one driver app and no service-switching blind
+        spots. Driver status updates automatically. Schedulers, dispatchers,
+        and reservationists share the same operational view."
+    - title: "Tech foundation"
+      body: "Consolidates onto one cloud platform that the agency configures
+        directly. Any number of zones, updatable without a vendor change
+        request. The on-premises server footprint, the duplicate-rider
+        problem, and the data drift between modes all go away."

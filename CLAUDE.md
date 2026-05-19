@@ -279,6 +279,7 @@ As of v0.13.0, the canonical entry point is `start-roi`. The older skills remain
 | "I have BPVH / sim results from a Spare Engine run" | `se-analysis-report` |
 | "Tune the assumptions" / "open the ROI tuner" (existing profile) | `tune-assumptions` |
 | "Build a profile for [agency]" with NO ROI/PDF mention | `agency-intake` |
+| "Build the what we learned doc" / "draft the onsite findings" / "create the discovery diagnosis" | `build-what-we-learned` |
 
 **Hard rule:** if a user message includes ANY agency-data input (CSV, PDF, paste, URL) AND asks for ROI, the ONLY skill that fires is `start-roi`. It internally chains `ingest_data -> classify_severity -> fetch_field_suggestions (with SE confirmation) -> tune-assumptions artifact -> list_extras_prompts -> generate_roi_pdf` via the bundled MCP server. One prompt produces one PDF.
 
@@ -299,6 +300,9 @@ roi-quick              -> chat output only -> (suggest start-roi for PDF)
 download-report        -> generate_roi_pdf MCP (existing profile)
 tune-assumptions       -> Cowork artifact -> Generate-PDF button -> generate_roi_pdf MCP
 se-analysis-report     -> Chris's full flow, REQUIRES sim data
+build-what-we-learned  -> discovery profile YAML -> generate_what_we_learned_pdf MCP -> qualitative companion PDF
 ```
 
-All PDF-producing paths converge on the same MCP server (`encore-engine`'s `generate_roi_pdf` tool), which renders the canonical 12-section report using Chris Adams' bundled template. Single visual style. Single calculation engine. Single severity gate.
+All financial-PDF paths converge on `encore-engine`'s `generate_roi_pdf` tool. The qualitative companion (the post-onsite "What We Learned" doc) converges on `generate_what_we_learned_pdf`. Both tools render through Chris Adams' canonical template, so the two docs read as a visual pair. The financial doc projects (numbers, scenarios, five-year outlook); the qualitative doc observes (what we saw, who said what, what changes operationally). The two are intended to ship together after an onsite.
+
+**Pair-shipping convention:** after an onsite, the SE produces both PDFs. The qualitative doc reads first (sets the diagnosis), the financial doc reads second (carries the projection). The financial doc's first section references the qualitative doc by name; the qualitative doc's last paragraph hands off to the financial doc by name. Keep that convention intact when editing either renderer.

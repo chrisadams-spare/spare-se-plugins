@@ -19,6 +19,7 @@ The standard ROI workflow at Spare goes intake -> calculation -> deliverable PDF
 - **`roi-detailed`** - Advanced Mode for when an agency provides a CSV of real operational data. Wraps DS tool's column detection + calculation. (DS tool auth still required for this skill until we replicate Advanced Mode locally.)
 - **`tune-assumptions`** - Override per-lever assumptions (productivity %, AI Voice eligibility, app adoption rates, etc.) before re-running.
 - **`download-report`** - Render the branded PDF locally with the bundled ReportLab renderer. HART-style: navy cover, KPI tiles, executive summary, methodology, lever breakdown, 5-year projection, risk assessment, conclusions, sources, disclaimer.
+- **`build-what-we-learned`** - Render the qualitative onsite-diagnosis companion PDF. Driven by a discovery profile YAML (verbatim cover quote, leadership themes, per-workflow observations with attributed heroes, what is working at the agency, how the day changes with Spare). Pre-flight guards flag commitment language and em-dash relics before render. Pairs with `download-report` to produce the post-onsite doc pair. Trigger phrases: *"Build the what we learned doc"*, *"Draft the onsite findings"*, *"Create the discovery diagnosis"*.
 - **`auth`** - Capture a DS-tool session token. Only needed for `roi-detailed` (Advanced Mode CSV) and the optional "verify against DS" cross-check.
 
 ## Data sources
@@ -75,6 +76,17 @@ Two PDF paths now coexist in encore:
 - **`se-analysis-report`** - full consulting-grade report. Use when the prospect is going to submit your output to a board, city council, or formal RFP scoring committee. Typically 14-17 pages, agency-specific data + simulation results + ROI projections + narrative. Trigger phrases: *"Build a simulation report for [agency]"*, *"NTD-driven analysis for [city]"*, *"BPVH analysis for the prospect"*.
 
 Both render against the same baseline data (the YAML profile, the NTD lookup, the 5-lever engine), so the numbers always match.
+
+## Post-onsite doc pair (`build-what-we-learned` + `download-report`)
+
+After a real onsite discovery visit, the SE produces two PDFs that ship together. The qualitative doc reads first, the financial doc reads second:
+
+- **`build-what-we-learned`** captures what Spare observed on the floor: a verbatim cover quote, leadership themes, one workflow per page with named heroes (first name plus role), what is working at the agency today, and how the day changes with Spare. No numeric service-level commitments, no productivity-target promises. The doc observes and diagnoses; it does not project.
+- **`download-report`** carries the projection: scenario ranges, five-year outlook, per-lever breakdown, methodology, risk assessment.
+
+The qualitative doc's last paragraph hands off to the financial doc by name. The financial doc's first section references the qualitative diagnosis by name. Together they tell one story: here is what we saw, here is what changes operationally, here is what that produces over time. Both render through the same canonical template (Chris Adams' bundled ReportLab module), so the two PDFs read as a visual pair.
+
+Discovery profile schema lives at `lib/data/discovery_profile_example.yaml`. The CDTA onsite (May 2026) was the first deal to use the doc pair.
 
 ## Companion to Showtime
 

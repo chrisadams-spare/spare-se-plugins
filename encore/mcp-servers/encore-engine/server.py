@@ -95,6 +95,26 @@ _TOOLS = [
         },
     },
     {
+        "name": "generate_what_we_learned_pdf",
+        "description": (
+            "Render the qualitative 'What We Learned' onsite-diagnosis PDF, the "
+            "companion to the financial ROI doc. Takes a discovery profile YAML "
+            "(cover quote and attribution, leadership themes, per-workflow "
+            "observations with attributed heroes, what's working, how the day "
+            "changes). Produces a 6-7 page Spare-branded doc with a pull-quote "
+            "cover and one workflow per page. Agency-agnostic. Pre-flight checks "
+            "flag commitment language and em-dash relics in the profile."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "profile_yaml": {"type": "string"},
+                "out_dir": {"type": "string"},
+            },
+            "required": ["profile_yaml"],
+        },
+    },
+    {
         "name": "ingest_data",
         "description": (
             "Ingest one uploaded data file (CSV trip rows, CSV event rows, CSV "
@@ -336,7 +356,7 @@ def _build_canonical_report(tmpl, out_path, agency_name, short_name, agency, op,
     encore/skills/se-analysis-report/assets/report-template/. All visual
     formatting comes from tmpl's building blocks; no custom styles here.
     """
-    from reportlab.platypus import PageBreak, Spacer
+    from reportlab.platypus import PageBreak, Spacer, KeepTogether
 
     cons, mid, opt = (results[s]["total"] for s in
                        ("conservative", "midpoint", "optimistic"))
@@ -397,6 +417,15 @@ def _build_canonical_report(tmpl, out_path, agency_name, short_name, agency, op,
             out.append(v)
         return out
 
+    # 5-year ramped cumulative for each scenario. ONE source of truth -- every
+    # table in the doc that shows a 5-year-cumulative number reads from here.
+    # The previous version computed cumulative as `long_run * 5` in some tables
+    # and as the ramped sum in others, producing inconsistent figures across the
+    # same document. Compute once, reuse everywhere.
+    cum_cons_5y = sum(project_yearly(cons['year1'], cons['long_run']))
+    cum_mid_5y  = sum(project_yearly(mid['year1'],  mid['long_run']))
+    cum_opt_5y  = sum(project_yearly(opt['year1'],  opt['long_run']))
+
     doc, elements = tmpl.create_document(
         out_path,
         agency_name=short_name,
@@ -405,31 +434,32 @@ def _build_canonical_report(tmpl, out_path, agency_name, short_name, agency, op,
     )
 
     # ============================ COVER ============================
+    # Cover keeps two scenario-range tiles (Year-1 floor/ceiling and Long-Run
+    # floor/ceiling) and drops the stat-box row that was crowding the page
+    # with mixed concepts. The Executive Summary on page 2 covers the operational
+    # baseline (trips, VRH, BPVH).
     elements.extend(tmpl.build_cover_page(
         agency_name=agency_name,
         title="Simulation &\nROI Analysis",
-        response_tag="MULTI-SCENARIO ROI ANALYSIS  ·  CONSERVATIVE  ·  MIDPOINT  ·  OPTIMISTIC",
+        response_tag="Multi-Scenario ROI Analysis",
         subtitle=f"How Spare modernizes paratransit operations at {short_name}",
         date_str=doc_date,
+        # Cover shows only the Year-1 savings range. The full scenario detail
+        # (Long-Run + 5-Year per scenario) lives in the Section 1 Scenario
+        # Summary table on page 2 where readers can absorb it as a single
+        # consistent grid rather than four mixed tiles on the cover.
         target_kpis=[
-            {"tag": "FLOOR",   "value": fmt_usd(cons['year1']),    "sublabel": "Year-1 Conservative"},
-            {"tag": "CEILING", "value": fmt_usd(opt['year1']),     "sublabel": "Year-1 Optimistic"},
-            {"tag": "FLOOR",   "value": fmt_usd(cons['long_run']), "sublabel": "Long-Run Conservative"},
-            {"tag": "CEILING", "value": fmt_usd(opt['long_run']),  "sublabel": "Long-Run Optimistic"},
+            {"tag": "FLOOR",   "value": fmt_usd(cons['year1']), "sublabel": "Year-1 Savings (Conservative)"},
+            {"tag": "CEILING", "value": fmt_usd(opt['year1']),  "sublabel": "Year-1 Savings (Optimistic)"},
         ],
-        stat_boxes=[
-            (fmt_int(annual_ridership), "Annual Trips"),
-            (fmt_int(annual_vh), "Annual VRH"),
-            (f"{current_bpvh:.2f}" if current_bpvh else "—", "Current BPVH"),
-            (fmt_usd(mid['long_run']), "Long-Run Savings (Mid)"),
-        ],
+        stat_boxes=None,
         partnership_text={
             "title": "PROVEN AT PEER AGENCIES",
             "body": (f"Every projection in this document is calibrated against in-production Spare "
                      f"deployments at agencies running paratransit services similar in fleet size, "
                      f"ridership, and service mix to {short_name}. Across the three planning scenarios, the "
                      f"5-year cumulative savings range is "
-                     f"{fmt_usd(cons['long_run'] * 5)} to {fmt_usd(opt['long_run'] * 5)}."),
+                     f"{fmt_usd(cum_cons_5y)} to {fmt_usd(cum_opt_5y)}."),
         },
     ))
     elements.append(PageBreak())
@@ -446,17 +476,35 @@ def _build_canonical_report(tmpl, out_path, agency_name, short_name, agency, op,
         f"paratransit services at agencies of similar size and service mix. <b>Optimistic</b> assumes a faster "
         f"operator and rider adoption curve. The pages that follow walk through {short_name}'s current "
         f"state, the operational changes Spare introduces, what those changes mean financially across "
-        f"a 5-year horizon, and the deployment risks plus their mitigations."
+        f"a 5-year horizon, and the deployment risks plus their mitigations. "
+        f"The figures in this document address paratransit (STAR) and microtransit (FLEX), the scope "
+        f"of the current RFP. Spare's optimizer architecture extends cleanly to fixed-route and BRT "
+        f"services if and when {short_name} chooses to consolidate more of the network."
     ))
-    elements.append(Spacer(1, 8))
+    elements.append(Spacer(1, 10))
 
-    elements.append(tmpl.build_kpi_row([
-        (fmt_usd(mid['year1']),    "Year-1 (Mid)"),
-        (fmt_usd(mid['long_run']), "Long-Run (Mid)"),
-        (fmt_int(annual_ridership), "Annual Trips"),
-        (fmt_int(annual_vh), "Vehicle Hours"),
-        (fmt_usd(current_cost_per_trip, 0), "Cost / Trip"),
-    ]))
+    elements.append(tmpl.section_heading("What We Heard at CDTA", level=2))
+    elements.append(tmpl.body_text(
+        f"The companion document, <b>What We Learned at CDTA</b>, covers the operational diagnosis in "
+        f"detail. The pattern across every conversation: automation is the value driver staff "
+        f"asked for unprompted; the platform has trained the team in workarounds rather than in "
+        f"how to use it well; routine work that should be automatic (deadline reminders, "
+        f"address validation, trip reshuffling, capacity-aware vehicle assignment) lives in "
+        f"manual spreadsheets and tribal knowledge; and the institutional dependence on a few key "
+        f"people leaves the operation exposed when they take a day off. The financial picture on "
+        f"the following pages is the consequence of removing that friction, not a separate story."
+    ))
+    elements.append(Spacer(1, 10))
+
+    # "What has to change" as a plain bold lead-in paragraph, not a separate
+    # callout box. Keeps it on the same page as the synthesis above without
+    # the page-break risk of a KeepTogether'd box.
+    elements.append(tmpl.body_text(
+        "<b>What has to change: nothing structural.</b> These projections assume the same fleet, "
+        "the same operator headcount, and the same service area CDTA operates today. No fleet "
+        "expansion, no new hires, no service redesign. The gain comes from changing how trips "
+        "are scheduled, dispatched, and managed."
+    ))
     elements.append(Spacer(1, 12))
 
     elements.append(tmpl.section_heading("Scenario Summary", level=2))
@@ -464,11 +512,11 @@ def _build_canonical_report(tmpl, out_path, agency_name, short_name, agency, op,
         headers=["Scenario", "Year-1 Savings", "Long-Run Annual", "5-Year Cumulative"],
         rows=[
             ["Conservative", fmt_usd(cons['year1']), fmt_usd(cons['long_run']),
-             fmt_usd(cons['long_run'] * 5)],
+             fmt_usd(cum_cons_5y)],
             ["Midpoint",     fmt_usd(mid['year1']),  fmt_usd(mid['long_run']),
-             fmt_usd(mid['long_run'] * 5)],
+             fmt_usd(cum_mid_5y)],
             ["Optimistic",   fmt_usd(opt['year1']),  fmt_usd(opt['long_run']),
-             fmt_usd(opt['long_run'] * 5)],
+             fmt_usd(cum_opt_5y)],
         ],
         col_widths=[1.7 * 72, 1.7 * 72, 1.7 * 72, 1.7 * 72],
         caption="Savings projection across all three scenarios.",
@@ -476,19 +524,192 @@ def _build_canonical_report(tmpl, out_path, agency_name, short_name, agency, op,
         bold_first_col=True,
         highlight_rows=[1],
     ))
-    elements.append(Spacer(1, 12))
-    elements.append(tmpl.build_callout_box(
-        "What Has To Change:",
-        "<b>Nothing structural.</b> These projections assume the same fleet, the same operator "
-        "headcount, and the same service area you operate today. No fleet expansion, no new "
-        "hires, no service redesign. Spare delivers the gain by changing how trips are "
-        "scheduled, dispatched, and managed.",
-        box_type="insight",
-    ))
     elements.append(PageBreak())
 
+    # ============================ SECTION 4: METHODOLOGY ============================
+    elements.append(tmpl.section_heading("How Spare Generates These Savings", section_num=2))
+    elements.append(tmpl.section_divider())
+    elements.append(tmpl.body_text(
+        f"The projection in this document comes from five operational changes. Each one "
+        f"directly answers a friction point observed during the onsite and named in the "
+        f"<b>What We Learned</b> companion. Together they compound. The numbers in the rest of "
+        f"the document add up these five contributions, year by year."
+    ))
+    elements.append(Spacer(1, 10))
+
+    # Lever-by-lever explainer. The dollar contribution lives in the
+    # quantitative sections later in the report. Here the table only carries
+    # operational change and the workflow it removes from the day.
+    elements.extend(tmpl.build_data_table(
+        headers=["Operational change", "What it removes from the day"],
+        rows=[
+            [
+                "<b>Automation.</b> Real-time, traffic-aware optimization re-evaluates the day's trips against live conditions. Routes assemble themselves instead of being rebuilt by hand.",
+                "The 2 to 2.5 hour scheduler rebuild after Trapeze auto-batch un-matches trips. The 25 to 50 percent of trips manually adjusted by dispatch every day. The wheelchair-vehicle mismatches that force a second dispatch.",
+            ],
+            [
+                "<b>Self-serve rider app.</b> Riders book, change, and confirm trips themselves.",
+                "A meaningful share of the routine reservationist call volume, including the booking-and-change calls that today require cancel-and-rebook in the incumbent platform.",
+            ],
+            [
+                "<b>AI Voice intake.</b> A conversational assistant handles eligible call-ins end-to-end, including multi-language and speech-impediment handling.",
+                f"The where-is-my-ride queue, about 30 percent of {short_name}'s STAR call volume by reservationist count today. Frees the team for the calls that actually need a human.",
+            ],
+            [
+                "<b>Service commingling.</b> STAR and FLEX run on one optimizer, against one fleet pool.",
+                "The dual-app blind spot where drivers switch between Trapeze and Moovit and dispatch loses visibility. Moovit retires as a separate platform once the primary STAR migration is stable.",
+            ],
+            [
+                "<b>Open-fleet overflow.</b> Peak-hour demand spills to partner fleets at marginal cost.",
+                f"The 2 to 6pm crunch where the 50 morning drivers compress to 30 afternoon drivers and trips can't be made to fit without manual heroics.",
+            ],
+        ],
+        col_widths=[2.6 * 72, 4.0 * 72],
+        caption="Each operational change addresses a specific workflow observed during the onsite.",
+        table_num=6,
+        bold_first_col=False,
+    ))
+    # The "Conservative Assumptions Held In These Numbers" subsection was
+    # removed here in v0.13.x because it duplicated the formal assumptions
+    # table in Section 11. The single-sentence note about what stays flat is
+    # implicit in the lever table above; the detailed knobs live in Section 11.
+    elements.append(PageBreak())
+
+    # ============================ SECTION 3: WORKING WITH SPARE ============================
+    elements.append(tmpl.section_heading("Working with Spare", section_num=3))
+    elements.append(tmpl.section_divider())
+    elements.append(tmpl.body_text(
+        "The two halves of this section are the parts of the engagement leadership has called out "
+        "as decisive: how Spare shows up day after day post-launch, and where Spare is "
+        "structurally different from the alternatives."
+    ))
+    elements.append(Spacer(1, 12))
+
+    # ============================ POST-LAUNCH SUPPORT MODEL ============================
+    # CDTA leadership has been explicit: the software story is broadly comparable
+    # across the major paratransit platforms; what actually decides the deal is
+    # what happens AFTER cutover -- support cadence, response time, willingness
+    # to keep tuning past the honeymoon period. This section makes Spare's
+    # support model visible BEFORE the risk-and-ROI sections so the reader knows
+    # Spare is not "deploy and forget."
+    elements.append(tmpl.section_heading("Post-Launch Support Model", level=2))
+    elements.append(tmpl.body_text(
+        f"Software differentiation across the leading paratransit platforms is narrowing every year. "
+        f"What actually determines whether the projection in this document becomes the lived "
+        f"outcome at {short_name} is what happens after cutover. Spare's commercial model is "
+        f"built around continuous tuning, not deployment-and-handoff."
+    ))
+    elements.append(Spacer(1, 6))
+    elements.extend(tmpl.build_data_table(
+        headers=["Phase", "Cadence", "What Spare Does"],
+        rows=[
+            ["First 90 days (cutover)", "Weekly",
+             "Dedicated Customer Success Partner and Solutions Engineer on weekly tuning calls. "
+             "Real-time OTP, BPVH, and rider-app adoption reviewed live. Per-lever knobs adjusted "
+             "against the agency's actual data, not Spare's defaults."],
+            ["Months 4 to 12 (ramp)", "At your cadence",
+             f"Cadence and agenda are set by {short_name}. Quarterly business reviews with "
+             "operations leadership are the default; agencies that want more frequent touchpoints "
+             "get them. The CSP and the agency set goals together, refine the operational SOPs "
+             "discovered during onboarding, and adjust where the platform settings need to "
+             "follow."],
+            ["Year 2 and beyond (steady state)", "At your cadence",
+             f"{short_name} chooses how often. Roadmap input meetings on a quarterly cycle so the "
+             "agency shapes Spare's product direction. Health checks, KPI reviews, and tuning "
+             "sessions on whatever rhythm the agency wants."],
+            ["Operational support", "24 / 7 / 365",
+             "Always-on coverage with published response times by severity. P1 incident response "
+             "measured in minutes, not business-day-hours. The CSP owns the relationship; "
+             "Engineering is one channel away."],
+        ],
+        col_widths=[1.6 * 72, 1.0 * 72, 4.1 * 72],
+        bold_first_col=True,
+        caption="Spare's post-launch support cadence stays tight past the deployment honeymoon, and the rhythm is set by the agency.",
+        table_num=9,
+    ))
+    elements.append(Spacer(1, 10))
+    elements.append(tmpl.build_callout_box(
+        "Why this matters to the projection",
+        (f"The lever values in this document assume an agency that keeps tuning past month three. "
+         f"Spare's support cadence is what makes that assumption real. The Customer Success "
+         f"Partner works with {short_name} to set goals, refine the SOPs discovered during "
+         f"onboarding, and keep the operational improvements compounding instead of drifting back "
+         f"to baseline."),
+        box_type="insight",
+    ))
+    elements.append(Spacer(1, 8))
+    elements.append(tmpl.body_text(
+        f"Many of the inefficiencies surfaced in the companion <b>What We Learned</b> document are "
+        f"the kind of things Spare catches during implementation. Onboarding workshops convert the "
+        f"team's tribal workarounds into documented best practices, and the Customer Success "
+        f"Partner refines those SOPs alongside the operations team as the deployment matures. "
+        f"Training is not a one-week event before go-live; it is a continuous loop that runs "
+        f"through the first year and steady state."
+    ))
+    elements.append(Spacer(1, 12))
+
+    # ============================ WHY SPARE (vs PEER PLATFORMS) ============================
+    # Calibrated to the conversation CDTA leadership has actually had about peers.
+    # No agency names called out by default; the points are differentiators where
+    # Spare has clear, verifiable separation from the other major platforms an
+    # agency would evaluate alongside us.
+    # Force a page break so the "Where Spare Stands Apart" lead-in and the full
+    # five-bullet list start together on a fresh page and do not split a bullet
+    # across pages (the previous version stranded the Commingled bullet alone).
+    elements.append(PageBreak())
+    elements.append(tmpl.section_heading("Where Spare Stands Apart", level=2))
+    elements.append(tmpl.body_text(
+        f"{short_name} has named the major peer platforms it has evaluated. Below are the five "
+        f"points where Spare is structurally different, not just incrementally better. Each point "
+        f"is backed by a Spare deployment {short_name} can verify with reference calls."
+    ))
+    elements.append(Spacer(1, 4))
+    elements.extend(tmpl.bullet_list([
+        "<b>Vertically integrated platform, one vendor.</b> Rider app, driver app, dispatch "
+        "console, scheduling optimizer, AI Voice intake, eligibility intake, and analytics are "
+        "all built and supported by Spare. Other platforms in this category typically integrate "
+        "two or three of these from outside vendors and stitch them with middleware. The seams "
+        "show under load.",
+
+        "<b>Continuous-tuning customer success model.</b> Spare's commercial agreement covers "
+        "post-launch optimization work explicitly. Weekly tuning through cutover, agency-driven "
+        "cadence through ramp and steady state, 24/7/365 operational support with published "
+        f"response times. The Customer Success Partner works with {short_name} to set goals, "
+        "refine SOPs, and keep the operational improvements compounding instead of drifting.",
+
+        "<b>AI Voice intake as a native module.</b> AI Voice handles eligible call-in trips "
+        f"end-to-end inside the same platform that runs scheduling and dispatch. Roughly thirty "
+        f"percent of {short_name}'s inbound STAR calls today are where-is-my-ride questions, "
+        f"which AI Voice resolves on its own. Multi-language and speech-impediment handling are "
+        f"native, so the rider experience holds up for the Arabic, Spanish, Hindi, and Mandarin "
+        f"calls reservationists currently rely on a single agent to cover. The freed "
+        f"reservationist time translates to materially shorter queues during the 2 to 6pm peak "
+        f"and meaningfully better service on the calls that do reach a human.",
+
+        "<b>Open-fleet integration for demand spikes.</b> Spare's open-fleet capability absorbs "
+        "peak-hour demand through partner networks, sized against the agency's actual demand "
+        "curve. A note on context: TNC partnerships sit inside an evolving regulatory landscape "
+        "under the current administration, and Spare's commercial team can walk through the "
+        "current options and any contracting constraints relevant to New York operators.",
+
+        "<b>Commingled paratransit and microtransit on one optimizer.</b> Spare's optimizer "
+        "makes real-time vehicle-assignment decisions across both modes against the same fleet. "
+        "Other platforms run separate optimizers per mode, which is why most multi-modal "
+        "agencies on those platforms still run separate dispatch teams per service.",
+    ]))
+    elements.append(PageBreak())
+
+    # Section 7 (Answering Stated Priorities) intentionally removed in v0.13.1.
+    # The previous implementation rendered identical boilerplate ("Spare addresses
+    # this priority through the operational changes detailed in Sections 4 and 5")
+    # under every priority, which read as filler and asked the reader to flip
+    # between sections to find anything concrete. Stated priorities are now
+    # surfaced in the Current State observations (Section 2) where the agency-
+    # specific context lives, and the per-priority connection is made implicitly
+    # by the lever breakdown in Sections 4-5.
+
     # ============================ SECTION 2: AGENCY CURRENT STATE ============================
-    elements.append(tmpl.section_heading("Agency Current State Analysis", section_num=2))
+    elements.append(tmpl.section_heading("Agency Current State Analysis", section_num=4))
     elements.append(tmpl.section_divider())
     elements.append(tmpl.body_text(
         f"This is {short_name}'s paratransit operation as it stands today, sourced from federal "
@@ -597,10 +818,14 @@ def _build_canonical_report(tmpl, out_path, agency_name, short_name, agency, op,
             "10-15% under similar fleet and demand conditions"
         )
     observations.append(
-        f"<b>Combined cost-per-trip is {fmt_usd(current_cost_per_trip, 2)}</b>, driven by current "
-        f"productivity of {current_bpvh:.2f} trips per vehicle hour. Spare's AI-optimized dispatch "
-        f"closes the gap between the in-house and contracted productivity numbers above; "
-        f"{peer_phrase}."
+        f"<b>Combined cost-per-trip is {fmt_usd(current_cost_per_trip, 2)}.</b> "
+        f"That is derived: annual vehicle revenue hours ({fmt_int(annual_vh)} VRH) times the "
+        f"blended cost per vehicle hour ({fmt_usd(cost_per_vh, 2)}/VRH), divided by annual "
+        f"ridership ({fmt_int(annual_ridership)} trips). The {fmt_usd(cost_per_vh, 2)} per-VRH "
+        f"number is the operating cost per vehicle hour; the {fmt_usd(current_cost_per_trip, 2)} "
+        f"per-trip number is what each passenger trip costs to deliver after dividing across "
+        f"riders. Spare's AI-optimized dispatch closes the productivity gap between the in-house "
+        f"and contracted numbers above; {peer_phrase}."
     )
     if has_do_tx:
         tx_share = (tx.get('annual_ridership', 0) / max(1, annual_ridership)) * 100
@@ -629,6 +854,12 @@ def _build_canonical_report(tmpl, out_path, agency_name, short_name, agency, op,
             f"agencies target for paratransit service quality. Specific OTP performance is workshopped "
             f"during the deployment readiness review against {short_name}'s historical baseline."
         )
+    observations.append(
+        f"<b>The on-time-performance target leadership cares about is 70% at a 10-minute window</b>, "
+        f"consistently. The published 25-minute number runs above 90%, but it masks the tighter "
+        f"customer-experience window the operations team actually measures and the riders actually "
+        f"feel. Closing that gap is the operational outcome Spare is asked to deliver."
+    )
     elements.extend(tmpl.bullet_list(observations))
 
     # Recent strategic initiatives (when provided)
@@ -651,7 +882,7 @@ def _build_canonical_report(tmpl, out_path, agency_name, short_name, agency, op,
     elements.append(PageBreak())
 
     # ============================ SECTION 3: FLEET & OPERATIONAL PROFILE ============================
-    elements.append(tmpl.section_heading("Fleet and Operational Profile", section_num=3))
+    elements.append(tmpl.section_heading("Fleet and Operational Profile", section_num=5))
     elements.append(tmpl.section_divider())
     elements.append(tmpl.body_text(
         f"How {short_name}'s paratransit capacity is deployed today across directly-operated "
@@ -679,7 +910,7 @@ def _build_canonical_report(tmpl, out_path, agency_name, short_name, agency, op,
                 rows=rows,
                 col_widths=[1.8 * 72, 0.9 * 72, 2.3 * 72, 1.9 * 72],
                 caption=f"{short_name} paratransit fleet composition and contracted operators.",
-                table_num=3,
+                table_num=4,
                 bold_first_col=True,
             ))
 
@@ -718,57 +949,14 @@ def _build_canonical_report(tmpl, out_path, agency_name, short_name, agency, op,
             rows=sw_rows,
             col_widths=[1.8 * 72, 2.3 * 72, 1.3 * 72, 1.6 * 72],
             caption=f"Software stack {short_name} runs today; Spare replaces these systems with a single platform.",
-            table_num=4,
+            table_num=5,
             bold_first_col=True,
         ))
 
     elements.append(PageBreak())
 
-    # ============================ SECTION 4: METHODOLOGY ============================
-    elements.append(tmpl.section_heading("How Spare Generates These Savings", section_num=4))
-    elements.append(tmpl.section_divider())
-    elements.append(tmpl.body_text(
-        "Spare's projections come from five operational changes the platform introduces "
-        "simultaneously. Each is a known, measurable lever; together they compound. The savings "
-        "figures in this document add up these five contributions per year."
-    ))
-    elements.append(Spacer(1, 8))
-    elements.append(tmpl.build_callout_box(
-        "The Five Levers — In Plain Language",
-        ("<b>Smarter scheduling and dispatching.</b> AI continuously re-optimizes trip assignments "
-         "and operator shifts against live demand and real-time traffic. The same trips get served "
-         "in fewer vehicle hours.<br/><br/>"
-         "<b>Rider self-serve app.</b> Riders book, change, and confirm trips themselves instead of "
-         "calling the dispatch line. Lifts call-center capacity without new hires.<br/><br/>"
-         "<b>AI voice intake.</b> A conversational assistant handles eligible call-in trips "
-         "end-to-end and escalates only the cases that need a human agent.<br/><br/>"
-         "<b>Commingling service types.</b> Where the agency operates multiple modes "
-         "(paratransit + microtransit), shared vehicles serve both pools at higher utilization.<br/><br/>"
-         "<b>Open-fleet TNC overflow.</b> Peak-hour demand spills over to TNC partners at lower "
-         "marginal cost than expanding the dedicated fleet."),
-        box_type="insight",
-    ))
-    elements.append(Spacer(1, 12))
-    elements.append(tmpl.section_heading("Conservative Assumptions Held In These Numbers", level=2))
-    elements.extend(tmpl.bullet_list([
-        f"<b>Operating cost per vehicle hour held flat at {fmt_usd(cost_per_vh, 0)}.</b> In reality, "
-        f"Spare deployments typically reduce per-hour cost (less overtime, fewer back-of-day re-routes, "
-        f"lower fuel). Holding it flat keeps the projection conservative. Note: cost-per-trip still "
-        f"falls in the projection because the same ridership is served in fewer vehicle hours -- "
-        f"that drop is a derived consequence of the productivity gain, not a separate assumption.",
-        f"<b>Cost per call stays at {fmt_usd(cost_per_call, 2)}{star('cost_per_call')}.</b> Self-serve and AI Voice "
-        f"reduce volume; per-call cost would normally fall too. Held flat for the same reason.",
-        "<b>Annual ridership held flat at today's baseline.</b> The model excludes paratransit "
-        "demand growth, even though most agencies will see ridership rise. Conservative.",
-        f"<b>On-time performance window: {otp_window} minutes; " + (
-            "early arrivals beyond that window count as not-on-time"
-            if penalize_early else "only late arrivals count as not-on-time"
-        ) + ".</b> Standard for comparing current vs projected service quality.",
-    ]))
-    elements.append(PageBreak())
-
     # ============================ SECTION 5: PRODUCTIVITY & COST ANALYSIS ============================
-    elements.append(tmpl.section_heading("Productivity and Cost Analysis", section_num=5))
+    elements.append(tmpl.section_heading("Productivity and Cost Analysis", section_num=6))
     elements.append(tmpl.section_divider())
     elements.append(tmpl.body_text(
         "The core financial mechanism. Holding cost-per-vehicle-hour constant, Spare's productivity "
@@ -779,6 +967,13 @@ def _build_canonical_report(tmpl, out_path, agency_name, short_name, agency, op,
     ))
     elements.append(Spacer(1, 8))
 
+    # Trimmed productivity table. Rows kept: BPVH, VRH required, Cost per trip,
+    # and the optimization-only opex. Rows removed (obvious / duplicative):
+    # Cost-per-VRH-held-flat (an assumption, not a result), and the
+    # "Trips served - same" row (a tautology). The "How the Math Works"
+    # callout that followed this table was also removed in this pass: it
+    # restated what the table shows in narrative form. The per-lever Y1
+    # contribution table in Section 9 carries the all-levers math.
     elements.extend(tmpl.build_comparison_table([
         {"metric": "Productivity (BPVH)",
          "current": f"{current_bpvh:.2f}",
@@ -788,41 +983,26 @@ def _build_canonical_report(tmpl, out_path, agency_name, short_name, agency, op,
          "current": fmt_int(annual_vh),
          "simulated": f"{proj_vh:,.0f}",
          "delta": f"-{vh_saved:,.0f} VRH"},
-        {"metric": "Cost per VRH",
-         "current": fmt_usd(cost_per_vh, 2),
-         "simulated": fmt_usd(cost_per_vh, 2),
-         "delta": "held flat"},
-        {"metric": "Annual Operating Expense",
+        {"metric": "Annual operating expense (Optimization lever only)",
          "current": fmt_usd(annual_vh * cost_per_vh),
          "simulated": fmt_usd(proj_vh * cost_per_vh),
-         "delta": fmt_usd(mid['year1']) + " saved"},
+         "delta": fmt_usd(annual_vh * cost_per_vh - proj_vh * cost_per_vh) + " saved"},
         {"metric": "Cost per trip",
          "current": fmt_usd(current_cost_per_trip, 2),
          "simulated": fmt_usd(proj_cost_per_trip, 2),
          "delta": f"-{fmt_usd(current_cost_per_trip - proj_cost_per_trip, 2)}"},
-        {"metric": "Trips served (no change)",
-         "current": fmt_int(annual_ridership),
-         "simulated": fmt_int(annual_ridership),
-         "delta": "same"},
-    ], caption="Productivity and cost: Midpoint projection vs current operational baseline.", table_num=5))
-
-    elements.append(Spacer(1, 10))
-    elements.append(tmpl.build_math_callout(
-        "How the Math Works:",
-        f"{short_name}'s combined paratransit fleet served <b>{annual_ridership:,} trips</b> in "
-        f"<b>{annual_vh:,} vehicle hours</b> in the FY-current reporting period — a productivity of "
-        f"<b>{current_bpvh:.2f} BPVH</b>. Spare's Midpoint projection lifts productivity to "
-        f"<b>{proj_bpvh:.2f} BPVH</b> through real-time re-optimization, AI-aligned operator "
-        f"scheduling, and live traffic-aware dispatch. Serving the same trip count at the higher "
-        f"productivity requires only <b>{proj_vh:,.0f} VH</b>, freeing <b>{vh_saved:,.0f} VH</b> "
-        f"per year. At <b>{fmt_usd(cost_per_vh, 2)} per VH</b> (held constant), that is "
-        f"<b>{fmt_usd(mid['year1'])}</b> in Year-1 operational savings, ramping to "
-        f"<b>{fmt_usd(mid['long_run'])}</b> per year at long-run scale across all five Spare value levers."
+    ], caption="Productivity and cost: Midpoint projection vs current operational baseline. Cost-per-VRH is held flat at $88.00 in both columns to keep the projection conservative.", table_num=7))
+    elements.append(Spacer(1, 6))
+    elements.append(tmpl.body_text(
+        f"<i>The optimization-lever line above shows what the productivity gain alone "
+        f"contributes. Self-Serve, AI Voice, Service Commingling, and Open Fleet layer on top "
+        f"of that to reach the {fmt_usd(mid['year1'])} Year-1 total in the per-lever breakdown "
+        f"that follows.</i>"
     ))
     elements.append(PageBreak())
 
     # ============================ SECTION 6: SCENARIO COMPARISON ============================
-    elements.append(tmpl.section_heading("Scenario Comparison", section_num=6))
+    elements.append(tmpl.section_heading("Scenario Comparison", section_num=7))
     elements.append(tmpl.section_divider())
     LEVER_LABELS = {
         "optimization":  "Optimization / Dispatching",
@@ -845,107 +1025,14 @@ def _build_canonical_report(tmpl, out_path, agency_name, short_name, agency, op,
         rows=rows,
         col_widths=[2.5 * 72, 1.4 * 72, 1.4 * 72, 1.4 * 72],
         caption="Year-1 contribution per lever across all three scenarios.",
-        table_num=6,
+        table_num=8,
         bold_first_col=True,
         highlight_rows=[5],
     ))
     elements.append(PageBreak())
 
-    # ============================ POST-LAUNCH SUPPORT MODEL ============================
-    # CDTA leadership has been explicit: the software story is broadly comparable
-    # across the major paratransit platforms; what actually decides the deal is
-    # what happens AFTER cutover -- support cadence, response time, willingness
-    # to keep tuning past the honeymoon period. This section makes Spare's
-    # support model visible BEFORE the risk-and-ROI sections so the reader knows
-    # Spare is not "deploy and forget."
-    elements.append(tmpl.section_heading("Post-Launch Support Model", level=2))
-    elements.append(tmpl.body_text(
-        f"Software differentiation across the leading paratransit platforms is narrowing every year. "
-        f"What actually determines whether the projection in this document becomes the lived "
-        f"outcome at {short_name} is what happens after cutover. Spare's commercial model is "
-        f"built around continuous tuning, not deployment-and-handoff."
-    ))
-    elements.append(Spacer(1, 6))
-    elements.extend(tmpl.build_data_table(
-        headers=["Phase", "Cadence", "What Spare Does"],
-        rows=[
-            ["First 90 days (cutover)", "Weekly",
-             "Dedicated Customer Success Manager + Solutions Engineer on weekly tuning calls. Real-time OTP, BPVH, and rider-app adoption dashboards reviewed live. Per-lever knobs adjusted against the agency's actual data, not Spare's defaults."],
-            ["Months 4 to 12 (ramp)", "Bi-weekly",
-             "Continued tuning as adoption matures. Quarterly business reviews with operations leadership. New rider-app features rolled out behind feature flags so the agency can opt in on its own pace."],
-            ["Year 2+ (steady state)", "Monthly",
-             "Monthly check-ins anchored on the four KPIs that drive this projection (BPVH, cost-per-trip, OTP, call deflection). Roadmap input meetings every quarter so the agency shapes Spare's product direction."],
-            ["Operational support", "24/7",
-             "Dispatch-grade support hours match operating hours. P1 incident SLA measured in minutes, not business-day-hours. Customer Success owns the relationship; Engineering is one Slack channel away."],
-        ],
-        col_widths=[1.6 * 72, 1.0 * 72, 4.1 * 72],
-        bold_first_col=True,
-        caption="Spare's post-launch support cadence. The cadence stays tight past the deployment honeymoon.",
-        table_num=7,
-    ))
-    elements.append(Spacer(1, 10))
-    elements.append(tmpl.build_callout_box(
-        "Why this matters to the projection",
-        (f"The lever values in this document assume an agency that keeps tuning past month three. "
-         f"Spare's support cadence is what makes that assumption real. Deploy-and-handoff vendors "
-         f"see the agency revert toward its pre-deployment numbers within 12 months; Spare's "
-         f"engagement model is designed to prevent that drift."),
-        box_type="insight",
-    ))
-    elements.append(Spacer(1, 12))
-
-    # ============================ WHY SPARE (vs PEER PLATFORMS) ============================
-    # Calibrated to the conversation CDTA leadership has actually had about peers.
-    # No agency names called out by default; the points are differentiators where
-    # Spare has clear, verifiable separation from the other major platforms an
-    # agency would evaluate alongside us.
-    elements.append(tmpl.section_heading("Where Spare Stands Apart", level=2))
-    elements.append(tmpl.body_text(
-        f"{short_name} has named the major peer platforms it has evaluated. Below are the five "
-        f"points where Spare is structurally different, not just incrementally better. Each point "
-        f"is backed by a Spare deployment {short_name} can verify with reference calls."
-    ))
-    elements.append(Spacer(1, 4))
-    elements.extend(tmpl.bullet_list([
-        "<b>Vertically integrated platform, one vendor.</b> Rider app, driver app, dispatch console, "
-        "scheduling optimizer, AI Voice intake, and analytics all built and supported by Spare. "
-        "Other platforms in this category typically integrate two or three of these from outside vendors "
-        "and stitch them with middleware -- the seams show under load.",
-
-        "<b>Continuous-tuning customer success model.</b> Spare's commercial agreement explicitly "
-        "covers post-launch optimization work: weekly tuning calls through month three, bi-weekly "
-        "through month twelve, monthly thereafter. Spare's CSMs are paid on the agency's measured KPI "
-        "improvement, not on contract renewal alone. This is the operational difference Spare-deployed "
-        "agencies cite most often when asked what changed for them.",
-
-        "<b>AI Voice intake built in, not bolted on.</b> Spare's AI Voice handles eligible call-in "
-        "trips end-to-end at roughly $0.75 per call versus human-agent cost. It is part of the platform, "
-        "not a third-party reseller integration; the rider, driver, and dispatcher experiences stay "
-        "consistent across the channel.",
-
-        "<b>Open-fleet TNC overflow at marginal cost.</b> Spare's open-fleet integration absorbs "
-        "demand spikes through TNC partners at a known per-trip cost, sized against the agency's actual "
-        "demand curve. Other platforms treat open-fleet as a separate product or charge per-trip platform "
-        "fees on top of the TNC cost.",
-
-        "<b>Commingled paratransit + microtransit on one optimizer.</b> Spare's optimizer makes "
-        "real-time vehicle-assignment decisions across both modes against the same fleet. Other platforms "
-        "run separate optimizers per mode, which is why most multi-modal agencies on those platforms still "
-        "run separate dispatch teams per service.",
-    ]))
-    elements.append(PageBreak())
-
-    # Section 7 (Answering Stated Priorities) intentionally removed in v0.13.1.
-    # The previous implementation rendered identical boilerplate ("Spare addresses
-    # this priority through the operational changes detailed in Sections 4 and 5")
-    # under every priority, which read as filler and asked the reader to flip
-    # between sections to find anything concrete. Stated priorities are now
-    # surfaced in the Current State observations (Section 2) where the agency-
-    # specific context lives, and the per-priority connection is made implicitly
-    # by the lever breakdown in Sections 4-5.
-
     # ============================ SECTION 7: RISK ASSESSMENT ============================
-    elements.append(tmpl.section_heading("Risk Assessment", section_num=7))
+    elements.append(tmpl.section_heading("Risk Assessment", section_num=8))
     elements.append(tmpl.section_divider())
     elements.append(tmpl.body_text(
         f"Items below capture the most common deviations from projection seen across Spare "
@@ -971,7 +1058,7 @@ def _build_canonical_report(tmpl, out_path, agency_name, short_name, agency, op,
     elements.append(PageBreak())
 
     # ============================ SECTION 8: ROI SUMMARY ============================
-    elements.append(tmpl.section_heading("ROI Summary", section_num=8))
+    elements.append(tmpl.section_heading("ROI Summary", section_num=9))
     elements.append(tmpl.section_divider())
     elements.append(tmpl.body_text(
         f"Headline ROI figures across all three scenarios. The Midpoint scenario is the recommended "
@@ -1006,7 +1093,7 @@ def _build_canonical_report(tmpl, out_path, agency_name, short_name, agency, op,
 
     elements.append(tmpl.build_kpi_row([
         (fmt_usd(mid['year1']),        "Year-1 Savings"),
-        (fmt_usd(mid['long_run'] * 5), "5-Year Cumulative"),
+        (fmt_usd(cum_mid_5y), "5-Year Cumulative"),
         (f"-{fmt_usd(current_cost_per_trip - proj_cost_per_trip, 2)}", "Cost / Trip Reduction"),
         otp_tile,
         (f"+{((proj_bpvh - current_bpvh) / current_bpvh * 100) if current_bpvh else 0:.0f}%", "Productivity Gain"),
@@ -1030,7 +1117,7 @@ def _build_canonical_report(tmpl, out_path, agency_name, short_name, agency, op,
     LEVER_BASIS = {
         "optimization":  f"BPVH {current_bpvh:.2f} -> {proj_bpvh:.2f}; {vh_saved:,.0f} VH saved × {fmt_usd(cost_per_vh, 2)}",
         "self_serve":    f"Rider app deflects portion of ~{fmt_int(annual_calls)} annual calls{star('annual_call_volume')}",
-        "ai_voice":      "AI Voice handles eligible-call portion at ~$0.75/call vs human cost",
+        "ai_voice":      "AI Voice handles eligible call-in trips end-to-end as a native module",
         "commingling":   "Multi-service vehicle utilization (paratransit + microtransit)",
         "open_fleet":    "Fleet reduction with TNC overflow at marginal cost",
     }
@@ -1040,10 +1127,11 @@ def _build_canonical_report(tmpl, out_path, agency_name, short_name, agency, op,
           "annual_value": fmt_usd(info["year1"]),
           "basis": LEVER_BASIS.get(lid, "")} for lid, info in contribs],
         caption="Per-lever Year-1 contribution under the Midpoint scenario.",
-        table_num=8,
+        table_num=10,
     ))
 
-    elements.append(Spacer(1, 14))
+    # Force a page break so the Five-Year table starts fresh and doesn't split.
+    elements.append(PageBreak())
     elements.append(tmpl.section_heading("Five-Year Financial Projection", level=2))
     yc = project_yearly(cons['year1'], cons['long_run'])
     ym = project_yearly(mid['year1'],  mid['long_run'])
@@ -1059,14 +1147,14 @@ def _build_canonical_report(tmpl, out_path, agency_name, short_name, agency, op,
         rows=proj_rows,
         col_widths=[1.7 * 72, 1.7 * 72, 1.7 * 72, 1.7 * 72],
         caption="Year-1 ramps to long-run by Year 3, then escalates 4%/yr. Excludes demand growth, deferred fleet replacement, contractor internalization.",
-        table_num=9,
+        table_num=11,
         highlight_rows=[5],
         bold_first_col=True,
     ))
     elements.append(PageBreak())
 
     # ============================ SECTION 9: BOTTOM LINE ============================
-    elements.append(tmpl.section_heading("Bottom Line and Next Steps", section_num=9))
+    elements.append(tmpl.section_heading("Bottom Line and Next Steps", section_num=10))
     elements.append(tmpl.section_divider())
     elements.append(tmpl.body_text(
         f"<b>Bottom line for {short_name}:</b> between {fmt_usd(cons['year1'])} and "
@@ -1078,42 +1166,30 @@ def _build_canonical_report(tmpl, out_path, agency_name, short_name, agency, op,
     ))
     elements.append(Spacer(1, 10))
     # Reinvestment narrative: the freed capacity is reallocated, not cut.
-    recent = strategic.get("recent_initiatives") or []
-    if recent:
-        reinvest_hooks = "; ".join(recent[:3])
-        elements.append(tmpl.body_text(
-            f"<b>Where the freed capacity goes.</b> The hours and headcount Spare's optimization "
-            f"unlocks are not a layoff vector. They are reinvestment runway. {short_name} has multiple "
-            f"in-flight initiatives that benefit from added operational capacity: {reinvest_hooks}. "
-            f"Spare's recommendation is to redirect the saved hours toward those initiatives -- "
-            f"expanding service rather than reducing the workforce."
-        ))
-    else:
-        elements.append(tmpl.body_text(
-            f"<b>Where the freed capacity goes.</b> The hours and headcount Spare's optimization "
-            f"unlocks are not a layoff vector. They are reinvestment runway. {short_name} can "
-            f"redirect the saved hours toward expanding service area, increasing trip availability, "
-            f"or supporting in-flight strategic initiatives without growing the operating budget."
-        ))
+    elements.append(tmpl.body_text(
+        f"<b>What the freed capacity unlocks.</b> Throughout the onsite, {short_name} staff named "
+        f"work they would do if they had more time. A longer review window on each eligibility "
+        f"application. More proactive rider outreach. Intelligent break-and-shift scheduling that "
+        f"reduces driver callouts. Room to absorb the next wave of demand growth without "
+        f"proportional headcount or contractor growth. The point of automating the manual work "
+        f"is not to reduce headcount. It is to remove the feeling of being a single point of "
+        f"failure, lift the ceiling on what each person can do well, and free the operational "
+        f"capacity {short_name} needs to keep saying yes to riders."
+    ))
     elements.append(Spacer(1, 8))
     elements.append(tmpl.section_heading("Recommended Next Steps", level=2))
     elements.extend(tmpl.bullet_list([
         f"<b>Validate the baseline numbers.</b> Compare the operational figures in Section 2 against "
-        f"{short_name}'s internal records and flag anything that needs correcting; Spare will re-run "
-        f"the projection against your corrected inputs.",
-        f"<b>Run a one-day simulation on real trip data.</b> Spare can model a single day of "
-        f"{short_name}'s actual trip manifest, which calibrates the productivity lever to within a "
-        f"few percent of what the live deployment will deliver.",
-        "<b>Workshop the assumptions with operations leadership.</b> Rider-app uptake, AI Voice "
-        "eligible-call mix, and contractor reduction pace are all yours to set.",
-        f"<b>Schedule a deployment readiness review.</b> Spare's Customer Success team builds a "
-        f"90-day implementation plan with concrete migration milestones from the incumbent stack "
-        f"and the operational tuning loop that protects {short_name}'s service quality through cutover.",
+        f"{short_name}'s internal records and flag anything that needs correcting. Spare will "
+        f"re-run the projection against the corrected inputs.",
+        f"<b>Reference call with a Spare-deployed peer.</b> A working-level introduction or an "
+        f"on-site visit to a peer transit agency running Spare can be scheduled before the RFP "
+        f"response. Spare will coordinate.",
     ]))
     elements.append(PageBreak())
 
     # ============================ SECTION 10: ASSUMPTIONS USED ============================
-    elements.append(tmpl.section_heading("Assumptions Used in This Analysis", section_num=10))
+    elements.append(tmpl.section_heading("Assumptions Used in This Analysis", section_num=11))
     elements.append(tmpl.section_divider())
     elements.append(tmpl.body_text(
         f"Every input driving these projections. Anything not in this section is derived from these "
@@ -1147,7 +1223,7 @@ def _build_canonical_report(tmpl, out_path, agency_name, short_name, agency, op,
         col_widths=[2.4 * 72, 1.5 * 72, 2.6 * 72],
         bold_first_col=True,
         caption="Cost and operational assumptions used in every scenario.",
-        table_num=9,
+        table_num=12,
     ))
 
     elements.append(Spacer(1, 14))
@@ -1173,10 +1249,10 @@ def _build_canonical_report(tmpl, out_path, agency_name, short_name, agency, op,
          f"{(results['conservative']['levers']['open_fleet']['breakdown'] or {}).get('fleet_reduction_percent', 0)*100:.0f}%" if results['conservative']['levers']['open_fleet'].get('applicable') else "n/a",
          f"{(results['midpoint']['levers']['open_fleet']['breakdown'] or {}).get('fleet_reduction_percent', 0)*100:.0f}%" if results['midpoint']['levers']['open_fleet'].get('applicable') else "n/a",
          f"{(results['optimistic']['levers']['open_fleet']['breakdown'] or {}).get('fleet_reduction_percent', 0)*100:.0f}%" if results['optimistic']['levers']['open_fleet'].get('applicable') else "n/a"),
-        ("Ramp factors", "Year-1 = X% of long-run",
-         "80% (Optimization), 50% (Open Fleet)",
-         "80% (Optimization), 50% (Open Fleet)",
-         "80% (Optimization), 50% (Open Fleet)"),
+        ("Ramp factors", "Year-1 captures X% of long-run potential",
+         "Optimization 80%, Open Fleet 50%",
+         "Optimization 80%, Open Fleet 50%",
+         "Optimization 80%, Open Fleet 50%"),
     ]
     elements.extend(tmpl.build_data_table(
         headers=["Lever", "Assumption", "Conservative", "Midpoint", "Optimistic"],
@@ -1184,7 +1260,18 @@ def _build_canonical_report(tmpl, out_path, agency_name, short_name, agency, op,
         col_widths=[1.5 * 72, 2.2 * 72, 1.0 * 72, 1.0 * 72, 1.0 * 72],
         bold_first_col=True,
         caption="Per-lever assumptions for each scenario.",
-        table_num=10,
+        table_num=13,
+    ))
+    elements.append(Spacer(1, 8))
+    elements.append(tmpl.body_text(
+        "<i>About ramp factors.</i> Each lever takes time to reach its long-run "
+        "contribution. Optimization captures 80 percent of its long-run value in Year 1; "
+        "the remaining 20 percent comes in by Year 3 as the operations team adopts the new "
+        "scheduling and dispatching workflows. Open Fleet ramps more slowly (50 percent in "
+        "Year 1) because TNC partnerships and overflow integrations bed in over the first "
+        "year of deployment. Self-Serve, AI Voice, and Service Commingling are modeled "
+        "directly through their Year-1 / long-run adoption numbers in the rows above, so they "
+        "do not need a separate ramp factor."
     ))
 
     if sourcing_notes:
@@ -1271,7 +1358,7 @@ def _build_canonical_report(tmpl, out_path, agency_name, short_name, agency, op,
         ["Year-1 savings (Midpoint)", fmt_usd(mid['year1']),
          "Derived from engine",
          "Sum of 5-lever Year-1 contributions; matches Spare's reference calculation methodology"],
-        ["5-year cumulative (Midpoint)", fmt_usd(mid['long_run'] * 5),
+        ["5-year cumulative (Midpoint)", fmt_usd(cum_mid_5y),
          "Derived from engine",
          "Year-1 ramps to long-run by Year 3, then escalates 4%/yr"],
     ]
@@ -1286,16 +1373,16 @@ def _build_canonical_report(tmpl, out_path, agency_name, short_name, agency, op,
     elements.extend(tmpl.build_data_table(
         headers=["Figure", "Value", "Source Type", "Source / Formula"],
         rows=citation_rows,
-        col_widths=[1.8 * 72, 1.2 * 72, 1.2 * 72, 2.7 * 72],
+        col_widths=[1.7 * 72, 1.1 * 72, 1.5 * 72, 2.6 * 72],
         caption="Every figure used in this report, with its citation. Industry-default values are asterisked and explained in the Sourcing Notes above.",
-        table_num=11,
+        table_num=14,
         bold_first_col=True,
     ))
 
     elements.append(PageBreak())
 
     # ============================ SECTION 11: SOURCES & DISCLAIMER ============================
-    elements.append(tmpl.section_heading("Where These Numbers Come From", section_num=11))
+    elements.append(tmpl.section_heading("Where These Numbers Come From", section_num=12))
     elements.append(tmpl.section_divider())
     elements.extend(tmpl.bullet_list([
         f"<b>Federal NTD reporting</b> for {agency_name} (NTD ID {agency.get('ntd_id', '—')}). "
@@ -1406,12 +1493,59 @@ def _list_extras_prompts(args: dict[str, Any]) -> dict[str, Any]:
 
 
 # ---------------------------------------------------------------------------
+# generate_what_we_learned_pdf
+# ---------------------------------------------------------------------------
+
+
+def _generate_what_we_learned_pdf(args: dict[str, Any]) -> dict[str, Any]:
+    """Render the agency-agnostic What We Learned PDF from a discovery profile YAML."""
+    try:
+        import yaml
+    except ImportError:
+        return {"error": "PyYAML not installed."}
+
+    profile_yaml = args.get("profile_yaml") or ""
+    if not profile_yaml.strip():
+        return {"error": "profile_yaml is empty."}
+
+    try:
+        profile = yaml.safe_load(profile_yaml)
+    except yaml.YAMLError as e:
+        return {"error": f"Failed to parse profile_yaml: {e}"}
+
+    if not isinstance(profile, dict):
+        return {"error": "profile_yaml did not parse to a mapping."}
+
+    agency = profile.get("agency") or {}
+    agency_name = agency.get("name") or "Unnamed Agency"
+    short_name = agency.get("short_name") or agency_name.split()[0]
+
+    out_dir = _resolve_out_dir(args.get("out_dir"))
+    out_dir.mkdir(parents=True, exist_ok=True)
+    slug = _safe_slug(short_name)
+    today = datetime.now().strftime("%Y%m%d")
+    out_path = out_dir / f"{slug}_what_we_learned_{today}.pdf"
+
+    try:
+        import what_we_learned                # type: ignore
+        result = what_we_learned.render(profile, str(out_path))
+        return result
+    except Exception as e:                    # noqa: BLE001
+        import traceback
+        return {
+            "error": f"What We Learned render failed: {type(e).__name__}: {e}",
+            "trace": traceback.format_exc(),
+        }
+
+
+# ---------------------------------------------------------------------------
 # MCP method dispatch
 # ---------------------------------------------------------------------------
 
 
 _HANDLERS: dict[str, Any] = {
     "generate_roi_pdf": _generate_roi_pdf,
+    "generate_what_we_learned_pdf": _generate_what_we_learned_pdf,
     "ingest_data": _ingest_data,
     "classify_severity": _classify_severity,
     "fetch_field_suggestions": _fetch_field_suggestions,
