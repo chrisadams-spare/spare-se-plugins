@@ -5,19 +5,24 @@ description: Render the canonical 12-section Spare-branded ROI PDF from an exist
 
 # Download Report
 
-This skill is a thin entry point that hands off to `se-analysis-report` for the actual PDF rendering. Chris Adams' canonical skill body has the full report structure, voice patterns, brand-style guide, and ROI calculator integration baked in - the SE-quality deliverable comes from running that skill, not from rendering a profile through a separate code path.
+Renders the canonical 12-section Spare-branded ROI PDF for a prospect, by calling the `generate_roi_pdf` MCP tool in the bundled `encore-engine` server. Same calculation engine, same brand template, same severity gate as `start-roi` and `roi-detailed`. The narrative for every section is composed at render time from fields in the prospect's profile YAML — no agency-specific prose is hardcoded in the template.
 
-## Why route, not render
+## What this skill produces
 
-Earlier versions of this skill had their own ReportLab code path (`encore/lib/pdf_report.py`) that produced a stripped-down PDF straight from the YAML profile. That output was never going to match the depth or polish of Chris's canonical flow because Chris's `SKILL.md` encodes structural decisions and voice rules that don't fit cleanly in a pre-baked Python renderer. So this skill stopped trying.
+A 12-section ROI PDF using Chris Adams' canonical template (`encore/skills/se-analysis-report/assets/report-template/report_template.py`). Same Poppins typography, same Spare purple palette, same full-bleed cover that `se-analysis-report` uses — both paths render through the same `report_template.py` building blocks, so the visual identity is consistent.
 
-Single canonical PDF path: `se-analysis-report`. Single canonical visual style: the bundled report template at `encore/skills/se-analysis-report/assets/report-template/report_template.py` (Poppins typography, Spare purple palette, full-bleed cover, all per the brand guide at `encore/skills/se-analysis-report/assets/brand-style/spare-brand-guide.md`).
+The difference between this skill and `se-analysis-report`:
+
+- **`download-report` (this skill)** — machine-rendered from a YAML profile through `generate_roi_pdf`. Deterministic, repeatable, fast. The narrative is composed from profile fields including the optional `strategic.naming` block (service brand names, incumbent platforms, rider-call language mix, regional regulatory context) so the prose reads as agency-specific without anything being hardcoded.
+- **`se-analysis-report`** — Claude-composed report for high-touch consulting deliverables (RFP scoring committees, board presentations). Claude writes the prose section by section from the same profile, using prompt patterns and reference docs. Higher-touch, slower, more flexibility for non-standard structures.
+
+Most deals use `download-report`. Reach for `se-analysis-report` only when the SE explicitly wants Claude to author the prose freshly.
 
 ## The flow
 
 ### 1. Resolve the prospect
 
-If chained from `roi-quick`, the agency name and scenario are already in context. Otherwise ask:
+If chained from `roi-quick`, the agency name is already in context. Otherwise ask:
 
 > Which prospect's ROI do you want?
 
@@ -32,54 +37,64 @@ if prof is None:
     ...
 ```
 
-### 2. Hand off to `se-analysis-report`
+### 2. Call the MCP tool
 
-Tell the user:
-
-> I'll run the full `se-analysis-report` skill to produce the branded PDF. It uses Spare's canonical report template (Poppins typography, purple palette, full-bleed cover) and walks through the canonical structure: Executive Summary, Current State, Methodology, Scenario Comparison, Lever-by-Lever (current vs projected), Risk Assessment, ROI Summary, Conclusions, Sources.
-
-Then invoke the skill with the YAML profile pre-loaded as context:
-
-```text
-Use the se-analysis-report skill. The agency profile is already loaded
-at `~/.encore/prospects/<slug>.yaml` and contains:
-
-  agency:        <agency dict>
-  operational:   <NTD-grounded baseline>
-  strategic:     <priorities, competitor>
-  metadata:      <ntd_source, intake_user>
-
-Run the engine for all three scenarios (Conservative / Midpoint / Optimistic),
-build the canonical 10-section report, and render through the bundled
-report-template. Output to the user's outputs folder.
+```python
+import yaml
+result = mcp("generate_roi_pdf", {
+    "profile_yaml": yaml.safe_dump(prof),
+    "out_dir": "<optional explicit dir>",
+})
 ```
 
-`se-analysis-report` knows how to:
+The server runs the severity gate (refuses to render if critical fields are missing), runs the 5-lever engine across Conservative / Midpoint / Optimistic, and renders through the canonical template.
 
-- Compose the canonical 10-section structure documented in `references/report-structure.md`
-- Apply the brand voice from `references/prompt-patterns.md`
-- Use only the template's building blocks (`build_cover_page`, `section_heading`, `body_text`, `build_data_table`, `build_callout_box`, `build_kpi_row`, etc.)
-- Match the brand colors and Poppins typography automatically (already baked into the template)
+### 3. Surface the file
 
-### 3. Hand the user the file
-
-`se-analysis-report` writes the PDF to the outputs folder and returns the path. Surface it as a `computer://` link:
+Return a `computer://` link with the headline numbers:
 
 > [View your ROI report](computer:///path/to/<slug>-roi-<YYYYMMDD>.pdf)
 > Year-1 (Mid): $2.82M | Long-Run (Mid): $4.26M
 
-Keep the postamble short - the user will look at the PDF themselves.
+Keep the postamble short — the user will look at the PDF themselves.
+
+## Agency-specific narrative without hardcoded prose
+
+The renderer pulls service brand names, incumbent platform names, rider-call language mix, and regional regulatory context from the profile's optional `strategic.naming` block:
+
+```yaml
+strategic:
+  competitor: "Trapeze"
+  naming:
+    paratransit_service:    "STAR"       # service brand for paratransit
+    microtransit_service:   "FLEX"       # service brand for microtransit
+    incumbent_paratransit:  "Trapeze"    # current paratransit platform
+    incumbent_microtransit: "Moovit"     # current microtransit platform
+    call_languages:                       # rider-call language mix
+      - "Arabic"
+      - "Spanish"
+      - "Hindi"
+      - "Mandarin"
+    regional_descriptor:    "New York"   # for the TNC regulatory paragraph
+```
+
+Every field is optional. Absent values fall back to generic phrasing (`paratransit`, `microtransit`, `the incumbent platform`, `the non-English calls`, `relevant to the agency's regulatory region`). The result: a CDTA report says STAR/FLEX/Trapeze/Moovit/Arabic-Spanish-Hindi-Mandarin/New York; a Whitehorse Transit report says paratransit/microtransit/the incumbent platform; both render through the same code path.
+
+If a prospect has agency-specific vocabulary worth surfacing in the prose, populate the `naming` block during `agency-intake` (or edit the profile directly before render).
 
 ## When you'd skip this skill entirely
 
 If the SE is iterating fast on numbers and just wants headline figures in chat (no PDF), use `roi-quick` directly. It prints the chat-ready summary in seconds without invoking a PDF render. `download-report` is for when you actually need the file.
 
+If the SE wants Claude to author the prose section by section rather than render from the profile, route to `se-analysis-report`.
+
 ## Common failure modes
 
-- **Profile missing** - hand off to `agency-intake`, don't try to render.
-- **`reportlab` not installed** - `se-analysis-report` will surface the error and the install command.
-- **Template not found** - if `encore/skills/se-analysis-report/assets/report-template/report_template.py` is missing, restore it from the repo. Do not fall back to writing custom PDF code; the canonical template is the single source of visual truth.
+- **Profile missing** — hand off to `agency-intake`, don't try to render.
+- **Severity gate fires** — the MCP tool returns `block_pdf: true` with the list of missing critical fields. Tell the SE which fields are missing and route back to intake or `tune-assumptions`.
+- **`reportlab` not installed** — the MCP tool surfaces the error and the install command (`pip install reportlab --break-system-packages`).
+- **Template not found** — if `encore/skills/se-analysis-report/assets/report-template/report_template.py` is missing, restore it from the repo. Do not fall back to writing custom PDF code; the canonical template is the single source of visual truth.
 
 ## Attribution
 
-The `se-analysis-report` skill, the bundled `report_template.py`, the brand-style guide, the APTA / NTD / demographic reference files, and the HART V8 visual benchmark were all originally authored by **Chris Adams** (chris.adams@spare.com). Brand colors and typography swapped to Spare's purple palette and Poppins typography per `assets/brand-style/spare-brand-guide.md` while preserving Chris's calibrated structural choices.
+The canonical PDF template (`report_template.py`), the brand-style guide, the APTA / NTD / demographic reference files, and the HART V8 visual benchmark were originally authored by **Chris Adams** (chris.adams@spare.com). Brand colors and typography swapped to Spare's purple palette and Poppins typography per `assets/brand-style/spare-brand-guide.md` while preserving Chris's calibrated structural choices. Both `download-report` and `se-analysis-report` render through this same template.

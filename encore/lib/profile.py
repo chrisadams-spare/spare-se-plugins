@@ -23,6 +23,22 @@ Schema v2 (was v1, bumped because of the new `assumptions` block):
             - "Improve OTP from 88% to 92%"
             - "Replace aging Trapeze platform"
         competitor: "Trapeze"
+        # Optional `naming` block. Used by the ROI report builder to
+        # render agency-specific vocabulary (service brand names,
+        # incumbent platform names, rider-call language mix, regional
+        # regulatory context). Every field is optional; absent values
+        # fall back to generic phrasing in the report prose.
+        naming:
+            paratransit_service:    "STAR"          # service brand for paratransit
+            microtransit_service:   "FLEX"          # service brand for microtransit
+            incumbent_paratransit:  "Trapeze"       # current paratransit platform
+            incumbent_microtransit: "Moovit"        # current microtransit platform
+            call_languages:                          # rider-call language mix
+                - "Arabic"
+                - "Spanish"
+                - "Hindi"
+                - "Mandarin"
+            regional_descriptor:    "New York"      # used in regulatory-context prose
     assumptions:                         # NEW in schema v2
         # Cost parameters (feed the engine)
         cost_per_vehicle_hour: 95

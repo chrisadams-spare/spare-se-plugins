@@ -381,6 +381,64 @@ def _build_canonical_report(tmpl, out_path, agency_name, short_name, agency, op,
     if priorities and isinstance(priorities[0], str):
         priorities = [(p, None) for p in priorities]
 
+    # ------------------------------------------------------------------
+    # Per-agency naming. The body prose in this report used to bake in
+    # one agency's vocabulary (service brand names, incumbent platform
+    # names, rider-call language mix, regional regulatory context).
+    # Those values now flow from `strategic.naming` in the profile, with
+    # generic fallbacks when a field is absent so the report stays
+    # readable for any agency.
+    naming = strategic.get("naming") or {}
+    para_svc            = naming.get("paratransit_service")          # e.g. "STAR"
+    micro_svc           = naming.get("microtransit_service")         # e.g. "FLEX"
+    incumbent_para      = naming.get("incumbent_paratransit") or (
+                            competitor if strategic.get("competitor") else None)
+    incumbent_micro     = naming.get("incumbent_microtransit")       # e.g. "Moovit"
+    call_languages      = naming.get("call_languages") or []         # e.g. ["Arabic","Spanish",...]
+    regional_descriptor = naming.get("regional_descriptor")          # e.g. "New York"
+
+    # Composed labels for the body prose.
+    para_label  = f"paratransit ({para_svc})"  if para_svc  else "paratransit"
+    micro_label = f"microtransit ({micro_svc})" if micro_svc else "microtransit"
+    # Short-form references ("STAR call volume" / "STAR OTP").
+    para_short  = para_svc  or "paratransit"
+    micro_short = micro_svc or "microtransit"
+
+    # Dual-platform reference for the commingling / blind-spot copy.
+    if incumbent_para and incumbent_micro:
+        dual_platform_phrase = f"{incumbent_para} and {incumbent_micro}"
+        retired_platform     = incumbent_micro
+    elif incumbent_para:
+        dual_platform_phrase = f"{incumbent_para} and the separate microtransit platform"
+        retired_platform     = "the separate microtransit platform"
+    elif incumbent_micro:
+        dual_platform_phrase = f"the paratransit platform and {incumbent_micro}"
+        retired_platform     = incumbent_micro
+    else:
+        dual_platform_phrase = "the paratransit and microtransit platforms"
+        retired_platform     = "the secondary microtransit platform"
+
+    # Single-platform reference for sentences that mention only the
+    # paratransit incumbent (e.g., "Trapeze auto-batch un-matches trips").
+    incumbent_para_label = incumbent_para or "the incumbent platform"
+
+    # Call-mix language list for the AI Voice paragraph.
+    if call_languages:
+        if len(call_languages) == 1:
+            call_lang_phrase = f"the {call_languages[0]} calls"
+        elif len(call_languages) == 2:
+            call_lang_phrase = f"the {call_languages[0]} and {call_languages[1]} calls"
+        else:
+            call_lang_phrase = ("the " + ", ".join(call_languages[:-1])
+                                + f", and {call_languages[-1]} calls")
+    else:
+        call_lang_phrase = "the non-English calls"
+
+    # Regional context for the TNC paragraph.
+    regional_phrase = (f"relevant to {regional_descriptor} operators"
+                       if regional_descriptor
+                       else "relevant to the agency's regulatory region")
+
     # DO/TX/Combined breakdown
     do = op.get("do") or {}
     tx = op.get("tx") or {}
@@ -477,15 +535,15 @@ def _build_canonical_report(tmpl, out_path, agency_name, short_name, agency, op,
         f"operator and rider adoption curve. The pages that follow walk through {short_name}'s current "
         f"state, the operational changes Spare introduces, what those changes mean financially across "
         f"a 5-year horizon, and the deployment risks plus their mitigations. "
-        f"The figures in this document address paratransit (STAR) and microtransit (FLEX), the scope "
+        f"The figures in this document address {para_label} and {micro_label}, the scope "
         f"of the current RFP. Spare's optimizer architecture extends cleanly to fixed-route and BRT "
         f"services if and when {short_name} chooses to consolidate more of the network."
     ))
     elements.append(Spacer(1, 10))
 
-    elements.append(tmpl.section_heading("What We Heard at CDTA", level=2))
+    elements.append(tmpl.section_heading(f"What We Heard at {short_name}", level=2))
     elements.append(tmpl.body_text(
-        f"The companion document, <b>What We Learned at CDTA</b>, covers the operational diagnosis in "
+        f"The companion document, <b>What We Learned at {short_name}</b>, covers the operational diagnosis in "
         f"detail. The pattern across every conversation: automation is the value driver staff "
         f"asked for unprompted; the platform has trained the team in workarounds rather than in "
         f"how to use it well; routine work that should be automatic (deadline reminders, "
@@ -500,10 +558,10 @@ def _build_canonical_report(tmpl, out_path, agency_name, short_name, agency, op,
     # callout box. Keeps it on the same page as the synthesis above without
     # the page-break risk of a KeepTogether'd box.
     elements.append(tmpl.body_text(
-        "<b>What has to change: nothing structural.</b> These projections assume the same fleet, "
-        "the same operator headcount, and the same service area CDTA operates today. No fleet "
-        "expansion, no new hires, no service redesign. The gain comes from changing how trips "
-        "are scheduled, dispatched, and managed."
+        f"<b>What has to change: nothing structural.</b> These projections assume the same fleet, "
+        f"the same operator headcount, and the same service area {short_name} operates today. No fleet "
+        f"expansion, no new hires, no service redesign. The gain comes from changing how trips "
+        f"are scheduled, dispatched, and managed."
     ))
     elements.append(Spacer(1, 12))
 
@@ -545,7 +603,7 @@ def _build_canonical_report(tmpl, out_path, agency_name, short_name, agency, op,
         rows=[
             [
                 "<b>Automation.</b> Real-time, traffic-aware optimization re-evaluates the day's trips against live conditions. Routes assemble themselves instead of being rebuilt by hand.",
-                "The 2 to 2.5 hour scheduler rebuild after Trapeze auto-batch un-matches trips. The 25 to 50 percent of trips manually adjusted by dispatch every day. The wheelchair-vehicle mismatches that force a second dispatch.",
+                f"The 2 to 2.5 hour scheduler rebuild after {incumbent_para_label} auto-batch un-matches trips. The 25 to 50 percent of trips manually adjusted by dispatch every day. The wheelchair-vehicle mismatches that force a second dispatch.",
             ],
             [
                 "<b>Self-serve rider app.</b> Riders book, change, and confirm trips themselves.",
@@ -553,11 +611,11 @@ def _build_canonical_report(tmpl, out_path, agency_name, short_name, agency, op,
             ],
             [
                 "<b>AI Voice intake.</b> A conversational assistant handles eligible call-ins end-to-end, including multi-language and speech-impediment handling.",
-                f"The where-is-my-ride queue, about 30 percent of {short_name}'s STAR call volume by reservationist count today. Frees the team for the calls that actually need a human.",
+                f"The where-is-my-ride queue, about 30 percent of {short_name}'s {para_short} call volume by reservationist count today. Frees the team for the calls that actually need a human.",
             ],
             [
-                "<b>Service commingling.</b> STAR and FLEX run on one optimizer, against one fleet pool.",
-                "The dual-app blind spot where drivers switch between Trapeze and Moovit and dispatch loses visibility. Moovit retires as a separate platform once the primary STAR migration is stable.",
+                f"<b>Service commingling.</b> {para_svc or 'Paratransit'} and {micro_svc or 'microtransit'} run on one optimizer, against one fleet pool.",
+                f"The dual-app blind spot where drivers switch between {dual_platform_phrase} and dispatch loses visibility. {retired_platform[:1].upper() + retired_platform[1:]} retires as a separate platform once the primary {para_short} migration is stable.",
             ],
             [
                 "<b>Open-fleet overflow.</b> Peak-hour demand spills to partner fleets at marginal cost.",
@@ -677,20 +735,20 @@ def _build_canonical_report(tmpl, out_path, agency_name, short_name, agency, op,
         f"response times. The Customer Success Partner works with {short_name} to set goals, "
         "refine SOPs, and keep the operational improvements compounding instead of drifting.",
 
-        "<b>AI Voice intake as a native module.</b> AI Voice handles eligible call-in trips "
+        f"<b>AI Voice intake as a native module.</b> AI Voice handles eligible call-in trips "
         f"end-to-end inside the same platform that runs scheduling and dispatch. Roughly thirty "
-        f"percent of {short_name}'s inbound STAR calls today are where-is-my-ride questions, "
+        f"percent of {short_name}'s inbound {para_short} calls today are where-is-my-ride questions, "
         f"which AI Voice resolves on its own. Multi-language and speech-impediment handling are "
-        f"native, so the rider experience holds up for the Arabic, Spanish, Hindi, and Mandarin "
-        f"calls reservationists currently rely on a single agent to cover. The freed "
+        f"native, so the rider experience holds up for {call_lang_phrase} "
+        f"reservationists currently rely on a single agent to cover. The freed "
         f"reservationist time translates to materially shorter queues during the 2 to 6pm peak "
         f"and meaningfully better service on the calls that do reach a human.",
 
-        "<b>Open-fleet integration for demand spikes.</b> Spare's open-fleet capability absorbs "
-        "peak-hour demand through partner networks, sized against the agency's actual demand "
-        "curve. A note on context: TNC partnerships sit inside an evolving regulatory landscape "
-        "under the current administration, and Spare's commercial team can walk through the "
-        "current options and any contracting constraints relevant to New York operators.",
+        f"<b>Open-fleet integration for demand spikes.</b> Spare's open-fleet capability absorbs "
+        f"peak-hour demand through partner networks, sized against the agency's actual demand "
+        f"curve. A note on context: TNC partnerships sit inside an evolving regulatory landscape "
+        f"under the current administration, and Spare's commercial team can walk through the "
+        f"current options and any contracting constraints {regional_phrase}.",
 
         "<b>Commingled paratransit and microtransit on one optimizer.</b> Spare's optimizer "
         "makes real-time vehicle-assignment decisions across both modes against the same fleet. "
@@ -1339,9 +1397,9 @@ def _build_canonical_report(tmpl, out_path, agency_name, short_name, agency, op,
         ["Cost per call", fmt_usd(cost_per_call, 2) + star("cost_per_call"),
          ("Industry default" if "cost_per_call" in assumed_values else "Agency-provided"),
          (assumed_values.get("cost_per_call", "Agency-provided"))],
-        ["Current STAR OTP",
+        [f"Current {para_short} OTP",
          (f"{current_otp:.0f}%" + (f" ({op.get('otp_window_minutes')}-min window)" if op.get('otp_window_minutes') else "")
-          if current_otp else "Not measured for STAR") + star("current_otp_pct"),
+          if current_otp else f"Not measured for {para_short}") + star("current_otp_pct"),
          ("Industry default" if "current_otp_pct" in assumed_values else "Agency-published"),
          (assumed_values.get("current_otp_pct")
           if "current_otp_pct" in assumed_values
