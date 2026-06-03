@@ -71,7 +71,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 
 # Default assumption values for new profiles (DS tool defaults at v0.9)
