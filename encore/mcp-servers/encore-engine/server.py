@@ -45,6 +45,91 @@ for p in (LIB_DIR, TEMPLATE_DIR):
 
 
 # ---------------------------------------------------------------------------
+# Lever-prose banks (v0.15.0)
+# ---------------------------------------------------------------------------
+# The right-column prose for the lever-by-lever explainer table in the ROI
+# report flexes on metadata.onsite_completed:
+#
+#   - pre-onsite renders -> _LEVER_PROSE_PRE_ONSITE: data-driven phrasing
+#     that references what's visible in the agency's operational metrics
+#     and the simulation, without claiming Spare observed specific
+#     workflow behaviors on the floor.
+#   - post-onsite renders -> _LEVER_PROSE_POST_ONSITE: generic post-onsite
+#     phrasing that talks about typical paratransit operations Spare has
+#     seen across deployments. This is the fallback when the SE has not
+#     captured a specific observation for a given lever in
+#     observations.by_lever.<lever>.
+#   - post-onsite renders + observations.by_lever.<lever> populated ->
+#     use the SE's verbatim observation, agency-voiced.
+#
+# Format strings get the standard naming variables ({short_name},
+# {para_short}, {micro_short}, {para_svc}, {micro_svc},
+# {incumbent_para_label}, {dual_platform_phrase}, {retired_platform}).
+# Keep prose generic - no agency-specific facts in the banks themselves.
+_LEVER_PROSE_PRE_ONSITE = {
+    "optimization": (
+        "Manual scheduler rework on top of the platform's auto-batch outputs, "
+        "manual day-of trip adjustments by dispatch, and vehicle-rider fit "
+        "mismatches that drive a second dispatch. The simulation projects the "
+        "share of these adjustments that resolve automatically once optimization "
+        "is real-time and traffic-aware."
+    ),
+    "self_serve": (
+        "A meaningful share of routine reservationist call volume, including "
+        "the booking and change calls that today require cancel-and-rebook "
+        "in the incumbent platform. The exact deflection percentage depends "
+        "on rider-app adoption ramp."
+    ),
+    "ai_voice": (
+        "Inbound where-is-my-ride and routine status calls that today require "
+        "a reservationist to handle. The data-derived projection routes a "
+        "share of these to AI Voice and frees reservationist capacity for "
+        "the calls that genuinely need a human."
+    ),
+    "commingling": (
+        "The dual-app blind spot where drivers running both {para_short} and "
+        "{micro_short} switch between separate platforms and dispatch loses "
+        "visibility. {retired_platform} retires as a separate platform once "
+        "the primary {para_short} migration is stable."
+    ),
+    "open_fleet": (
+        "Peak-window capacity gaps where vehicle availability compresses "
+        "below sustained demand. The simulation projects the share of "
+        "peak-hour demand that absorbs cleanly via partner-fleet overflow "
+        "at marginal cost."
+    ),
+}
+_LEVER_PROSE_POST_ONSITE = {
+    "optimization": (
+        "The manual scheduler rework needed to recover from the platform's "
+        "auto-batch outputs, the share of trips manually adjusted by "
+        "dispatch every day, and the vehicle-rider fit mismatches that "
+        "force a second dispatch."
+    ),
+    "self_serve": (
+        "A meaningful share of the routine reservationist call volume, "
+        "including the booking-and-change calls that today require "
+        "cancel-and-rebook in the incumbent platform."
+    ),
+    "ai_voice": (
+        "The where-is-my-ride and routine status call volume, which AI "
+        "Voice handles end-to-end. Frees the reservationist team for the "
+        "calls that genuinely need a human."
+    ),
+    "commingling": (
+        "The dual-app blind spot where drivers switch between "
+        "{dual_platform_phrase} and dispatch loses visibility. "
+        "{retired_platform} retires as a separate platform once the "
+        "primary {para_short} migration is stable."
+    ),
+    "open_fleet": (
+        "The peak-window crunch where capacity compresses below sustained "
+        "demand and trips can't be made to fit without manual heroics."
+    ),
+}
+
+
+# ---------------------------------------------------------------------------
 # MCP wire helpers
 # ---------------------------------------------------------------------------
 _PROTOCOL_VERSION = "2024-11-05"
@@ -324,7 +409,7 @@ def _generate_roi_pdf(args: dict[str, Any]) -> dict[str, Any]:
         _build_canonical_report(
             tmpl, str(out_path), agency_name, short_name, agency, op, strategic,
             asm, results, mid_opt_breakdown, cost_per_vh, cost_per_call,
-            otp_window, penalize_early, doc_date,
+            otp_window, penalize_early, doc_date, profile,
         )
     except Exception as e:  # noqa: BLE001
         import traceback
@@ -349,12 +434,18 @@ def _generate_roi_pdf(args: dict[str, Any]) -> dict[str, Any]:
 
 def _build_canonical_report(tmpl, out_path, agency_name, short_name, agency, op,
                      strategic, asm, results, mid_opt_bd, cost_per_vh,
-                     cost_per_call, otp_window, penalize_early, doc_date):
+                     cost_per_call, otp_window, penalize_early, doc_date,
+                     profile):
     """Build the full 12-section canonical ROI report.
 
     `tmpl` is the imported report_template module from
     encore/skills/se-analysis-report/assets/report-template/. All visual
     formatting comes from tmpl's building blocks; no custom styles here.
+
+    `profile` is the full parsed YAML profile dict; the renderer uses it
+    for v0.15+ schema features (metadata.onsite_completed, observations.*)
+    without having to thread every new sub-block through the function
+    signature.
     """
     from reportlab.platypus import PageBreak, Spacer, KeepTogether
 
@@ -438,6 +529,16 @@ def _build_canonical_report(tmpl, out_path, agency_name, short_name, agency, op,
     regional_phrase = (f"relevant to {regional_descriptor} operators"
                        if regional_descriptor
                        else "relevant to the agency's regulatory region")
+
+    # ------------------------------------------------------------------
+    # Onsite-completion gating (v0.15.0). When the SE has run an onsite,
+    # the prose can claim observations made on the floor. Pre-onsite, the
+    # prose has to stay data-driven and not claim observations we don't
+    # have. Several sections flex on this flag.
+    profile_meta = profile.get("metadata") or {}
+    onsite_completed_flag = bool(profile_meta.get("onsite_completed"))
+    observations = profile.get("observations") or {}
+    obs_by_lever = (observations.get("by_lever") or {})
 
     # DO/TX/Combined breakdown
     do = op.get("do") or {}
@@ -541,17 +642,31 @@ def _build_canonical_report(tmpl, out_path, agency_name, short_name, agency, op,
     ))
     elements.append(Spacer(1, 10))
 
-    elements.append(tmpl.section_heading(f"What We Heard at {short_name}", level=2))
-    elements.append(tmpl.body_text(
-        f"The companion document, <b>What We Learned at {short_name}</b>, covers the operational diagnosis in "
-        f"detail. The pattern across every conversation: automation is the value driver staff "
-        f"asked for unprompted; the platform has trained the team in workarounds rather than in "
-        f"how to use it well; routine work that should be automatic (deadline reminders, "
-        f"address validation, trip reshuffling, capacity-aware vehicle assignment) lives in "
-        f"manual spreadsheets and tribal knowledge; and the institutional dependence on a few key "
-        f"people leaves the operation exposed when they take a day off. The financial picture on "
-        f"the following pages is the consequence of removing that friction, not a separate story."
-    ))
+    # Section 1 subsection. Flexes on onsite-completion. Post-onsite, refers
+    # to the companion qualitative diagnosis doc and summarizes the observed
+    # pattern. Pre-onsite, frames the financial picture against the data and
+    # the simulation rather than claiming observations Spare hasn't made.
+    if onsite_completed_flag:
+        elements.append(tmpl.section_heading(f"What We Heard at {short_name}", level=2))
+        elements.append(tmpl.body_text(
+            f"The companion document, <b>What We Learned at {short_name}</b>, covers the operational diagnosis in "
+            f"detail. The pattern Spare observed across every conversation: automation is the value driver staff "
+            f"asked for unprompted; routine work that should be automatic (deadline reminders, "
+            f"address validation, trip reshuffling, capacity-aware vehicle assignment) lives in "
+            f"manual spreadsheets and tribal knowledge; and the institutional dependence on a few key "
+            f"people leaves the operation exposed when they take a day off. The financial picture on "
+            f"the following pages is the consequence of removing that friction, not a separate story."
+        ))
+    else:
+        elements.append(tmpl.section_heading(f"What the Data Shows for {short_name}", level=2))
+        elements.append(tmpl.body_text(
+            f"This document is grounded in {short_name}'s operational data and the simulation Spare ran "
+            f"against it. No onsite findings are baked in here; if Spare runs a discovery onsite at "
+            f"{short_name}, the lever projections on the following pages flex against the observations "
+            f"surfaced on the floor, and a companion <b>What We Learned</b> document is produced alongside "
+            f"this one. The financial picture on the following pages is the consequence of bringing the "
+            f"simulation outcomes into live operation, not a separate story."
+        ))
     elements.append(Spacer(1, 10))
 
     # "What has to change" as a plain bold lead-in paragraph, not a separate
@@ -587,43 +702,78 @@ def _build_canonical_report(tmpl, out_path, agency_name, short_name, agency, op,
     # ============================ SECTION 4: METHODOLOGY ============================
     elements.append(tmpl.section_heading("How Spare Generates These Savings", section_num=2))
     elements.append(tmpl.section_divider())
-    elements.append(tmpl.body_text(
-        f"The projection in this document comes from five operational changes. Each one "
-        f"directly answers a friction point observed during the onsite and named in the "
-        f"<b>What We Learned</b> companion. Together they compound. The numbers in the rest of "
-        f"the document add up these five contributions, year by year."
-    ))
+    if onsite_completed_flag:
+        elements.append(tmpl.body_text(
+            f"The projection in this document comes from five operational changes. Each one "
+            f"directly answers a friction point observed during the onsite and named in the "
+            f"<b>What We Learned</b> companion. Together they compound. The numbers in the rest of "
+            f"the document add up these five contributions, year by year."
+        ))
+    else:
+        elements.append(tmpl.body_text(
+            f"The projection in this document comes from five operational changes. Each one "
+            f"addresses a pattern visible in {short_name}'s operational data and the simulation. "
+            f"Together they compound. The numbers in the rest of the document add up these "
+            f"five contributions, year by year."
+        ))
     elements.append(Spacer(1, 10))
 
     # Lever-by-lever explainer. The dollar contribution lives in the
     # quantitative sections later in the report. Here the table only carries
-    # operational change and the workflow it removes from the day.
+    # operational change and what each lever removes from the day.
+    #
+    # The right-column prose is selected per-lever in this order of priority:
+    #   1. observations.by_lever.<lever> -- verbatim SE-authored observation
+    #      from the onsite. Only used when metadata.onsite_completed is True.
+    #   2. _LEVER_PROSE_POST_ONSITE[<lever>] -- generic post-onsite phrasing
+    #      that doesn't claim specific observations Spare didn't make.
+    #   3. _LEVER_PROSE_PRE_ONSITE[<lever>] -- pre-onsite, data-driven prose
+    #      referencing what the operational metrics + simulation show.
+    def _lever_text(lever_key: str) -> str:
+        se_override = obs_by_lever.get(lever_key)
+        if onsite_completed_flag and se_override:
+            return se_override
+        bank = (_LEVER_PROSE_POST_ONSITE if onsite_completed_flag
+                else _LEVER_PROSE_PRE_ONSITE)
+        return bank[lever_key].format(
+            short_name=short_name,
+            para_short=para_short,
+            micro_short=micro_short,
+            para_svc=para_svc or "paratransit",
+            micro_svc=micro_svc or "microtransit",
+            incumbent_para_label=incumbent_para_label,
+            dual_platform_phrase=dual_platform_phrase,
+            retired_platform=(retired_platform[:1].upper() + retired_platform[1:]),
+        )
+
     elements.extend(tmpl.build_data_table(
         headers=["Operational change", "What it removes from the day"],
         rows=[
             [
                 "<b>Automation.</b> Real-time, traffic-aware optimization re-evaluates the day's trips against live conditions. Routes assemble themselves instead of being rebuilt by hand.",
-                f"The 2 to 2.5 hour scheduler rebuild after {incumbent_para_label} auto-batch un-matches trips. The 25 to 50 percent of trips manually adjusted by dispatch every day. The wheelchair-vehicle mismatches that force a second dispatch.",
+                _lever_text("optimization"),
             ],
             [
                 "<b>Self-serve rider app.</b> Riders book, change, and confirm trips themselves.",
-                "A meaningful share of the routine reservationist call volume, including the booking-and-change calls that today require cancel-and-rebook in the incumbent platform.",
+                _lever_text("self_serve"),
             ],
             [
                 "<b>AI Voice intake.</b> A conversational assistant handles eligible call-ins end-to-end, including multi-language and speech-impediment handling.",
-                f"The where-is-my-ride queue, about 30 percent of {short_name}'s {para_short} call volume by reservationist count today. Frees the team for the calls that actually need a human.",
+                _lever_text("ai_voice"),
             ],
             [
                 f"<b>Service commingling.</b> {para_svc or 'Paratransit'} and {micro_svc or 'microtransit'} run on one optimizer, against one fleet pool.",
-                f"The dual-app blind spot where drivers switch between {dual_platform_phrase} and dispatch loses visibility. {retired_platform[:1].upper() + retired_platform[1:]} retires as a separate platform once the primary {para_short} migration is stable.",
+                _lever_text("commingling"),
             ],
             [
                 "<b>Open-fleet overflow.</b> Peak-hour demand spills to partner fleets at marginal cost.",
-                f"The 2 to 6pm crunch where the 50 morning drivers compress to 30 afternoon drivers and trips can't be made to fit without manual heroics.",
+                _lever_text("open_fleet"),
             ],
         ],
         col_widths=[2.6 * 72, 4.0 * 72],
-        caption="Each operational change addresses a specific workflow observed during the onsite.",
+        caption=("Each operational change addresses a specific workflow observed during the onsite."
+                 if onsite_completed_flag
+                 else "Each operational change addresses a pattern visible in the agency's data and simulation."),
         table_num=6,
         bold_first_col=False,
     ))

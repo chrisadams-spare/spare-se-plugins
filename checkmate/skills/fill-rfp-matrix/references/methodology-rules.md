@@ -41,19 +41,9 @@ For every row, search in sequence:
 
 Only if all three are silent, verdict is `I`. Never `N` from silence. Never a row-level "not a Spare deal."
 
-## Rule 3: Cite the source in every row, with a source tag (v1.4.2)
+## Rule 3: Cite the source in every row
 
-Internal Reasoning must lead with an explicit source tag in square brackets so an SE can see the source category at a glance: `[PRECEDENT]`, `[DOCS]`, `[NOTION]`, `[GLEAN]`, `[KLUE]`, `[DEAL-CONTEXT]`, or `[NO-SOURCE]`. Follow the tag with a concrete identifier: file + row + similarity for precedents, full URL for docs/Notion/Glean/Klue, section name for deal-context, search-description for no-source.
-
-Example reasoning entries:
-
-- `[PRECEDENT] Laramie RFP - Spare EAM Response Matrix.csv row Sheet1 row 5 (Laramie 2026), similarity 0.78`
-- `[DOCS] https://docs.spare.com/sales-enablement/spare-eam-overview#open-api`
-- `[PRECEDENT] Calgary_spareonly.csv row 70 (Calgary 2025), similarity 0.42` plus a second line `[DOCS] https://docs.spare.com/internal-changelog/2026-03-asset-types-update` when corroboration was used per Rule 25.
-
-`[NO-SOURCE]` is reserved for rows where the agent searched and found nothing. When that tag appears, the row MUST have verdict `I`, blank-or-stub comment, and Confidence `Low`. Drafting an answer with `[NO-SOURCE]` reasoning is a Rule 2 violation and a review blocker. See the "Hard rule: no source means no answer" section in fill-rfp-matrix's SKILL.md.
-
-`"Inferred from..."` / `"based on general knowledge of Spare..."` without a citation is not complete and is flagged as a blocker by `review-rfp-draft`.
+Internal Reasoning must name the specific source: Drive file + row number (e.g., `"Laramie RFP - Spare EAM Response Matrix row 3.1.3"`), doc URL, or Notion/Glean page title + date. "Inferred from..." without a citation is not complete.
 
 ## Rule 4: Detect agency-specific verdict vocabulary
 

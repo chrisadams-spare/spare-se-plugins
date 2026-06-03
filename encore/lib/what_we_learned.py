@@ -216,14 +216,50 @@ def _scan_for_em_dashes(profile: Dict[str, Any]) -> List[str]:
 def render(profile: Dict[str, Any], out_path: str) -> Dict[str, Any]:
     """Render the What We Learned PDF from a discovery profile dict.
 
-    Returns: {"pdf_path", "size_bytes", "warnings"}
+    Returns: {"pdf_path", "size_bytes", "warnings"}.
+    Returns: {"error": <message>} if the onsite-completion gate blocks render.
     """
     agency = profile.get("agency") or {}
     discovery = profile.get("discovery") or {}
+    metadata = profile.get("metadata") or {}
 
     agency_name = agency.get("name", "the agency")
     short_name = agency.get("short_name") or agency_name.split()[0]
-    onsite_date = discovery.get("onsite_date", datetime.now().strftime("%B %Y"))
+    onsite_date_raw = discovery.get("onsite_date")
+
+    # -----------------------------------------------------------------
+    # Onsite-completion gate (v0.15.0). The What We Learned doc is a
+    # diagnosis of what Spare observed on the floor; rendering it without
+    # an actual onsite would produce a fabricated diagnosis. Block render
+    # if the profile shows no evidence of a completed onsite.
+    #
+    # Accepted as evidence (any one):
+    #   1. metadata.onsite_completed == True
+    #   2. discovery.onsite_completed == True
+    #   3. discovery.onsite_date is populated (legacy profiles)
+    # -----------------------------------------------------------------
+    onsite_completed = (
+        bool(metadata.get("onsite_completed"))
+        or bool(discovery.get("onsite_completed"))
+        or bool(onsite_date_raw)
+    )
+    if not onsite_completed:
+        return {
+            "error": (
+                "Onsite-completion gate blocked render. The What We Learned "
+                "doc is a diagnosis of what Spare observed on the floor at "
+                "the agency, so it must not be generated before an onsite "
+                "happens. Resolutions: (1) if the onsite has happened, set "
+                "metadata.onsite_completed: true (and metadata.onsite_date) "
+                "in the profile and re-run; (2) if the onsite has not "
+                "happened, run the onsite first, then this skill. The ROI "
+                "PDF (generate_roi_pdf) is allowed to render pre-onsite "
+                "from data and a simulation alone."
+            ),
+            "gate": "onsite_completed",
+        }
+
+    onsite_date = onsite_date_raw or datetime.now().strftime("%B %Y")
 
     warnings: List[str] = []
 

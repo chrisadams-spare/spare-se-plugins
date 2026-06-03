@@ -81,8 +81,7 @@ For each violating row:
 1. **Identify what Spare actually does.** Read the existing comment and extract the factual content. If the comment is thin, re-consult the `search_precedents` results that sourced the row (cited in Internal Reasoning).
 2. **Rewrite using the before/after table patterns** in `voice-templates.md`. Start with `Spare`, `Spare's`, or `Spare [Product]`. Use active verbs. Keep sentences short. Delete hedge filler.
 3. **Preserve the verdict.** This skill only rewrites the comment column. Do not change verdicts, confidence scores, or citations.
-4. **Keep Internal Reasoning / Sources as-is.** Do not rewrite citations. The SE needs that audit trail. The reasoning column should already be in the tagged format from v1.4.2 (`[PRECEDENT]`, `[DOCS]`, `[NOTION]`, `[GLEAN]`, `[KLUE]`, `[DEAL-CONTEXT]`, `[NO-SOURCE]`); leave the tags and identifiers untouched.
-5. **Respect `[NO-SOURCE]` rows.** If a row's reasoning starts with `[NO-SOURCE]`, the comment is either blank or a brief "needs SME review" stub by design. Do not rewrite blank-or-stub `[NO-SOURCE]` comments into drafted answers; that would re-introduce the Rule 2 violation v1.4.2 is closing.
+4. **Keep Internal Reasoning / Sources as-is.** Do not rewrite citations. The SE needs that audit trail.
 
 ## Operating order
 

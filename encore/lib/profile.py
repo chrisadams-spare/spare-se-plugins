@@ -59,8 +59,27 @@ Schema v2 (was v1, bumped because of the new `assumptions` block):
         intake_completed_at: "2026-05-06T15:24:00"
         ntd_source: "fta_live"
         intake_user: "oskar.dunklee@spare.com"
-        schema_version: 2
+        schema_version: 3
         manifest_summary: {...}          # populated by csv_ingest.merge_into_profile
+        # NEW in v3. Flips to true after a Spare team has been onsite.
+        # Gates `build-what-we-learned` (the qualitative companion PDF
+        # refuses to render before onsite). Also drives the ROI report's
+        # lever-table prose: post-onsite uses agency-voiced observations
+        # from observations.by_lever; pre-onsite uses data-driven prose
+        # composed from operational metrics + sim outputs.
+        onsite_completed: false
+        onsite_date:      null           # ISO date, populated when flag flips
+    observations:                        # NEW in v3 - populated post-onsite
+        by_lever:
+            optimization:   null         # SE drops in the verbatim observation
+            self_serve:     null         #   e.g. "Mike said reservationists hop
+            ai_voice:       null         #   4 systems to validate one address"
+            commingling:    null
+            open_fleet:     null
+        # Post-onsite metric updates. Each entry is {field, value, note};
+        # the engine applies these on top of the baseline before render so
+        # the post-onsite ROI reflects the corrected numbers.
+        new_metrics: []
 """
 from __future__ import annotations
 
@@ -179,6 +198,11 @@ def _ensure_schema(profile: Dict[str, Any]) -> Dict[str, Any]:
     meta = dict(profile.get("metadata") or {})
     meta["schema_version"] = SCHEMA_VERSION
     meta.setdefault("intake_completed_at", datetime.now().isoformat(timespec="seconds"))
+    # v3: onsite gating fields. Default to "not onsited yet" so brand-new
+    # profiles can't accidentally trigger build-what-we-learned without an
+    # explicit flag flip.
+    meta.setdefault("onsite_completed", False)
+    meta.setdefault("onsite_date",      None)
     profile["metadata"] = meta
 
     # Ensure assumptions block exists with all defaults
@@ -186,6 +210,15 @@ def _ensure_schema(profile: Dict[str, Any]) -> Dict[str, Any]:
     for k, v in DEFAULT_ASSUMPTIONS.items():
         assumptions.setdefault(k, v if not isinstance(v, dict) else dict(v))
     profile["assumptions"] = assumptions
+
+    # v3: observations namespace for post-onsite findings.
+    observations = dict(profile.get("observations") or {})
+    by_lever = dict(observations.get("by_lever") or {})
+    for lever in ("optimization", "self_serve", "ai_voice", "commingling", "open_fleet"):
+        by_lever.setdefault(lever, None)
+    observations["by_lever"] = by_lever
+    observations.setdefault("new_metrics", [])
+    profile["observations"] = observations
 
     return profile
 
@@ -197,15 +230,37 @@ def _migrate_if_needed(profile: Optional[Dict[str, Any]]) -> Optional[Dict[str, 
     version = meta.get("schema_version", 1)
     if version >= SCHEMA_VERSION:
         return profile
-    # v1 -> v2: synthesize the assumptions block from operational defaults.
+
     op = profile.get("operational") or {}
-    profile.setdefault("assumptions", {})
-    asm = profile["assumptions"]
-    asm.setdefault("cost_per_vehicle_hour", op.get("cost_per_vehicle_hour", 95))
-    asm.setdefault("cost_per_call",         op.get("cost_per_call", 5))
-    asm.setdefault("otp_window_minutes",    DEFAULT_ASSUMPTIONS["otp_window_minutes"])
-    asm.setdefault("penalize_early_arrivals", DEFAULT_ASSUMPTIONS["penalize_early_arrivals"])
-    asm.setdefault("lever_overrides",       {})
+
+    # v1 -> v2: synthesize the assumptions block from operational defaults.
+    if version < 2:
+        profile.setdefault("assumptions", {})
+        asm = profile["assumptions"]
+        asm.setdefault("cost_per_vehicle_hour", op.get("cost_per_vehicle_hour", 95))
+        asm.setdefault("cost_per_call",         op.get("cost_per_call", 5))
+        asm.setdefault("otp_window_minutes",    DEFAULT_ASSUMPTIONS["otp_window_minutes"])
+        asm.setdefault("penalize_early_arrivals", DEFAULT_ASSUMPTIONS["penalize_early_arrivals"])
+        asm.setdefault("lever_overrides",       {})
+
+    # v2 -> v3: add the onsite-gating metadata fields and the observations
+    # namespace. Old profiles default to "not onsited" so the gate on
+    # build-what-we-learned is conservatively closed. SE flips the flag
+    # explicitly after the onsite happens.
+    if version < 3:
+        meta.setdefault("onsite_completed", False)
+        meta.setdefault("onsite_date",      None)
+        profile.setdefault("observations", {
+            "by_lever": {
+                "optimization":  None,
+                "self_serve":    None,
+                "ai_voice":      None,
+                "commingling":   None,
+                "open_fleet":    None,
+            },
+            "new_metrics": [],
+        })
+
     meta["schema_version"] = SCHEMA_VERSION
     profile["metadata"] = meta
     return profile
