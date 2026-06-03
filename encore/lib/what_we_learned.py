@@ -152,23 +152,29 @@ _FORBIDDEN_PHRASES = [
     "guaranteed savings",
 ]
 
-_ACRONYMS_GLOSSARY = {
-    "NTD":  "National Transit Database",
-    "BPVH": "Boardings Per Vehicle Hour",
-    "VRH":  "Vehicle Revenue Hours",
-    "DO":   "Directly Operated",
-    "PT":   "Purchased Transportation",
-    "DR":   "Demand Response",
-    "OTP":  "On-Time Performance",
-    "ADA":  "Americans with Disabilities Act",
-    "TNC":  "Transportation Network Company",
-    "CSP":  "Customer Success Partner",
-    "SOP":  "Standard Operating Procedure",
-    "RFP":  "Request for Proposal",
-    "FTA":  "Federal Transit Administration",
-    "TDP":  "Transit Development Plan",
-    "FY":   "Fiscal Year",
-}
+# v0.15.1: the canonical acronym glossary moved to lib/acronyms.py so both
+# this renderer and the ROI renderer consume the same dictionary. The local
+# reference is kept for back-compat with anything that imported it from here.
+try:
+    from acronyms import GLOSSARY as _ACRONYMS_GLOSSARY        # type: ignore
+except ImportError:                                            # pragma: no cover
+    _ACRONYMS_GLOSSARY = {
+        "NTD":  "National Transit Database",
+        "BPVH": "Boardings Per Vehicle Hour",
+        "VRH":  "Vehicle Revenue Hours",
+        "DO":   "Directly Operated",
+        "PT":   "Purchased Transportation",
+        "DR":   "Demand Response",
+        "OTP":  "On-Time Performance",
+        "ADA":  "Americans with Disabilities Act",
+        "TNC":  "Transportation Network Company",
+        "CSP":  "Customer Success Partner",
+        "SOP":  "Standard Operating Procedure",
+        "RFP":  "Request for Proposal",
+        "FTA":  "Federal Transit Administration",
+        "TDP":  "Transit Development Plan",
+        "FY":   "Fiscal Year",
+    }
 
 
 def _scan_for_forbidden(profile: Dict[str, Any]) -> List[str]:
@@ -262,6 +268,30 @@ def render(profile: Dict[str, Any], out_path: str) -> Dict[str, Any]:
     onsite_date = onsite_date_raw or datetime.now().strftime("%B %Y")
 
     warnings: List[str] = []
+
+    # v0.15.1: acronym auto-expansion. First occurrence of "BPVH" becomes
+    # "Boardings Per Vehicle Hour (BPVH)"; subsequent occurrences stay
+    # bare. Wraps tmpl.body_text and tmpl.bullet_list for the duration of
+    # the render, restored in the try/finally around doc.build below.
+    try:
+        from acronyms import expander as _make_expander         # type: ignore
+        _acro = _make_expander()
+    except ImportError:                                         # pragma: no cover
+        _acro = lambda s: s
+
+    _orig_body_text   = tmpl.body_text
+    _orig_bullet_list = tmpl.bullet_list
+
+    def _body_text_with_acro(text, *args, **kwargs):
+        return _orig_body_text(_acro(text) if isinstance(text, str) else text,
+                               *args, **kwargs)
+
+    def _bullet_list_with_acro(items, *args, **kwargs):
+        new_items = [_acro(it) if isinstance(it, str) else it for it in items]
+        return _orig_bullet_list(new_items, *args, **kwargs)
+
+    tmpl.body_text   = _body_text_with_acro
+    tmpl.bullet_list = _bullet_list_with_acro
 
     # Pre-flight checks (warnings only -- don't block render).
     forbidden = _scan_for_forbidden(profile)
@@ -381,11 +411,17 @@ def render(profile: Dict[str, Any], out_path: str) -> Dict[str, Any]:
     )
     elements.append(tmpl.body_text(handoff))
 
-    doc.build(
-        elements,
-        onFirstPage=tmpl.cover_page_template,
-        onLaterPages=tmpl.interior_page_template,
-    )
+    try:
+        doc.build(
+            elements,
+            onFirstPage=tmpl.cover_page_template,
+            onLaterPages=tmpl.interior_page_template,
+        )
+    finally:
+        # v0.15.1: restore the original template builders we monkey-
+        # patched for acronym auto-expansion.
+        tmpl.body_text   = _orig_body_text
+        tmpl.bullet_list = _orig_bullet_list
 
     pdf_path = Path(out_path)
     return {

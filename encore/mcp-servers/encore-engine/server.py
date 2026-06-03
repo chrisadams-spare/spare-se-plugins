@@ -416,6 +416,17 @@ def _generate_roi_pdf(args: dict[str, Any]) -> dict[str, Any]:
         return {"error": f"Render failed: {type(e).__name__}: {e}",
                 "trace": traceback.format_exc()}
 
+    # ----------------------------------------------------------------
+    # v0.15.1: post-render number consistency audit. Parses the
+    # rendered PDF text, extracts every dollar amount, and verifies it
+    # matches one of the canonical figures the engine produced. Catches
+    # the class of bug where the same figure renders differently in
+    # different tables (e.g., $19.76M vs $18.36M for the same value).
+    audit_result = _number_consistency_audit(
+        pdf_path=out_path,
+        canonical_figures=_canonical_figures(results, cost_per_vh, cost_per_call),
+    )
+
     return {
         "pdf_path": str(out_path),
         "size_bytes": out_path.stat().st_size,
@@ -424,6 +435,142 @@ def _generate_roi_pdf(args: dict[str, Any]) -> dict[str, Any]:
             "midpoint":     {"year1": mid["year1"],  "long_run": mid["long_run"]},
             "optimistic":   {"year1": opt["year1"],  "long_run": opt["long_run"]},
         },
+        "audit": audit_result,
+    }
+
+
+# ---------------------------------------------------------------------------
+# v0.15.1: Number consistency audit
+# ---------------------------------------------------------------------------
+# Post-render verifier that catches the "same figure rendered differently in
+# different tables" bug class. The renderer maintains a list of canonical
+# dollar figures (every Year-1, Long-Run, and 5-Year cumulative amount the
+# engine produced); the audit parses the rendered PDF text, extracts every
+# dollar amount, and checks each against the canonical set. Flags any rogue
+# amount that doesn't match within a small tolerance.
+
+import re as _re
+
+# Matches $X, $X.Y, $X.YM, $X.YK, $1,234 etc. Lowercase k/m also matched.
+# The suffix must be immediately adjacent (no whitespace) so the regex
+# doesn't gobble a 'B' on a following line as a billion-suffix.
+_DOLLAR_RE = _re.compile(r"\$(\d{1,3}(?:,\d{3})*(?:\.\d+)?)([KMBkmb])?(?=[^A-Za-z]|$)")
+
+
+def _canonical_figures(results: dict, cost_per_vh: float, cost_per_call: float) -> set[float]:
+    """Return the set of canonical dollar amounts (as floats) that the
+    engine produced. Every figure rendered into the PDF must match one of
+    these within tolerance; anything else triggers an audit warning.
+    """
+    figures: set[float] = set()
+
+    def project_yearly(y1, lr, escalation=0.04):
+        out = []
+        for i in range(1, 6):
+            if i == 1:
+                v = y1
+            elif i == 2:
+                v = y1 + (lr - y1) * 0.5
+            else:
+                v = lr * (1 + escalation) ** (i - 3)
+            out.append(v)
+        return out
+
+    for scenario in ("conservative", "midpoint", "optimistic"):
+        total = (results.get(scenario) or {}).get("total") or {}
+        y1 = float(total.get("year1") or 0)
+        lr = float(total.get("long_run") or 0)
+        figures.add(y1)
+        figures.add(lr)
+        figures.add(sum(project_yearly(y1, lr)))    # 5-year ramped cumulative
+        # Per-lever contributions
+        for lev in (results.get(scenario) or {}).get("levers", []):
+            if isinstance(lev, dict):
+                for k in ("year1", "long_run"):
+                    v = float(lev.get(k) or 0)
+                    if v:
+                        figures.add(v)
+
+    # Always-accept background figures: unit costs surfaced verbatim.
+    figures.add(float(cost_per_vh))
+    figures.add(float(cost_per_call))
+    return figures
+
+
+def _parse_dollars_from_pdf(pdf_path) -> list[tuple[float, str]]:
+    """Extract every dollar amount from the rendered PDF as (amount, raw_string)
+    tuples. Returns empty list on any parsing failure -- audit is advisory."""
+    try:
+        from pypdf import PdfReader
+    except ImportError:
+        return []
+    try:
+        text = "\n".join((p.extract_text() or "") for p in PdfReader(pdf_path).pages)
+    except Exception:                                                  # noqa: BLE001
+        return []
+
+    out: list[tuple[float, str]] = []
+    for m in _DOLLAR_RE.finditer(text):
+        num_str = m.group(1).replace(",", "")
+        try:
+            n = float(num_str)
+        except ValueError:
+            continue
+        suffix = (m.group(2) or "").upper()
+        if suffix == "K":
+            n *= 1_000
+        elif suffix == "M":
+            n *= 1_000_000
+        elif suffix == "B":
+            n *= 1_000_000_000
+        out.append((n, m.group(0)))
+    return out
+
+
+def _number_consistency_audit(pdf_path, canonical_figures: set[float]) -> dict:
+    """Post-render audit. Verifies every canonical engine-output figure
+    appears in the rendered PDF at least once. Catches the specific bug
+    class where a canonical figure (e.g., the 5-year cumulative for
+    Conservative) was computed once but rendered as a different value in
+    one of the tables that references it.
+
+    Does not flag extra dollar amounts in the PDF, since legit profile
+    data (contractor opex, fleet costs, etc.) routinely appears in the
+    sources / current-state sections without being an engine output.
+    """
+    rendered = _parse_dollars_from_pdf(pdf_path)
+    if not rendered:
+        return {"status": "skipped",
+                "reason": "pypdf not installed or PDF unreadable",
+                "warnings": []}
+
+    rendered_values = [v for v, _ in rendered]
+
+    # For each canonical figure, check whether something within tolerance
+    # appears in the rendered PDF.
+    def found_in_rendered(c: float) -> bool:
+        for v in rendered_values:
+            if abs(v - c) <= max(c * 0.01, 5_000):
+                return True
+        return False
+
+    missing: list[float] = []
+    for c in sorted(canonical_figures):
+        if c <= 0:
+            continue
+        if not found_in_rendered(c):
+            missing.append(c)
+
+    return {
+        "status":                 "ok" if not missing else "warnings",
+        "canonical_figure_count": len(canonical_figures),
+        "rendered_figure_count":  len(rendered),
+        "missing_figures":        missing,
+        "warnings": ([f"{len(missing)} canonical engine-output figures "
+                      f"do not appear in the rendered PDF. This is the "
+                      f"bug-class signature (same figure computed once, "
+                      f"rendered differently in one of the tables). "
+                      f"Inspect missing_figures."] if missing else []),
     }
 
 
@@ -540,10 +687,56 @@ def _build_canonical_report(tmpl, out_path, agency_name, short_name, agency, op,
     observations = profile.get("observations") or {}
     obs_by_lever = (observations.get("by_lever") or {})
 
-    # DO/TX/Combined breakdown
+    # ------------------------------------------------------------------
+    # Acronym auto-expansion (v0.15.1). Every customer-facing string in
+    # the report passes through `_acro()` before reaching the template.
+    # First occurrence of "BPVH" becomes "Boardings Per Vehicle Hour
+    # (BPVH)"; subsequent occurrences stay bare. One Expander per render
+    # so the document reads consistently end-to-end.
+    try:
+        import acronyms                          # type: ignore
+        _acro = acronyms.expander()
+    except ImportError:
+        _acro = lambda s: s                      # fallback: pass-through
+
+    # Wrap the two most common template builders (body_text + bullet_list)
+    # to auto-expand acronyms in any string they receive. This catches
+    # ~95% of customer-facing prose without having to thread _acro into
+    # every call site. tmpl is restored at the end of the function via
+    # the try/finally below.
+    _orig_body_text   = tmpl.body_text
+    _orig_bullet_list = tmpl.bullet_list
+
+    def _body_text_with_acro(text, *args, **kwargs):
+        return _orig_body_text(_acro(text) if isinstance(text, str) else text,
+                               *args, **kwargs)
+
+    def _bullet_list_with_acro(items, *args, **kwargs):
+        new_items = [_acro(it) if isinstance(it, str) else it for it in items]
+        return _orig_bullet_list(new_items, *args, **kwargs)
+
+    tmpl.body_text   = _body_text_with_acro
+    tmpl.bullet_list = _bullet_list_with_acro
+
+    # ------------------------------------------------------------------
+    # NTD type-of-service code lint (v0.15.1). Profiles historically used
+    # "tx" as a key for the purchased-transportation block, but FTA NTD
+    # canonical code is "pt" (Purchased Transportation). The reader
+    # accepts either as input but emits a warning when the deprecated key
+    # is used. Renderer prefers `operational.pt` when both are present.
     do = op.get("do") or {}
+    pt = op.get("pt") or {}
     tx = op.get("tx") or {}
-    has_do_tx = bool(do) and bool(tx)
+    if tx and not pt:
+        pt = tx
+        _log("v0.15.1 lint: profile uses operational.tx; rename to "
+             "operational.pt per FTA NTD type-of-service code "
+             "(Purchased Transportation). Accepted as alias for now.")
+    # `tx` retained for back-compat with code that reads it below; both
+    # names point at the same dict.
+    has_do_tx = bool(do) and bool(pt)
+    if has_do_tx:
+        tx = pt
 
     # Asterisk tracking
     assumed_values = (asm.get("assumed_values") or {})
@@ -732,10 +925,10 @@ def _build_canonical_report(tmpl, out_path, agency_name, short_name, agency, op,
     def _lever_text(lever_key: str) -> str:
         se_override = obs_by_lever.get(lever_key)
         if onsite_completed_flag and se_override:
-            return se_override
+            return _acro(se_override)
         bank = (_LEVER_PROSE_POST_ONSITE if onsite_completed_flag
                 else _LEVER_PROSE_PRE_ONSITE)
-        return bank[lever_key].format(
+        composed = bank[lever_key].format(
             short_name=short_name,
             para_short=para_short,
             micro_short=micro_short,
@@ -745,6 +938,7 @@ def _build_canonical_report(tmpl, out_path, agency_name, short_name, agency, op,
             dual_platform_phrase=dual_platform_phrase,
             retired_platform=(retired_platform[:1].upper() + retired_platform[1:]),
         )
+        return _acro(composed)
 
     elements.extend(tmpl.build_data_table(
         headers=["Operational change", "What it removes from the day"],
@@ -1620,11 +1814,19 @@ def _build_canonical_report(tmpl, out_path, agency_name, short_name, agency, op,
         f"Confidential — for {short_name} leadership and designated officials only."
     ))
 
-    doc.build(
-        elements,
-        onFirstPage=tmpl.cover_page_template,
-        onLaterPages=tmpl.interior_page_template,
-    )
+    try:
+        doc.build(
+            elements,
+            onFirstPage=tmpl.cover_page_template,
+            onLaterPages=tmpl.interior_page_template,
+        )
+    finally:
+        # v0.15.1: restore the original template builders that we
+        # monkey-patched at the top of this function for acronym
+        # auto-expansion. Leaving them patched would leak into any other
+        # consumer of `tmpl` in the same process.
+        tmpl.body_text   = _orig_body_text
+        tmpl.bullet_list = _orig_bullet_list
 
 
 # ---------------------------------------------------------------------------

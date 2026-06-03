@@ -37,7 +37,7 @@
       "name": "encore",
       "source": "./encore",
       "description": "End-to-end ROI plus onsite-discovery deliverables for transit prospects. Friendly agency-intake gathers an NTD-grounded baseline; roi-detailed accepts a real trip-manifest CSV and runs heuristic + optional Claude column detection, then aggregates per-day-type trips/VRH/BPVH/OTP. Customize Assumptions surface (cost/VH, cost/call, OTP window, penalize-early-arrivals, per-lever overrides) persists in the YAML profile. Local 5-lever calculation engine matches DS-tool to the cent. The ROI PDF renderer is fully agency-agnostic in 0.14.1: service brand names, incumbent platform names, rider-call language mix, and regional regulatory context all flow from the optional strategic.naming block, with generic fallbacks when absent. build-what-we-learned renders the qualitative onsite-diagnosis companion PDF with commitment-language and em-dash pre-flight guards. Consulting-grade PDF rendering uses Chris Adams canonical template (Spare purple palette, Poppins typography). No DS-tool auth required for the standard flow.",
-      "version": "0.15.0",
+      "version": "0.15.1",
       "category": "solutions-engineering",
       "keywords": [
         "roi",
