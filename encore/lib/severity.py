@@ -42,6 +42,7 @@ class FieldStatus:
     source_url: Optional[str] = None
     source_note: Optional[str] = None
     fetch_candidates: List[Dict[str, Any]] = _field(default_factory=list)
+    prompt: str = ""                # v0.15.3: actionable next-step text propagated from FieldSpec
 
     def to_badge(self) -> str:
         """green | amber | red — used by artifact badges."""
@@ -129,6 +130,7 @@ def classify(profile: Dict[str, Any]) -> SeverityReport:
             source_url=source_url,
             source_note=source_note,
             fetch_candidates=candidates,
+            prompt=getattr(spec, "prompt", "") or "",
         ))
 
     critical_missing = [f for f in fields if f.severity == "critical" and f.state == "needs_input"]

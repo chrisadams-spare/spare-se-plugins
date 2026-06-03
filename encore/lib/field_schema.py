@@ -73,6 +73,12 @@ class FieldSpec:
     fallback_source_note: str = ""             # appendix text when defaulted
     appendix_text: str = ""                    # short description for citations
     group: str = "operational"                 # used to organize artifact UI
+    # v0.15.3+: actionable SE-facing prompt shown when the field is
+    # missing and the renderer wants to tell the SE / AE / BDR exactly
+    # what to ask the agency for. Use plain language, not internal
+    # vocabulary. If omitted, the renderer falls back to a generic
+    # "Ask the agency for <label>." sentence.
+    prompt: str = ""
 
 
 # ---------------------------------------------------------------------------
@@ -88,6 +94,9 @@ REGISTRY: List[FieldSpec] = [
         severity="critical",
         type="str",
         appendix_text="Full legal name of the transit agency.",
+        prompt=("Set agency.name in the profile to the agency's full legal "
+                "name (e.g., 'Capital District Transportation Authority'). "
+                "This appears on the cover and in every section header."),
         group="agency",
     ),
     FieldSpec(
@@ -133,6 +142,13 @@ REGISTRY: List[FieldSpec] = [
             ]}),
         ],
         appendix_text="Annual unlinked passenger trips on the paratransit service.",
+        prompt=("Ask the agency for their annual paratransit ridership "
+                "(unlinked passenger trips for the most recent full fiscal "
+                "year). For US agencies you can pull this from FTA NTD: try "
+                "data.transportation.gov by NTD ID, field "
+                "'annual_passenger_trips' on the demand-response mode. For "
+                "Canadian or non-NTD agencies, ask the operations team for "
+                "the annual ridership figure they report internally."),
     ),
     FieldSpec(
         name="operational.annual_vehicle_hours",
@@ -148,6 +164,12 @@ REGISTRY: List[FieldSpec] = [
             SourcePath("ntd", {"field": "annual_vehicle_revenue_hours", "mode": "DR"}),
         ],
         appendix_text="Annual vehicle revenue hours (DO + TX combined) for paratransit.",
+        prompt=("Ask the agency for their total annual vehicle revenue "
+                "hours on the paratransit service for the most recent full "
+                "fiscal year. Include both directly-operated and "
+                "purchased-transportation hours combined. NTD field "
+                "'annual_vehicle_revenue_hours' on the DR mode if the "
+                "agency reports."),
     ),
     FieldSpec(
         name="operational.cost_per_vehicle_hour",

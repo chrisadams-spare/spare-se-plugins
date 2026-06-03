@@ -294,15 +294,30 @@ def _generate_roi_pdf(args: dict[str, Any]) -> dict[str, Any]:
 
     profile_yaml = args.get("profile_yaml") or ""
     if not profile_yaml.strip():
-        return {"error": "profile_yaml is empty."}
+        return {"error": (
+            "No prospect profile was provided. Run the agency-intake skill "
+            "first to build one (it walks through agency lookup + NTD data + "
+            "operational baseline in five steps), then re-run this. If the "
+            "profile already exists at ~/.encore/prospects/<slug>.yaml, pass "
+            "its contents as the profile_yaml argument."
+        )}
 
     try:
         profile = yaml.safe_load(profile_yaml)
     except yaml.YAMLError as e:
-        return {"error": f"Failed to parse profile_yaml: {e}"}
+        return {"error": (
+            f"The profile YAML couldn't be parsed: {e}. This usually means "
+            f"a stray indentation or an unquoted special character. Open the "
+            f"profile file in a text editor and check the line referenced "
+            f"above, or re-run agency-intake to rebuild from a clean template."
+        )}
 
     if not isinstance(profile, dict):
-        return {"error": "profile_yaml did not parse to a mapping."}
+        return {"error": (
+            "The profile YAML parsed but isn't structured as a mapping (the "
+            "top level should be `agency:`, `operational:`, etc.). Re-run "
+            "agency-intake to rebuild from a clean template."
+        )}
 
     agency = profile.get("agency") or {}
     op = profile.get("operational") or {}
@@ -328,29 +343,88 @@ def _generate_roi_pdf(args: dict[str, Any]) -> dict[str, Any]:
     otp_window = int(asm.get("otp_window_minutes") or 15)
     penalize_early = bool(asm.get("penalize_early_arrivals", True))
 
-    if not annual_ridership or not annual_vh:
-        return {"error": "annual_ridership and annual_vehicle_hours are "
-                         "required in the operational block."}
+    # v0.15.3: the legacy ridership+VRH check moved INTO the severity
+    # layer (both fields are now severity="critical" with prompts). The
+    # severity gate below is the single source of truth for what's
+    # missing and what to do about it. If the severity layer ever fails
+    # to load, the legacy fallback at the very bottom of this block
+    # still catches the most-critical pair.
 
-    # ----- v0.13: severity gate -----
+    # ----- v0.13: severity gate (hardened in v0.15.3) -----
     # The PDF must not generate while any critical fields are missing.
-    # The severity engine is the single source of truth.
+    # The severity engine is the single source of truth. v0.15.3: the
+    # error envelope now includes per-field actionable next steps so the
+    # SE (or AE / BDR) knows exactly what to ask the agency for.
     try:
         import severity                  # type: ignore
         import field_schema              # noqa: F401
         severity.apply_minor_defaults(profile)
         report = severity.classify(profile)
         if report.block_pdf:
+            actionable = []
+            for f in report.critical_missing:
+                label  = getattr(f, "label", None)  or f.name
+                prompt = getattr(f, "prompt", None) or (
+                    f"Ask the agency for {label}.")
+                actionable.append({
+                    "field":   f.name,
+                    "label":   label,
+                    "action":  prompt,
+                })
             return {
-                "error": "PDF generation blocked: critical fields missing.",
-                "block_pdf": True,
+                "error":            ("PDF generation blocked. "
+                                     f"{len(actionable)} critical field(s) "
+                                     "missing from the profile. See "
+                                     "critical_missing_actions for the "
+                                     "exact next steps."),
+                "block_pdf":        True,
                 "critical_missing": [f.name for f in report.critical_missing],
-                "severity_report": report.to_dict(),
+                "critical_missing_actions": actionable,
+                "severity_report":  report.to_dict(),
             }
     except Exception as _sev_err:        # noqa: BLE001
-        # Severity layer is advisory. If it fails, log and continue with the
-        # legacy validation path above (which already enforces ridership + VRH).
-        _log(f"severity layer failed (continuing): {_sev_err}")
+        # Severity layer can't load (e.g., field_schema missing on a stale
+        # install). Fall back to the most-critical-pair check so we still
+        # block render on the worst cases.
+        _log(f"severity layer failed (falling back to legacy validation): {_sev_err}")
+        if not annual_ridership or not annual_vh:
+            return {
+                "error": ("PDF generation blocked. The severity engine "
+                          "could not load and the most-critical fields "
+                          "(annual_ridership, annual_vehicle_hours) are "
+                          "missing. Ask the agency for their annual "
+                          "paratransit ridership and annual vehicle "
+                          "revenue hours (NTD demand-response mode if "
+                          "they report)."),
+                "block_pdf": True,
+                "critical_missing": [
+                    name for name, val in (
+                        ("operational.annual_ridership", annual_ridership),
+                        ("operational.annual_vehicle_hours", annual_vh),
+                    ) if not val
+                ],
+            }
+
+    # ----- v0.15.3: voice guards -----
+    # Two advisory scans on the profile that catch language we should
+    # never put into a customer-facing PDF without first clearing it
+    # with product / legal. The render proceeds; warnings are returned in
+    # the response envelope. If anything fires, the SE clears the prose
+    # before sharing externally.
+    voice_warnings: list[str] = []
+    try:
+        import voice_guards                  # type: ignore
+        v = voice_guards.run_all(profile)
+        if v.get("forbidden_phrases"):
+            voice_warnings.append("Commitment-language detected. Rewrite "
+                                  "before sharing externally:")
+            voice_warnings.extend(v["forbidden_phrases"])
+        if v.get("em_dashes"):
+            voice_warnings.append("Em-dash relics ('--') detected. Rewrite "
+                                  "as commas, periods, or parens:")
+            voice_warnings.extend(v["em_dashes"])
+    except ImportError:                      # pragma: no cover
+        pass
 
     # Lever overrides — flatten {lever: {key: {scenario: value}}} to per-scenario
     overrides = (asm.get("lever_overrides") or {})
@@ -360,8 +434,15 @@ def _generate_roi_pdf(args: dict[str, Any]) -> dict[str, Any]:
         import scenarios as scenarios_mod  # type: ignore
         import report_template as tmpl  # type: ignore
     except ImportError as e:
-        return {"error": f"Encore lib import failed: {e}. "
-                         f"Plugin root expected at: {PLUGIN_ROOT}"}
+        return {"error": (
+            f"Couldn't load the encore engine modules: {e}. The plugin "
+            f"install at {PLUGIN_ROOT} looks incomplete. Reinstall encore "
+            f"from the marketplace (Cowork: /plugin reinstall encore), or "
+            f"check that the encore folder hasn't been moved. If you're a "
+            f"developer running this locally, make sure encore/lib and "
+            f"encore/skills/se-analysis-report/assets/report-template are "
+            f"present on disk."
+        )}
 
     def _scenario_levers(name: str) -> dict:
         levers = scenarios_mod.get_scenario(name)
@@ -435,7 +516,8 @@ def _generate_roi_pdf(args: dict[str, Any]) -> dict[str, Any]:
             "midpoint":     {"year1": mid["year1"],  "long_run": mid["long_run"]},
             "optimistic":   {"year1": opt["year1"],  "long_run": opt["long_run"]},
         },
-        "audit": audit_result,
+        "audit":          audit_result,
+        "voice_warnings": voice_warnings,
     }
 
 
@@ -940,30 +1022,47 @@ def _build_canonical_report(tmpl, out_path, agency_name, short_name, agency, op,
         )
         return _acro(composed)
 
+    # v0.16.0: lever rows are re-ordered by narrative weighting. When the
+    # profile has strategic.narrative.tags populated, the lever serving the
+    # primary tag leads. When the narrative is empty, the rows keep their
+    # historical fixed order (optimization, self_serve, ai_voice,
+    # commingling, open_fleet).
+    _lever_rows = {
+        "optimization": [
+            "<b>Automation.</b> Real-time, traffic-aware optimization re-evaluates the day's trips against live conditions. Routes assemble themselves instead of being rebuilt by hand.",
+            _lever_text("optimization"),
+        ],
+        "self_serve": [
+            "<b>Self-serve rider app.</b> Riders book, change, and confirm trips themselves.",
+            _lever_text("self_serve"),
+        ],
+        "ai_voice": [
+            "<b>AI Voice intake.</b> A conversational assistant handles eligible call-ins end-to-end, including multi-language and speech-impediment handling.",
+            _lever_text("ai_voice"),
+        ],
+        "commingling": [
+            f"<b>Service commingling.</b> {para_svc or 'Paratransit'} and {micro_svc or 'microtransit'} run on one optimizer, against one fleet pool.",
+            _lever_text("commingling"),
+        ],
+        "open_fleet": [
+            "<b>Open-fleet overflow.</b> Peak-hour demand spills to partner fleets at marginal cost.",
+            _lever_text("open_fleet"),
+        ],
+    }
+    try:
+        import narrative as _narrative                        # type: ignore
+        _narr = _narrative.read_narrative(profile)
+        _ordered = _narrative.order_levers(
+            _narr.get("tags") or [],
+            list(_lever_rows.keys()),
+        )
+    except ImportError:                                       # pragma: no cover
+        _narr = {"seed": "", "tags": []}
+        _ordered = list(_lever_rows.keys())
+
     elements.extend(tmpl.build_data_table(
         headers=["Operational change", "What it removes from the day"],
-        rows=[
-            [
-                "<b>Automation.</b> Real-time, traffic-aware optimization re-evaluates the day's trips against live conditions. Routes assemble themselves instead of being rebuilt by hand.",
-                _lever_text("optimization"),
-            ],
-            [
-                "<b>Self-serve rider app.</b> Riders book, change, and confirm trips themselves.",
-                _lever_text("self_serve"),
-            ],
-            [
-                "<b>AI Voice intake.</b> A conversational assistant handles eligible call-ins end-to-end, including multi-language and speech-impediment handling.",
-                _lever_text("ai_voice"),
-            ],
-            [
-                f"<b>Service commingling.</b> {para_svc or 'Paratransit'} and {micro_svc or 'microtransit'} run on one optimizer, against one fleet pool.",
-                _lever_text("commingling"),
-            ],
-            [
-                "<b>Open-fleet overflow.</b> Peak-hour demand spills to partner fleets at marginal cost.",
-                _lever_text("open_fleet"),
-            ],
-        ],
+        rows=[_lever_rows[lv] for lv in _ordered],
         col_widths=[2.6 * 72, 4.0 * 72],
         caption=("Each operational change addresses a specific workflow observed during the onsite."
                  if onsite_completed_flag
@@ -1066,39 +1165,76 @@ def _build_canonical_report(tmpl, out_path, agency_name, short_name, agency, op,
         f"is backed by a Spare deployment {short_name} can verify with reference calls."
     ))
     elements.append(Spacer(1, 4))
-    elements.extend(tmpl.bullet_list([
-        "<b>Vertically integrated platform, one vendor.</b> Rider app, driver app, dispatch "
-        "console, scheduling optimizer, AI Voice intake, eligibility intake, and analytics are "
-        "all built and supported by Spare. Other platforms in this category typically integrate "
-        "two or three of these from outside vendors and stitch them with middleware. The seams "
-        "show under load.",
 
-        "<b>Continuous-tuning customer success model.</b> Spare's commercial agreement covers "
-        "post-launch optimization work explicitly. Weekly tuning through cutover, agency-driven "
-        "cadence through ramp and steady state, 24/7/365 operational support with published "
-        f"response times. The Customer Success Partner works with {short_name} to set goals, "
-        "refine SOPs, and keep the operational improvements compounding instead of drifting.",
+    # v0.16.0: bullets carry per-tag relevance weights. The two highest-
+    # scoring bullets relative to the profile's narrative tags lead; the
+    # remainder follow in original order. With no narrative tags
+    # configured, the ordering is the historical default below.
+    _stand_apart_bullets = [
+        {
+            "text": (
+                "<b>Vertically integrated platform, one vendor.</b> Rider app, driver app, dispatch "
+                "console, scheduling optimizer, AI Voice intake, eligibility intake, and analytics are "
+                "all built and supported by Spare. Other platforms in this category typically integrate "
+                "two or three of these from outside vendors and stitch them with middleware. The seams "
+                "show under load."
+            ),
+            "tags": {"modernization": 3, "partnership": 2, "cost_savings": 1},
+        },
+        {
+            "text": (
+                "<b>Continuous-tuning customer success model.</b> Spare's commercial agreement covers "
+                "post-launch optimization work explicitly. Weekly tuning through cutover, agency-driven "
+                "cadence through ramp and steady state, 24/7/365 operational support with published "
+                f"response times. The Customer Success Partner works with {short_name} to set goals, "
+                "refine SOPs, and keep the operational improvements compounding instead of drifting."
+            ),
+            "tags": {"partnership": 3, "productivity": 1, "modernization": 1},
+        },
+        {
+            "text": (
+                f"<b>AI Voice intake as a native module.</b> AI Voice handles eligible call-in trips "
+                f"end-to-end inside the same platform that runs scheduling and dispatch. Roughly thirty "
+                f"percent of {short_name}'s inbound {para_short} calls today are where-is-my-ride questions, "
+                f"which AI Voice resolves on its own. Multi-language and speech-impediment handling are "
+                f"native, so the rider experience holds up for {call_lang_phrase} "
+                f"reservationists currently rely on a single agent to cover. The freed "
+                f"reservationist time translates to materially shorter queues during the 2 to 6pm peak "
+                f"and meaningfully better service on the calls that do reach a human."
+            ),
+            "tags": {"rider_experience": 3, "compliance": 2, "cost_savings": 1},
+        },
+        {
+            "text": (
+                f"<b>Open-fleet integration for demand spikes.</b> Spare's open-fleet capability absorbs "
+                f"peak-hour demand through partner networks, sized against the agency's actual demand "
+                f"curve. A note on context: TNC partnerships sit inside an evolving regulatory landscape "
+                f"under the current administration, and Spare's commercial team can walk through the "
+                f"current options and any contracting constraints {regional_phrase}."
+            ),
+            "tags": {"cost_savings": 3, "productivity": 2, "partnership": 1},
+        },
+        {
+            "text": (
+                "<b>Commingled paratransit and microtransit on one optimizer.</b> Spare's optimizer "
+                "makes real-time vehicle-assignment decisions across both modes against the same fleet. "
+                "Other platforms run separate optimizers per mode, which is why most multi-modal "
+                "agencies on those platforms still run separate dispatch teams per service."
+            ),
+            "tags": {"modernization": 3, "productivity": 2, "rider_experience": 1},
+        },
+    ]
+    try:
+        import narrative as _narrative                        # type: ignore
+        _ordered_bullets = _narrative.pick_top_bullets(
+            _narr.get("tags") or [],
+            _stand_apart_bullets,
+            k=2,
+        )
+    except ImportError:                                       # pragma: no cover
+        _ordered_bullets = _stand_apart_bullets
 
-        f"<b>AI Voice intake as a native module.</b> AI Voice handles eligible call-in trips "
-        f"end-to-end inside the same platform that runs scheduling and dispatch. Roughly thirty "
-        f"percent of {short_name}'s inbound {para_short} calls today are where-is-my-ride questions, "
-        f"which AI Voice resolves on its own. Multi-language and speech-impediment handling are "
-        f"native, so the rider experience holds up for {call_lang_phrase} "
-        f"reservationists currently rely on a single agent to cover. The freed "
-        f"reservationist time translates to materially shorter queues during the 2 to 6pm peak "
-        f"and meaningfully better service on the calls that do reach a human.",
-
-        f"<b>Open-fleet integration for demand spikes.</b> Spare's open-fleet capability absorbs "
-        f"peak-hour demand through partner networks, sized against the agency's actual demand "
-        f"curve. A note on context: TNC partnerships sit inside an evolving regulatory landscape "
-        f"under the current administration, and Spare's commercial team can walk through the "
-        f"current options and any contracting constraints {regional_phrase}.",
-
-        "<b>Commingled paratransit and microtransit on one optimizer.</b> Spare's optimizer "
-        "makes real-time vehicle-assignment decisions across both modes against the same fleet. "
-        "Other platforms run separate optimizers per mode, which is why most multi-modal "
-        "agencies on those platforms still run separate dispatch teams per service.",
-    ]))
+    elements.extend(tmpl.bullet_list([b["text"] for b in _ordered_bullets]))
     elements.append(PageBreak())
 
     # Section 7 (Answering Stated Priorities) intentionally removed in v0.13.1.
@@ -1848,15 +1984,29 @@ def _load_profile_yaml(yaml_text: str) -> dict[str, Any] | dict:
 def _ingest_data(args: dict[str, Any]) -> dict[str, Any]:
     path = args.get("path")
     if not path:
-        return {"error": "`path` is required."}
+        return {"error": (
+            "No file path was provided to ingest. Drop the agency's CSV, "
+            "PDF, or paste-block into Cowork (or pass an absolute path as "
+            "the `path` argument)."
+        )}
     try:
         from ingest import ingest_file
         result = ingest_file(path)
         return result.to_dict()
     except FileNotFoundError as e:
-        return {"error": f"File not found: {e}"}
+        return {"error": (
+            f"Couldn't find the file at {path}. Double-check the path, "
+            f"or upload the file again so Cowork hands the encore "
+            f"engine the right location."
+        )}
     except Exception as e:  # noqa: BLE001
-        return {"error": f"Ingest failed: {type(e).__name__}: {e}"}
+        return {"error": (
+            f"Couldn't ingest the file: {type(e).__name__}: {e}. The "
+            f"ingester supports CSV (trip rows, driver shifts, metrics) "
+            f"and text/markdown paste-blocks. If this is a PDF, "
+            f"convert it to CSV first or paste the relevant tables as "
+            f"text."
+        )}
 
 
 def _classify_severity(args: dict[str, Any]) -> dict[str, Any]:
@@ -1876,7 +2026,11 @@ def _classify_severity(args: dict[str, Any]) -> dict[str, Any]:
 def _fetch_field_suggestions(args: dict[str, Any]) -> dict[str, Any]:
     field_name = args.get("field_name")
     if not field_name:
-        return {"error": "`field_name` is required."}
+        return {"error": (
+            "No field name was provided. Pass the dotted field path of "
+            "the missing field (e.g., 'operational.annual_ridership' or "
+            "'agency.ntd_id') as `field_name`."
+        )}
     profile = _load_profile_yaml(args.get("profile_yaml") or "")
     if profile.get("_yaml_error"):
         return {"error": f"YAML parse error: {profile['_yaml_error']}"}
@@ -1916,15 +2070,30 @@ def _generate_what_we_learned_pdf(args: dict[str, Any]) -> dict[str, Any]:
 
     profile_yaml = args.get("profile_yaml") or ""
     if not profile_yaml.strip():
-        return {"error": "profile_yaml is empty."}
+        return {"error": (
+            "No prospect profile was provided. Run the agency-intake skill "
+            "first to build one (it walks through agency lookup + NTD data + "
+            "operational baseline in five steps), then re-run this. If the "
+            "profile already exists at ~/.encore/prospects/<slug>.yaml, pass "
+            "its contents as the profile_yaml argument."
+        )}
 
     try:
         profile = yaml.safe_load(profile_yaml)
     except yaml.YAMLError as e:
-        return {"error": f"Failed to parse profile_yaml: {e}"}
+        return {"error": (
+            f"The profile YAML couldn't be parsed: {e}. This usually means "
+            f"a stray indentation or an unquoted special character. Open the "
+            f"profile file in a text editor and check the line referenced "
+            f"above, or re-run agency-intake to rebuild from a clean template."
+        )}
 
     if not isinstance(profile, dict):
-        return {"error": "profile_yaml did not parse to a mapping."}
+        return {"error": (
+            "The profile YAML parsed but isn't structured as a mapping (the "
+            "top level should be `agency:`, `operational:`, etc.). Re-run "
+            "agency-intake to rebuild from a clean template."
+        )}
 
     agency = profile.get("agency") or {}
     agency_name = agency.get("name") or "Unnamed Agency"

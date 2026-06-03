@@ -23,6 +23,23 @@ Schema v2 (was v1, bumped because of the new `assumptions` block):
             - "Improve OTP from 88% to 92%"
             - "Replace aging Trapeze platform"
         competitor: "Trapeze"
+        # v0.16.0: narrative-driven lever ordering. The SE captures
+        # what they heard from the agency as a free-text seed and as a
+        # prioritized list of tags. The seed shapes the cover/lead-in
+        # prose; the tags reorder the lever table and the "Where Spare
+        # Stands Apart" bullets so the report leads with what the
+        # agency cares about most.
+        narrative:
+            seed: "Rich is operator-led and wants to match today's metrics
+              without rebuilding the day by hand. Right-sizing came up
+              repeatedly; partnership and modernization both matter."
+            tags:
+                - "cost_savings"         # primary
+                - "partnership"          # secondary
+                - "modernization"        # tertiary
+            # Tag catalog (lib/narrative.py::TAGS_LABELS):
+            #   cost_savings, productivity, rider_experience,
+            #   modernization, partnership, compliance
         # Optional `naming` block. Used by the ROI report builder to
         # render agency-specific vocabulary (service brand names,
         # incumbent platform names, rider-call language mix, regional

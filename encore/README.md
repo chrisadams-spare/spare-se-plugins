@@ -1,43 +1,44 @@
 # Encore
 
-End-to-end ROI analyses for transit prospects, runnable from Cowork or terminal. Self-contained: live NTD lookup against FTA's Socrata API, local 5-lever calculation engine matched to DS-tool to the cent, local PDF renderer that produces a HART-style branded report. Pairs with [showtime](../showtime) for the demo that precedes the deliverable.
-
-> **Beta.** Encore is in active development. Report issues in the SE channel; the maintainer fixes them on the next push.
+End-to-end ROI analyses for transit prospects, runnable from Cowork or terminal. Self-contained: live NTD lookup against FTA's Socrata API, local 5-lever calculation engine matched to DS-tool to the cent, local PDF renderer that produces a brand-consistent report. Pairs with [showtime](../showtime) for the demo that precedes the deliverable and with [checkmate](../checkmate) for the RFP response that follows.
 
 ## What it does
 
-The standard ROI workflow at Spare goes intake -> calculation -> deliverable PDF. Historically that meant logging into the DS tool, pasting NTD aggregates by hand, picking a scenario, then waiting for the PDF render. Encore collapses the whole chain into one chat session.
+The standard ROI workflow at Spare goes intake → calculation → deliverable PDF. Historically that meant logging into the DS tool, pasting NTD aggregates by hand, picking a scenario, then waiting for the PDF render. Encore collapses the whole chain into one chat session.
 
-- *"Start an ROI for Whitehorse Transit"* -> agency-intake walks you through the 5-step setup, looks up the agency in the FTA's National Transit Database, saves a YAML profile, hands off.
-- *"Run the midpoint ROI"* -> roi-quick reads the profile, runs all five levers locally, prints the headline numbers in chat in milliseconds.
-- *"Give me the PDF"* -> download-report renders a HART-style branded PDF (cover, executive summary, lever breakdown, 5-year projection) to your outputs folder.
+- *"Start an ROI for Whitehorse Transit"* → agency-intake walks through the 5-step setup, looks up the agency in the FTA NTD, saves a YAML profile, hands off.
+- *"Run the midpoint ROI"* → roi-quick reads the profile, runs all five levers locally, prints the headline numbers in chat in milliseconds.
+- *"Give me the PDF"* → download-report renders the brand-consistent ROI PDF to your outputs folder.
+- *"Build the what we learned doc"* → build-what-we-learned renders the qualitative onsite-diagnosis companion PDF (the two pair together as the post-onsite deliverable).
 
 ## Skills
 
-- **`agency-intake`** - Friendly 5-step intake. Identify the prospect, look up FTA NTD data live, confirm the operational baseline (trips, vehicle hours, call volume, costs), capture strategic priorities, save a YAML profile to `~/.encore/prospects/<slug>.yaml`. Plain language, progress narration, sensible defaults. Designed so first-time users (AE, BDR) can finish without prior Spare knowledge.
-- **`roi-quick`** - Headline ROI numbers from a saved profile. Sub-second, offline. Default scenario is Midpoint; supports Conservative / Optimistic / "compare all three." No DS-tool auth required.
-- **`roi-detailed`** - Advanced Mode for when an agency provides a CSV of real operational data. Wraps DS tool's column detection + calculation. (DS tool auth still required for this skill until we replicate Advanced Mode locally.)
-- **`tune-assumptions`** - Override per-lever assumptions (productivity %, AI Voice eligibility, app adoption rates, etc.) before re-running.
-- **`download-report`** - Render the branded PDF locally with the bundled ReportLab renderer. HART-style: navy cover, KPI tiles, executive summary, methodology, lever breakdown, 5-year projection, risk assessment, conclusions, sources, disclaimer.
-- **`build-what-we-learned`** - Render the qualitative onsite-diagnosis companion PDF. Driven by a discovery profile YAML (verbatim cover quote, leadership themes, per-workflow observations with attributed heroes, what is working at the agency, how the day changes with Spare). Pre-flight guards flag commitment language and em-dash relics before render. Pairs with `download-report` to produce the post-onsite doc pair. Trigger phrases: *"Build the what we learned doc"*, *"Draft the onsite findings"*, *"Create the discovery diagnosis"*.
-- **`auth`** - Capture a DS-tool session token. Only needed for `roi-detailed` (Advanced Mode CSV) and the optional "verify against DS" cross-check.
+- **`start-roi`** — Canonical entry point for any ROI request. Ingests data (CSV / PDF / paste / agency name), runs severity classification, walks the SE through field suggestions, opens the Customize Assumptions tuner, renders the PDF. One prompt, one report.
+- **`agency-intake`** — Friendly 5-step intake. Identify the prospect, look up FTA NTD data live, confirm the operational baseline (trips, vehicle hours, call volume, costs), capture strategic priorities + narrative seed/tags, save a YAML profile to `~/.encore/prospects/<slug>.yaml`. Designed so first-time users (AE, BDR) can finish without prior Spare knowledge.
+- **`roi-quick`** — Headline ROI numbers from a saved profile. Sub-second, offline. Default scenario is Midpoint; supports Conservative / Optimistic / "compare all three."
+- **`roi-detailed`** — Advanced Mode for when an agency provides a CSV of real operational data.
+- **`tune-assumptions`** — Customize Assumptions tuner artifact. Sliders for every lever (optimization, self-serve, AI Voice, commingling, open fleet) plus cost/VH, cost/call, OTP window. Generate-PDF button calls back into the engine. v0.15.2 added the commingling controls; previously commingling was unreachable through the tuner.
+- **`download-report`** — Render the brand-consistent ROI PDF via the `generate_roi_pdf` MCP tool. Same calculation engine and canonical template that `start-roi` and `roi-detailed` use; this skill is the standalone entry point when the SE already has a profile and just wants the PDF.
+- **`build-what-we-learned`** — Render the qualitative onsite-diagnosis companion PDF. Pairs with `download-report` to produce the post-onsite doc pair. Gated on `metadata.onsite_completed` so the diagnosis can't be generated before the onsite actually happens.
+- **`se-analysis-report`** — Claude-composed consulting-grade variant. Used when the SE wants Claude to author the prose section by section rather than render from the profile. Shares the canonical PDF template with `download-report`.
+- **`auth`** — Capture a DS-tool session token. Only needed for `roi-detailed` (Advanced Mode CSV) and the optional "verify against DS" cross-check.
 
 ## Data sources
 
 **NTD lookup** uses FTA's verified Socrata datasets at `data.transportation.gov`:
 
-- `6y83-7vuw` - "NTD Annual Data View - Service (by Agency)" - all-mode rollup
-- `4fir-qbim` - "2022-2024 NTD Annual Data - Service (by Mode)" - per-mode breakdown for service-type inference
+- `6y83-7vuw` — "NTD Annual Data View - Service (by Agency)" — all-mode rollup
+- `4fir-qbim` — "2022-2024 NTD Annual Data - Service (by Mode)" — per-mode breakdown
 
 Live data is cached for 30 days. If FTA is unreachable, encore falls back to a bundled snapshot at `lib/data/ntd_agencies.csv`. Canadian and other non-NTD-reporting agencies live entirely in the bundled snapshot.
 
 **ROI engine** (`lib/roi_engine.py`) is reverse-engineered from real DS-tool API responses across all three scenarios and validated to the cent. Five levers: optimization / dispatching, self-serve rider tools, AI voice, commingling (multi-service), open fleet / TNC. Year-1 figures account for adoption ramp; long-run figures reflect steady state.
 
-**PDF renderer** (`lib/pdf_report.py`) uses ReportLab to produce a HART-style branded report. Layout matches Chris Adams' canonical SE deliverable: navy cover with agency name + 4 KPI tiles, executive summary with 5-tile KPI strip, current state analysis, methodology, lever breakdown, 5-year projection, risk assessment, conclusions, sources, disclaimer.
+**PDF renderer** routes every report through Chris Adams' canonical template at `skills/se-analysis-report/assets/report-template/report_template.py`. Spare purple palette, Poppins typography, full-bleed cover. Single source of visual truth — `download-report`, `se-analysis-report`, `start-roi`, and `tune-assumptions`'s Generate-PDF button all render through it.
 
-## Profile schema
+## Profile schema (v3)
 
-Every prospect that intake walks through gets one YAML file:
+Every prospect that intake walks through gets one YAML file at `~/.encore/prospects/<slug>.yaml`:
 
 ```yaml
 agency:
@@ -57,25 +58,62 @@ strategic:
     - Improve OTP from 88% to 92%
     - Replace aging Trapeze platform
   competitor: Trapeze
+  naming:                                  # v0.14.1+: per-agency branding
+    paratransit_service: "STAR"
+    microtransit_service: "FLEX"
+    incumbent_paratransit: "Trapeze"
+    incumbent_microtransit: "Moovit"
+    call_languages: ["Arabic", "Spanish", "Hindi", "Mandarin"]
+    regional_descriptor: "New York"
+  narrative:                               # v0.16.0+: lever ordering
+    seed: "Free-text capture of what the SE heard at intake."
+    tags: ["cost_savings", "partnership"]  # primary-first; valid tags below
+assumptions:                               # tunable via tune-assumptions
+  cost_per_vehicle_hour: 95
+  cost_per_call: 5
+  otp_window_minutes: 15
+  penalize_early_arrivals: true
+  lever_overrides: {}
+observations:                              # v0.15.0+: post-onsite findings
+  by_lever:
+    optimization:   null    # SE drops verbatim observation here post-onsite
+    self_serve:     null
+    ai_voice:       null
+    commingling:    null
+    open_fleet:     null
+  new_metrics: []
 metadata:
   intake_completed_at: "2026-05-05T10:24:00"
-  ntd_source: fta_live   # fta_live | bundled | manual
+  ntd_source: fta_live                     # fta_live | bundled | manual
   intake_user: oskar.dunklee@spare.com
-  schema_version: 1
+  schema_version: 3
+  onsite_completed: false                  # v0.15.0+: gates what-we-learned
+  onsite_date: null                        # populated when flag flips
 ```
 
-Every other skill reads from this file rather than re-prompting the user.
+Old schemas auto-migrate on load.
 
-## Consulting-grade ROI reports (`se-analysis-report`)
+**Narrative tag catalog** (`lib/narrative.py::TAGS_LABELS`): `cost_savings` (Cost savings / right-sizing), `productivity` (Productivity / PPVH improvement), `rider_experience` (Rider experience), `modernization` (Platform modernization), `partnership` (Long-term partnership), `compliance` (Compliance / ADA). When tags are populated, the lever table and "Where Spare Stands Apart" bullets reorder so the top of each section serves the primary tag first.
 
-For high-stakes deliverables (formal RFP responses, presentations to city officials, deals where the ROI document is itself part of the scoring), encore bundles `se-analysis-report` - a polished, consulting-grade report builder originally authored by [Chris Adams](mailto:chris.adams@spare.com). The skill encodes Spare's exact brand colors, typography, table styles, and visual hierarchy in a bundled ReportLab template (`assets/report-template/report_template.py`) calibrated against the HART Simulation Report V8 visual benchmark.
+## Pre-onsite vs post-onsite renders
 
-Two PDF paths now coexist in encore:
+The same prospect profile produces two visually consistent but narratively different ROI reports depending on `metadata.onsite_completed`:
 
-- **`download-report`** - quick branded PDF straight from the YAML profile. Good for internal review, scenario comparison, and anything where an SE wants the headline numbers wrapped in a decent-looking deliverable in seconds.
-- **`se-analysis-report`** - full consulting-grade report. Use when the prospect is going to submit your output to a board, city council, or formal RFP scoring committee. Typically 14-17 pages, agency-specific data + simulation results + ROI projections + narrative. Trigger phrases: *"Build a simulation report for [agency]"*, *"NTD-driven analysis for [city]"*, *"BPVH analysis for the prospect"*.
+- **Pre-onsite**: Section 1 reads "What the Data Shows for {agency}" and tells the reader Spare hasn't been onsite. Methodology lead-in is data-driven. Lever-table prose pulls from `_LEVER_PROSE_PRE_ONSITE` (no claimed observations).
+- **Post-onsite**: Section 1 reads "What We Heard at {agency}" and references the companion `What We Learned` doc. Methodology lead-in is observation-grounded. Lever-table prose uses the SE's verbatim observations from `observations.by_lever` when populated, falling back to `_LEVER_PROSE_POST_ONSITE`.
 
-Both render against the same baseline data (the YAML profile, the NTD lookup, the 5-lever engine), so the numbers always match.
+Full walkthrough: `docs/pre-post-onsite-flow.md`.
+
+## Render-time guards
+
+Every PDF render runs through three guards:
+
+- **Severity gate** (`lib/severity.py`). Hard-blocks render if any field marked `severity="critical"` is missing. The block envelope includes per-field actionable next-step text so the SE (or AE / BDR) knows exactly what to ask the agency for.
+- **Number consistency audit** (post-render PDF parse). Verifies every canonical engine-output figure (per-scenario year-1, long-run, 5-year cumulative) appears in the rendered PDF. Catches the bug class where one figure is computed once but rendered differently in one of the tables.
+- **Voice guards** (`lib/voice_guards.py`). Advisory warnings — never block render — when the profile contains commitment-language phrases ("Spare commits to…", "guaranteed savings") or em-dash relics (`--` between words). Surfaced in the response envelope as `voice_warnings`.
+- **NTD code lint**. `operational.tx` → warning to use `operational.pt` per FTA NTD canonical code. Accepts both for back-compat.
+- **Acronym auto-insertion** (`lib/acronyms.py`). First occurrence of every glossary acronym expands ("Boardings Per Vehicle Hour (BPVH)"); subsequent occurrences stay bare. Plural-aware.
+- **Onsite-completion gate** (`build-what-we-learned`). The qualitative companion PDF refuses to render until the profile shows evidence of a completed onsite.
 
 ## Post-onsite doc pair (`build-what-we-learned` + `download-report`)
 
@@ -84,27 +122,60 @@ After a real onsite discovery visit, the SE produces two PDFs that ship together
 - **`build-what-we-learned`** captures what Spare observed on the floor: a verbatim cover quote, leadership themes, one workflow per page with named heroes (first name plus role), what is working at the agency today, and how the day changes with Spare. No numeric service-level commitments, no productivity-target promises. The doc observes and diagnoses; it does not project.
 - **`download-report`** carries the projection: scenario ranges, five-year outlook, per-lever breakdown, methodology, risk assessment.
 
-The qualitative doc's last paragraph hands off to the financial doc by name. The financial doc's first section references the qualitative diagnosis by name. Together they tell one story: here is what we saw, here is what changes operationally, here is what that produces over time. Both render through the same canonical template (Chris Adams' bundled ReportLab module), so the two PDFs read as a visual pair.
+The qualitative doc's last paragraph hands off to the financial doc by name. The financial doc's first section references the qualitative diagnosis by name. Both render through Chris Adams' canonical template so the two PDFs read as a visual pair.
 
 Discovery profile schema lives at `lib/data/discovery_profile_example.yaml`. The CDTA onsite (May 2026) was the first deal to use the doc pair.
 
-## Companion to Showtime
+## Companion plugins
 
-Encore is the post-demo deliverable plugin. Showtime puts vehicles on the live map for the prospect demo; encore turns the data + assumptions into the ROI PDF that follows. Two plugins, one SE workflow.
+Encore sits in the middle of a three-plugin chain that covers the SE workflow end-to-end:
 
 ```
 prospect call coming up
   |
-  +-> showtime: spin up the SimCity sim, demo the live map
+  ├─> showtime: spin up the SimCity sim, demo the live map
+  |               (showtime:create-simulation, showtime:audit-simulation,
+  |                showtime:roi-from-simulation hands sim outputs to encore)
   |
-  +-> encore: agency-intake -> profile -> roi-quick -> download-report
-                                                          |
-                                                          +-> branded PDF
+  ├─> encore:   agency-intake → tune-assumptions → download-report
+  |             (after onsite: build-what-we-learned for the doc pair)
+  |
+  └─> checkmate: respond to the RFP that follows
+                 (checkmate:fill-rfp-matrix, checkmate:review-rfp-draft)
 ```
 
-## Roadmap
+Each plugin reads from the same prospect profile when possible. The handoff points:
 
-- **v0.5 (current)** - End-to-end NTD -> intake -> calc -> PDF; verified FTA dataset IDs; HART-style local PDF.
-- **v0.6** - PPTX output; multi-scenario PDF (Conservative + Midpoint + Optimistic in one document); historical NTD multi-year trend pull.
-- **v0.7** - Local Advanced Mode (CSV column detection without DS-tool round-trip); commingling formula calibrated to a real paratransit + microtransit deployment.
-- **v1.0** - Full DS-tool feature parity. DS-tool auth becomes optional for power users only.
+- **Showtime → encore.** `showtime:roi-from-simulation` queries Analytics V2 cubes for BPVH / OTP / trip counts from a completed simulation, packages them in the format encore consumes, hands off.
+- **Encore → checkmate.** When the prospect's RFP arrives, checkmate reads the encore profile so the RFP responses cite the same operational data and projection as the ROI deliverable.
+
+## Testing
+
+Golden-master smoke tests live at `encore/tests/golden_master.py`. Renders five archetypal profiles (CDTA, Canadian no-NTD agency, fixed-route-only, minimal-profile, CDTA-pre-onsite variant) and verifies invariants on each. Run before any patch ship:
+
+```bash
+python3 encore/tests/golden_master.py
+```
+
+## Attribution
+
+The canonical PDF template (`report_template.py`), the brand-style guide, the APTA / NTD / demographic reference files, and the HART V8 visual benchmark were originally authored by **Chris Adams** (chris.adams@spare.com). Brand colors and typography swapped to Spare's purple palette and Poppins typography per `assets/brand-style/spare-brand-guide.md` while preserving Chris's calibrated structural choices.
+
+## Version history
+
+| Version | Highlights |
+|---------|------------|
+| 1.0.0   | Documentation pass + companion-plugin chain documented. Plugin declared stable. |
+| 0.16.0  | Narrative-driven lever ordering. `strategic.narrative.seed` + `strategic.narrative.tags` reorder the lever table and "Where Spare Stands Apart" bullets. |
+| 0.15.5  | Golden-master smoke tests for 5 archetypal agencies. |
+| 0.15.4  | Intake error messages rewritten for non-experts. |
+| 0.15.3  | Hard severity gate with per-field actionable prompts. Voice guards (commitment language, em-dash) on the financial report. |
+| 0.15.2  | Profile resolver edge cases (NTD ID lookup, slug-collision protection, suggest_close_matches). Tuner gets commingling. |
+| 0.15.1  | Render-time validation guards: number-consistency audit, NTD code lint, acronym auto-insertion. |
+| 0.15.0  | Pre-onsite vs post-onsite ROI flow. Schema v3 adds `metadata.onsite_completed` + `observations` namespace. `build-what-we-learned` gates on onsite completion. |
+| 0.14.1  | ROI PDF fully agency-agnostic. Service brand names, incumbent platforms, call mix, regional descriptor flow from `strategic.naming` with generic fallbacks. |
+| 0.14.0  | `build-what-we-learned` skill: qualitative onsite-diagnosis companion PDF. |
+| 0.13.x  | Severity engine, 5-lever calculation parity with DS-tool, Customize Assumptions artifact. |
+| 0.12.x  | Chris Adams' canonical PDF template adopted as single source of visual truth. |
+| 0.11.x  | MCP server for `generate_roi_pdf`. |
+| 0.10.x  | NTD live lookup + bundled snapshot fallback. |

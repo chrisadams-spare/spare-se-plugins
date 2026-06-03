@@ -143,14 +143,18 @@ def _styles():
 # Style guards (run before render so customer-facing strings stay clean)
 # ---------------------------------------------------------------------------
 
-_FORBIDDEN_PHRASES = [
-    # Commitment language. SE cannot put numeric service-level commitments
-    # in writing without product + legal sign-off.
-    "spare commits to",
-    "spare guarantees",
-    "spare promises",
-    "guaranteed savings",
-]
+# v0.15.3: commitment-language and em-dash scanners moved to
+# lib/voice_guards.py so the ROI renderer uses the same code. Back-compat
+# kept here as an alias for any external caller that imported the constant.
+try:
+    from voice_guards import FORBIDDEN_PHRASES as _FORBIDDEN_PHRASES   # type: ignore
+except ImportError:                                                    # pragma: no cover
+    _FORBIDDEN_PHRASES = [
+        "spare commits to",
+        "spare guarantees",
+        "spare promises",
+        "guaranteed savings",
+    ]
 
 # v0.15.1: the canonical acronym glossary moved to lib/acronyms.py so both
 # this renderer and the ROI renderer consume the same dictionary. The local
@@ -177,42 +181,48 @@ except ImportError:                                            # pragma: no cove
     }
 
 
-def _scan_for_forbidden(profile: Dict[str, Any]) -> List[str]:
-    """Walk the profile and collect any sentence that contains commitment
-    language. Caller surfaces these to the SE before render."""
-    hits: List[str] = []
-    def walk(node, path=""):
-        if isinstance(node, str):
-            low = node.lower()
-            for phrase in _FORBIDDEN_PHRASES:
-                if phrase in low:
-                    hits.append(f"  at {path}: '{phrase}' in '{node[:120]}...'")
-        elif isinstance(node, dict):
-            for k, v in node.items():
-                walk(v, f"{path}.{k}" if path else k)
-        elif isinstance(node, list):
-            for i, v in enumerate(node):
-                walk(v, f"{path}[{i}]")
-    walk(profile)
-    return hits
+# v0.15.3: scanners moved to lib/voice_guards.py. The thin local wrappers
+# below preserve the v0.14.x function signatures so any external caller
+# that imported `_scan_for_*` keeps working.
+try:
+    import voice_guards as _voice_guards                        # type: ignore
+    def _scan_for_forbidden(profile: Dict[str, Any]) -> List[str]:
+        return _voice_guards.scan_for_forbidden(profile)
+    def _scan_for_em_dashes(profile: Dict[str, Any]) -> List[str]:
+        return _voice_guards.scan_for_em_dashes(profile)
+except ImportError:                                             # pragma: no cover
+    import re as _re
+    def _scan_for_forbidden(profile: Dict[str, Any]) -> List[str]:
+        hits: List[str] = []
+        def walk(node, path=""):
+            if isinstance(node, str):
+                low = node.lower()
+                for phrase in _FORBIDDEN_PHRASES:
+                    if phrase in low:
+                        hits.append(f"  at {path}: '{phrase}' in '{node[:120]}...'")
+            elif isinstance(node, dict):
+                for k, v in node.items():
+                    walk(v, f"{path}.{k}" if path else k)
+            elif isinstance(node, list):
+                for i, v in enumerate(node):
+                    walk(v, f"{path}[{i}]")
+        walk(profile)
+        return hits
 
-
-def _scan_for_em_dashes(profile: Dict[str, Any]) -> List[str]:
-    """Em-dash relics (`--` between words) read as AI-generated. Flag them."""
-    import re
-    hits: List[str] = []
-    def walk(node, path=""):
-        if isinstance(node, str):
-            if re.search(r"\w\s+--\s+\w", node):
-                hits.append(f"  at {path}: '{node[:120]}...'")
-        elif isinstance(node, dict):
-            for k, v in node.items():
-                walk(v, f"{path}.{k}" if path else k)
-        elif isinstance(node, list):
-            for i, v in enumerate(node):
-                walk(v, f"{path}[{i}]")
-    walk(profile)
-    return hits
+    def _scan_for_em_dashes(profile: Dict[str, Any]) -> List[str]:
+        hits: List[str] = []
+        def walk(node, path=""):
+            if isinstance(node, str):
+                if _re.search(r"\w\s+--\s+\w", node):
+                    hits.append(f"  at {path}: '{node[:120]}...'")
+            elif isinstance(node, dict):
+                for k, v in node.items():
+                    walk(v, f"{path}.{k}" if path else k)
+            elif isinstance(node, list):
+                for i, v in enumerate(node):
+                    walk(v, f"{path}[{i}]")
+        walk(profile)
+        return hits
 
 
 # ---------------------------------------------------------------------------
