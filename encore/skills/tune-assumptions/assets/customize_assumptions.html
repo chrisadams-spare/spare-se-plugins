@@ -738,9 +738,34 @@ function computeOpenFleet({annual_vh, cost_per_vh, annual_ridership, fleet_reduc
   if (full <= 0) return { year1: 0, long_run: 0, applicable: false };
   return { year1: full * RAMP_OF, long_run: full, applicable: true };
 }
-function computeCommingling({service_types}) {
+function computeCommingling({service_types, microtransit, cost_per_vh,
+                              platform_consolidation_savings,
+                              efficiency_y1_pct, efficiency_long_run_pct}) {
+  // v0.15.2: mirrors lib/roi_engine.py::_compute_commingling. Two buckets:
+  // (1) platform-consolidation savings (retire the second vendor stack for
+  //     the second mode), default $75K/year, set to 0 if the agency does
+  //     not run a separate vendor.
+  // (2) operational efficiency on the microtransit fleet, expressed as a
+  //     percent of microtransit opex. Y1 default 5%, long-run default 8%.
+  // When microtransit fleet data is missing, only the platform-consolidation
+  // bucket contributes.
   const set = new Set(service_types);
-  return { year1: 0, long_run: 0, applicable: set.has("paratransit") && set.has("microtransit") };
+  const hasBoth = set.has("paratransit") && set.has("microtransit");
+  if (!hasBoth) {
+    return { year1: 0, long_run: 0, applicable: false };
+  }
+  const mt = microtransit || {};
+  const mt_vrh = parseFloat(mt.annual_vh) || 0;
+  const mt_cost = parseFloat(mt.cost_per_vh) || cost_per_vh || 0;
+  const mt_opex = mt_vrh * mt_cost;
+  const platform = parseFloat(platform_consolidation_savings) || 0;
+  const eff_y1 = mt_opex * (parseFloat(efficiency_y1_pct) || 0);
+  const eff_lr = mt_opex * (parseFloat(efficiency_long_run_pct) || 0);
+  return {
+    year1:    eff_y1 + platform,
+    long_run: eff_lr + platform,
+    applicable: true,
+  };
 }
 function calculate(inputs, levers) {
   const calls = inputs.annual_calls > 0 ? inputs.annual_calls : Math.round(inputs.annual_ridership * 5);
@@ -758,7 +783,14 @@ function calculate(inputs, levers) {
                                 resolution_lr: levers.ai_voice.resolution_rate_long_run,
                                 ai_cost_per_call: levers.ai_voice.ai_cost_per_call,
                                 charge_failed_ai: levers.ai_voice.charge_failed_ai_calls });
-  const com = computeCommingling({ service_types: inputs.service_types });
+  const com = computeCommingling({
+    service_types:                 inputs.service_types,
+    microtransit:                  inputs.microtransit,
+    cost_per_vh:                   inputs.cost_per_vh,
+    platform_consolidation_savings: levers.commingling.platform_consolidation_savings,
+    efficiency_y1_pct:             levers.commingling.efficiency_y1_pct,
+    efficiency_long_run_pct:       levers.commingling.efficiency_long_run_pct,
+  });
   const of = computeOpenFleet({ annual_vh: opt.breakdown.improved_vehicle_hours, cost_per_vh: inputs.cost_per_vh,
                                  annual_ridership: inputs.annual_ridership,
                                  fleet_reduction_pct: levers.open_fleet.fleet_reduction_percent,
@@ -780,29 +812,39 @@ const DEFAULTS = {
     optimization: { improvement_percent: 5 },
     self_serve:   { app_adoption_year1: 0.20, app_adoption_long_run: 0.30, impactable_call_percent: 0.90, call_reduction_rate: 0.75 },
     ai_voice:     { ai_eligible_percent: 0.50, resolution_rate_year1: 0.40, resolution_rate_long_run: 0.70, ai_cost_per_call: 0.75, charge_failed_ai_calls: true },
+    commingling:  { efficiency_y1_pct: 0.03, efficiency_long_run_pct: 0.05, platform_consolidation_savings: 50000 },
     open_fleet:   { fleet_reduction_percent: 0.10, tnc_overflow_factor: 0.90, tnc_cost_per_trip: 25 },
   },
   midpoint: {
     optimization: { improvement_percent: 10 },
     self_serve:   { app_adoption_year1: 0.30, app_adoption_long_run: 0.45, impactable_call_percent: 0.90, call_reduction_rate: 0.75 },
     ai_voice:     { ai_eligible_percent: 0.66, resolution_rate_year1: 0.50, resolution_rate_long_run: 0.80, ai_cost_per_call: 0.75, charge_failed_ai_calls: true },
+    commingling:  { efficiency_y1_pct: 0.05, efficiency_long_run_pct: 0.08, platform_consolidation_savings: 75000 },
     open_fleet:   { fleet_reduction_percent: 0.10, tnc_overflow_factor: 0.80, tnc_cost_per_trip: 25 },
   },
   optimistic: {
     optimization: { improvement_percent: 15 },
     self_serve:   { app_adoption_year1: 0.40, app_adoption_long_run: 0.60, impactable_call_percent: 0.90, call_reduction_rate: 0.75 },
     ai_voice:     { ai_eligible_percent: 0.75, resolution_rate_year1: 0.60, resolution_rate_long_run: 0.90, ai_cost_per_call: 0.75, charge_failed_ai_calls: true },
+    commingling:  { efficiency_y1_pct: 0.07, efficiency_long_run_pct: 0.12, platform_consolidation_savings: 100000 },
     open_fleet:   { fleet_reduction_percent: 0.10, tnc_overflow_factor: 0.70, tnc_cost_per_trip: 25 },
   },
 };
 
+// KNOBS surface the levers the SE can tune in the artifact. Every lever the
+// engine computes is reachable here (v0.15.2). Lower-priority parameters
+// (impactable_call_percent, resolution_rate_year1, tnc_overflow_factor, etc.)
+// still live in DEFAULTS so the engine has values to work with but are not
+// exposed as knobs to keep the surface focused on the high-leverage dials.
 const KNOBS = [
-  { lever: "optimization", key: "improvement_percent",      label: "Optimization", knob: "Productivity Improvement", suffix: "%" },
-  { lever: "self_serve",   key: "app_adoption_long_run",    label: "Self-Serve",   knob: "App Adoption (Long-run)",  suffix: "0-1" },
-  { lever: "ai_voice",     key: "ai_eligible_percent",      label: "AI Voice",     knob: "% Eligible Calls",         suffix: "0-1" },
-  { lever: "ai_voice",     key: "resolution_rate_long_run", label: "AI Voice",     knob: "Resolution Rate (Long-run)", suffix: "0-1" },
-  { lever: "open_fleet",   key: "fleet_reduction_percent",  label: "Open Fleet",   knob: "Fleet Reduction",          suffix: "0-1" },
-  { lever: "open_fleet",   key: "tnc_cost_per_trip",        label: "Open Fleet",   knob: "TNC Cost / Trip ($)",      suffix: "$" },
+  { lever: "optimization", key: "improvement_percent",             label: "Optimization", knob: "Productivity Improvement",   suffix: "%" },
+  { lever: "self_serve",   key: "app_adoption_long_run",           label: "Self-Serve",   knob: "App Adoption (Long-run)",    suffix: "0-1" },
+  { lever: "ai_voice",     key: "ai_eligible_percent",             label: "AI Voice",     knob: "% Eligible Calls",           suffix: "0-1" },
+  { lever: "ai_voice",     key: "resolution_rate_long_run",        label: "AI Voice",     knob: "Resolution Rate (Long-run)", suffix: "0-1" },
+  { lever: "commingling",  key: "efficiency_long_run_pct",         label: "Commingling",  knob: "Efficiency (Long-run)",      suffix: "0-1" },
+  { lever: "commingling",  key: "platform_consolidation_savings",  label: "Commingling",  knob: "Platform Consolidation ($)", suffix: "$" },
+  { lever: "open_fleet",   key: "fleet_reduction_percent",         label: "Open Fleet",   knob: "Fleet Reduction",            suffix: "0-1" },
+  { lever: "open_fleet",   key: "tnc_cost_per_trip",               label: "Open Fleet",   knob: "TNC Cost / Trip ($)",        suffix: "$" },
 ];
 
 const state = { scenarios: JSON.parse(JSON.stringify(DEFAULTS)) };

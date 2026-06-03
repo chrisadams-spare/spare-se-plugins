@@ -270,27 +270,178 @@ def _migrate_if_needed(profile: Optional[Dict[str, Any]]) -> Optional[Dict[str, 
 
 
 def resolve_profile(query: str) -> Optional[Dict[str, Any]]:
+    """Find a single profile matching the free-text query.
+
+    Resolution precedence (v0.15.2):
+      1. Exact slug match (the query is already a valid slug).
+      2. Slugified query matches a profile slug.
+      3. Exact NTD ID match against agency.ntd_id (numeric query).
+      4. Exact agency-name match (case-insensitive).
+      5. Exact short-name match (case-insensitive).
+      6. Slug prefix or substring match.
+      7. Agency-name substring match.
+
+    Returns the first match by precedence. Use `resolve_profile_multi`
+    when you need to detect ambiguous queries explicitly. Returns None
+    if no match is found OR if the query is empty.
+    """
+    matches = resolve_profile_multi(query)
+    return matches[0] if matches else None
+
+
+def resolve_profile_multi(query: str) -> List[Dict[str, Any]]:
+    """Return every profile that matches the query, ranked by precedence.
+
+    Use this when the caller wants to surface ambiguity explicitly (e.g.,
+    "I found 3 profiles matching 'capital' -- which one?"). Empty result
+    means "no match"; multi-element result means "ambiguous query".
+
+    Empty/whitespace query returns [] without raising.
+    """
+    if not query or not query.strip():
+        return []
+
     candidates = list_profiles()
     if not candidates:
-        return None
-    direct = load_profile(query)
+        return []
+
+    q_raw = query.strip()
+    q = q_raw.lower()
+
+    results: List[Dict[str, Any]] = []
+    seen_slugs: set[str] = set()
+
+    def _add(slug: str) -> None:
+        if slug in seen_slugs:
+            return
+        full = load_profile(slug)
+        if full is None:
+            return
+        full["_slug"] = slug
+        results.append(full)
+        seen_slugs.add(slug)
+
+    # 1. Exact slug match.
+    direct = load_profile(q_raw)
     if direct is not None:
-        direct["_slug"] = query
-        return direct
-    s = slugify(query)
-    if s != query:
-        direct = load_profile(s)
-        if direct is not None:
-            direct["_slug"] = s
-            return direct
-    q = query.lower().strip()
-    for c in candidates:
-        name = (c.get("agency_name") or "").lower()
-        if q == name or q in name or name in q:
+        direct["_slug"] = q_raw
+        results.append(direct)
+        seen_slugs.add(q_raw)
+
+    # 2. Slugified query.
+    s = slugify(q_raw)
+    if s and s != q_raw:
+        _add(s)
+
+    # 3. NTD ID match (query is a numeric string).
+    if q.isdigit():
+        for c in candidates:
             full = load_profile(c["slug"]) or {}
-            full["_slug"] = c["slug"]
-            return full
-    return None
+            agency = full.get("agency") or {}
+            if str(agency.get("ntd_id") or "").strip() == q:
+                _add(c["slug"])
+
+    # 4. Exact agency name (case-insensitive).
+    for c in candidates:
+        name = (c.get("agency_name") or "").lower().strip()
+        if name and name == q:
+            _add(c["slug"])
+
+    # 5. Exact short name (case-insensitive). list_profiles doesn't carry
+    # short_name today, so we have to load the profile to check.
+    for c in candidates:
+        if c["slug"] in seen_slugs:
+            continue
+        full = load_profile(c["slug"]) or {}
+        agency = full.get("agency") or {}
+        short = (agency.get("short_name") or "").lower().strip()
+        if short and short == q:
+            _add(c["slug"])
+
+    # 6. Slug prefix or substring.
+    for c in candidates:
+        slug = c["slug"]
+        if slug in seen_slugs:
+            continue
+        if slug.startswith(s) or (s and s in slug):
+            _add(slug)
+
+    # 7. Agency-name substring (either direction).
+    for c in candidates:
+        slug = c["slug"]
+        if slug in seen_slugs:
+            continue
+        name = (c.get("agency_name") or "").lower()
+        if name and (q in name or name in q):
+            _add(slug)
+
+    return results
+
+
+def suggest_close_matches(query: str, max_results: int = 5) -> List[Dict[str, Any]]:
+    """Return up to `max_results` profile candidates whose name shares any
+    token with the query. For surfacing "did you mean ...?" suggestions
+    when resolve_profile returns None.
+    """
+    if not query or not query.strip():
+        return []
+    candidates = list_profiles()
+    if not candidates:
+        return []
+    q_tokens = set(slugify(query).split("-"))
+    q_tokens.discard("")
+    if not q_tokens:
+        return []
+
+    scored: List[tuple[int, Dict[str, Any]]] = []
+    for c in candidates:
+        slug_tokens = set(c["slug"].split("-"))
+        slug_tokens.discard("")
+        overlap = len(q_tokens & slug_tokens)
+        if overlap:
+            scored.append((overlap, c))
+    scored.sort(key=lambda r: (-r[0], r[1].get("agency_name") or ""))
+    return [c for _, c in scored[:max_results]]
+
+
+def save_profile_unique(slug: str, profile: Dict[str, Any],
+                        on_collision: str = "disambiguate") -> tuple[Path, str]:
+    """Save a profile while protecting against slug collisions.
+
+    If the target slug is already taken by a profile for a DIFFERENT
+    agency (different agency.name), behavior is governed by
+    `on_collision`:
+
+      "disambiguate" (default): append a numeric suffix until the slug
+          is free (e.g., "whitehorse-transit", "whitehorse-transit-2").
+      "overwrite": save anyway, replacing the existing file.
+      "error":    raise FileExistsError without saving.
+
+    Returns (path, actual_slug_used).
+
+    If the target slug is taken by the SAME agency (matching name), the
+    save is treated as an update and proceeds normally.
+    """
+    target = profile_path(slug)
+    if target.exists():
+        existing = load_profile(slug) or {}
+        existing_name = ((existing.get("agency") or {}).get("name") or "").strip()
+        new_name      = ((profile.get("agency")  or {}).get("name") or "").strip()
+        same_agency   = bool(existing_name) and existing_name == new_name
+        if not same_agency:
+            if on_collision == "error":
+                raise FileExistsError(
+                    f"profile '{slug}' is already taken by '{existing_name}'."
+                )
+            if on_collision == "disambiguate":
+                suffix = 2
+                while profile_path(f"{slug}-{suffix}").exists():
+                    suffix += 1
+                slug = f"{slug}-{suffix}"
+            # on_collision == "overwrite" falls through and saves to target
+
+    save_profile(slug, profile)
+    return profile_path(slug), slug
 
 
 # -- Helpers for downstream skills --------------------------------------------
