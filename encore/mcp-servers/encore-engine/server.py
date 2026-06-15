@@ -760,12 +760,29 @@ def _build_canonical_report(tmpl, out_path, agency_name, short_name, agency, op,
                        else "relevant to the agency's regulatory region")
 
     # ------------------------------------------------------------------
-    # Onsite-completion gating (v0.15.0). When the SE has run an onsite,
-    # the prose can claim observations made on the floor. Pre-onsite, the
-    # prose has to stay data-driven and not claim observations we don't
-    # have. Several sections flex on this flag.
+    # Onsite-completion gating (v0.15.0, broadened in v1.0.1). When the
+    # SE has run an onsite the prose can claim observations made on the
+    # floor. Pre-onsite, the prose has to stay data-driven and never
+    # fabricate agency-specific quantitative claims. Several sections
+    # flex on this flag.
+    #
+    # Three input paths are accepted (any one is sufficient evidence of
+    # a completed onsite):
+    #   1. metadata.onsite_completed: true            (canonical)
+    #   2. discovery.onsite_completed: true           (back-compat alias)
+    #   3. discovery.mode: "onsite"                   (back-compat alias)
+    # Default when none are set is False -- safer to treat any
+    # ambiguous profile as remote, since the failure mode for a wrong
+    # True is "we shipped a doc claiming observations we never made,"
+    # while the failure mode for a wrong False is "we said discovery
+    # would confirm specific patterns" (recoverable).
     profile_meta = profile.get("metadata") or {}
-    onsite_completed_flag = bool(profile_meta.get("onsite_completed"))
+    discovery    = profile.get("discovery") or {}
+    onsite_completed_flag = (
+        bool(profile_meta.get("onsite_completed"))
+        or bool(discovery.get("onsite_completed"))
+        or (str(discovery.get("mode") or "").lower() == "onsite")
+    )
     observations = profile.get("observations") or {}
     obs_by_lever = (observations.get("by_lever") or {})
 
@@ -1139,14 +1156,26 @@ def _build_canonical_report(tmpl, out_path, agency_name, short_name, agency, op,
         box_type="insight",
     ))
     elements.append(Spacer(1, 8))
-    elements.append(tmpl.body_text(
-        f"Many of the inefficiencies surfaced in the companion <b>What We Learned</b> document are "
-        f"the kind of things Spare catches during implementation. Onboarding workshops convert the "
-        f"team's tribal workarounds into documented best practices, and the Customer Success "
-        f"Partner refines those SOPs alongside the operations team as the deployment matures. "
-        f"Training is not a one-week event before go-live; it is a continuous loop that runs "
-        f"through the first year and steady state."
-    ))
+    if onsite_completed_flag:
+        elements.append(tmpl.body_text(
+            f"Many of the inefficiencies surfaced in the companion <b>What We Learned</b> document are "
+            f"the kind of things Spare catches during implementation. Onboarding workshops convert the "
+            f"team's tribal workarounds into documented best practices, and the Customer Success "
+            f"Partner refines those SOPs alongside the operations team as the deployment matures. "
+            f"Training is not a one-week event before go-live; it is a continuous loop that runs "
+            f"through the first year and steady state."
+        ))
+    else:
+        elements.append(tmpl.body_text(
+            f"The kinds of inefficiencies common in paratransit operations -- tribal-knowledge "
+            f"workflows, manual workarounds layered on the incumbent platform, single-point-of-"
+            f"failure roles -- are exactly what Spare catches during implementation. Onboarding "
+            f"workshops convert those workarounds into documented best practices, and the Customer "
+            f"Success Partner refines those SOPs alongside the operations team as the deployment "
+            f"matures. Training is not a one-week event before go-live; it is a continuous loop "
+            f"that runs through the first year and steady state. A pre-launch discovery visit "
+            f"would let Spare catalog {short_name}'s specific patterns in advance."
+        ))
     elements.append(Spacer(1, 12))
 
     # ============================ WHY SPARE (vs PEER PLATFORMS) ============================
@@ -1193,14 +1222,24 @@ def _build_canonical_report(tmpl, out_path, agency_name, short_name, agency, op,
         },
         {
             "text": (
-                f"<b>AI Voice intake as a native module.</b> AI Voice handles eligible call-in trips "
-                f"end-to-end inside the same platform that runs scheduling and dispatch. Roughly thirty "
-                f"percent of {short_name}'s inbound {para_short} calls today are where-is-my-ride questions, "
-                f"which AI Voice resolves on its own. Multi-language and speech-impediment handling are "
-                f"native, so the rider experience holds up for {call_lang_phrase} "
-                f"reservationists currently rely on a single agent to cover. The freed "
-                f"reservationist time translates to materially shorter queues during the 2 to 6pm peak "
-                f"and meaningfully better service on the calls that do reach a human."
+                (f"<b>AI Voice intake as a native module.</b> AI Voice handles eligible call-in trips "
+                 f"end-to-end inside the same platform that runs scheduling and dispatch. Roughly thirty "
+                 f"percent of {short_name}'s inbound {para_short} calls today are where-is-my-ride questions, "
+                 f"which AI Voice resolves on its own. Multi-language and speech-impediment handling are "
+                 f"native, so the rider experience holds up for {call_lang_phrase} "
+                 f"reservationists currently rely on a single agent to cover. The freed "
+                 f"reservationist time translates to materially shorter queues during the 2 to 6pm peak "
+                 f"and meaningfully better service on the calls that do reach a human.")
+                if onsite_completed_flag else
+                (f"<b>AI Voice intake as a native module.</b> AI Voice handles eligible call-in trips "
+                 f"end-to-end inside the same platform that runs scheduling and dispatch. In typical "
+                 f"paratransit operations, where-is-my-ride and routine status calls are a meaningful "
+                 f"share of inbound volume; AI Voice resolves those on its own. Multi-language and "
+                 f"speech-impediment handling are native, so the rider experience holds up across the "
+                 f"agency's full caller base. The freed reservationist capacity translates to shorter "
+                 f"hold times and better service on the calls that genuinely need a human. A discovery "
+                 f"visit would let Spare quantify the where-is-my-ride share for {short_name} "
+                 f"specifically.")
             ),
             "tags": {"rider_experience": 3, "compliance": 2, "cost_savings": 1},
         },
@@ -1704,16 +1743,29 @@ def _build_canonical_report(tmpl, out_path, agency_name, short_name, agency, op,
     ))
     elements.append(Spacer(1, 10))
     # Reinvestment narrative: the freed capacity is reallocated, not cut.
-    elements.append(tmpl.body_text(
-        f"<b>What the freed capacity unlocks.</b> Throughout the onsite, {short_name} staff named "
-        f"work they would do if they had more time. A longer review window on each eligibility "
-        f"application. More proactive rider outreach. Intelligent break-and-shift scheduling that "
-        f"reduces driver callouts. Room to absorb the next wave of demand growth without "
-        f"proportional headcount or contractor growth. The point of automating the manual work "
-        f"is not to reduce headcount. It is to remove the feeling of being a single point of "
-        f"failure, lift the ceiling on what each person can do well, and free the operational "
-        f"capacity {short_name} needs to keep saying yes to riders."
-    ))
+    if onsite_completed_flag:
+        elements.append(tmpl.body_text(
+            f"<b>What the freed capacity unlocks.</b> Throughout the onsite, {short_name} staff named "
+            f"work they would do if they had more time. A longer review window on each eligibility "
+            f"application. More proactive rider outreach. Intelligent break-and-shift scheduling that "
+            f"reduces driver callouts. Room to absorb the next wave of demand growth without "
+            f"proportional headcount or contractor growth. The point of automating the manual work "
+            f"is not to reduce headcount. It is to remove the feeling of being a single point of "
+            f"failure, lift the ceiling on what each person can do well, and free the operational "
+            f"capacity {short_name} needs to keep saying yes to riders."
+        ))
+    else:
+        elements.append(tmpl.body_text(
+            f"<b>What the freed capacity unlocks.</b> The point of automating the manual work is not "
+            f"to reduce headcount. It is to remove single-points-of-failure, lift the ceiling on what "
+            f"each role can do well, and free the operational capacity {short_name} needs to keep "
+            f"saying yes to riders. In typical paratransit operations, reinvestment patterns include "
+            f"longer eligibility review windows, more proactive rider outreach, smarter break-and-"
+            f"shift scheduling that reduces driver callouts, and capacity headroom to absorb the next "
+            f"wave of demand growth without proportional contractor or headcount growth. A discovery "
+            f"visit would let Spare and {short_name} prioritize the specific reinvestments that "
+            f"matter most for the operation."
+        ))
     elements.append(Spacer(1, 8))
     elements.append(tmpl.section_heading("Recommended Next Steps", level=2))
     elements.extend(tmpl.bullet_list([
