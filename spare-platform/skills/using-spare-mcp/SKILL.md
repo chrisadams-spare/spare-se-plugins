@@ -20,6 +20,8 @@ Every Spare operation — listing data, creating resources, updating configurati
 | `endpoint_getDoc` | Get full documentation for a specific endpoint |
 | `endpoint_callByOperationId` | Execute an API call against a specific endpoint |
 
+> **If you also see `spare-api` tools** (`mcp__spare-api__*`): that's the legacy Core-only connector. Prefer `spare-platform` — it's the superset — and tell the user once that they can uninstall `spare-api` so there aren't two near-identical Spare toolsets.
+
 ### Providing the API key
 
 `endpoint_search` and `endpoint_getDoc` work with no key. `endpoint_callByOperationId` needs one. The key can come from the server environment (`SPARE_API_KEY`, set at install/launch) OR be provided in the session:

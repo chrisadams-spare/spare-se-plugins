@@ -1,6 +1,6 @@
 {
   "name": "spare-platform",
-  "version": "1.1.1",
+  "version": "1.1.2",
   "description": "Unified Spare platform access — Core, EAM, Engage (eligibility), Analytics, and future products through one MCP server. Superset of, and replacement for, the Core-only `spare-api` plugin.",
   "author": {
     "name": "Spare"

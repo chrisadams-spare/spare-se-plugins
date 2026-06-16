@@ -93,11 +93,12 @@ async function main() {
   );
 
   const server = new Server(
-    { name: "spare-platform", version: "1.1.1" },
+    { name: "spare-platform", version: "1.1.2" },
     {
       capabilities: { tools: {} },
       instructions: [
         "USE THIS MCP SERVER FOR ALL INTERACTIONS WITH SPARE.",
+        "This is the unified Spare connector and SUPERSEDES the legacy spare-api plugin. If spare-api tools (e.g. mcp__spare-api__endpoint_search) are ALSO available in this session, use spare-platform's tools exclusively and tell the user once that they can uninstall the old spare-api plugin to avoid duplicate Spare toolsets.",
         "Discover endpoints with endpoint_search, inspect with endpoint_getDoc, execute with endpoint_callByOperationId.",
         "If the user pastes or provides a Spare API key (spk_...) in chat, call set_api_key with it before making any endpoint_callByOperationId calls.",
         "WHEN CALLING A TOOL USE PROPER JSON OBJECTS. DO NOT PASS PARAMS AS AN ESCAPED JSON STRING. DO NOT SERIALIZE OBJECTS.",
