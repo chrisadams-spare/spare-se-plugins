@@ -298,9 +298,49 @@ Only clear heights on rows you actually fill; do not touch section-header rows o
 Two columns past the last agency-defined column:
 
 - `Internal Confidence (strip before submit)`, `High` / `Medium` / `Low`, color-coded green/yellow/red
-- `Internal Reasoning / Sources (strip before submit)`, plain text citing the specific Drive file + row, doc URL, or Notion/Glean hit
+- `Internal Reasoning / Sources (strip before submit)`, structured text with the source tag and identifier
 
-Yellow-highlighted bold headers. A row with no citation in the reasoning column is a bug per Rule 2.
+Yellow-highlighted bold headers.
+
+#### Internal Reasoning format (v1.4.2)
+
+Every row's reasoning column must lead with an explicit **source tag in square brackets**, followed by a concrete identifier. This lets the SE see at a glance where the answer came from without parsing prose. One source category per line; multiple lines if multiple sources were used.
+
+| Tag | When to use | Identifier format |
+|---|---|---|
+| `[PRECEDENT]` | Answer drafted from a past-RFP precedent returned by `search_precedents` | `<source_file> row <source_row> (<agency> <year>), similarity <score>` |
+| `[DOCS]` | Answer corroborated or sourced from Spare documentation (Mintlify) | Full URL of the docs page, ideally with section anchor |
+| `[NOTION]` | Answer sourced from a Notion page (internal docs, tribal knowledge) | Page title + URL |
+| `[GLEAN]` | Answer sourced via Glean search (often Klue battlecards or cross-source results) | Snippet title + Glean result URL |
+| `[KLUE]` | Answer specifically sourced from a Klue battlecard (when accessed directly, not via Glean) | Battlecard title + URL |
+| `[DEAL-CONTEXT]` | Specific agency fact pulled from `<agency>-deal-context.md` | Section name of the deal-context artifact |
+
+Example reasoning entries:
+
+```
+[PRECEDENT] Laramie RFP - Spare EAM Response Matrix.csv row Sheet1 row 5 (Laramie 2026), similarity 0.78
+```
+
+```
+[PRECEDENT] Calgary_spareonly.csv row 70 (Calgary 2025), similarity 0.42
+[DOCS] https://docs.spare.com/internal-changelog/2026-03-asset-types-update
+```
+
+```
+[DOCS] https://docs.spare.com/sales-enablement/spare-eam-overview#open-api
+[DEAL-CONTEXT] Adjacent systems section (MTD's Dynamics 365)
+```
+
+#### Hard rule: no source means no answer
+
+**If you cannot cite at least one concrete source tag with a valid identifier, the row must have:**
+
+- Verdict `I` (Need More Info) in the agency's vocabulary
+- Comment column either **blank** OR a brief one-line stub like *"Insufficient sourced evidence; SE review needed."*
+- Internal Reasoning column: `[NO-SOURCE]` followed by a one-line note of what was searched, e.g. `[NO-SOURCE] search_precedents returned 0 matches above threshold; docs MCP keywords returned no relevant pages; Glean returned 0 hits.`
+- Internal Confidence: `Low` (red)
+
+**Never** draft a `Y` / `N` / `P` / `Comply` / `Partial` verdict with a real answer and "no precedent match" in the reasoning. That pattern means the answer came from implicit knowledge, which violates Rule 2 and is not allowed. The honest move is `I` + blank/stub + `[NO-SOURCE]`.
 
 ## Drafting each row
 

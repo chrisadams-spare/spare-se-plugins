@@ -47,6 +47,24 @@
         "solutions-engineering",
         "spare"
       ]
+    },
+    {
+      "name": "spare-platform",
+      "source": "./spare-platform",
+      "description": "Unified Spare platform access — Core, EAM, Engage (eligibility), Analytics, and future products through one MCP server. Superset of, and replacement for, the Core-only `spare-api` plugin.",
+      "version": "1.0.0",
+      "category": "solutions-engineering",
+      "keywords": [
+        "spare",
+        "api",
+        "mcp",
+        "openapi",
+        "engage",
+        "eligibility",
+        "eam",
+        "analytics",
+        "platform"
+      ]
     }
   ]
 }

@@ -4,9 +4,10 @@ Fill and review RFP compliance matrices for Spare's Solutions Engineering team. 
 
 ## What's inside
 
-- **`extract-deal-context`**, runs once at the start of a new RFP workflow. Reads the agency's RFP PDF and produces a structured `<agency>-deal-context.md` artifact (agency identity, fleet snapshot, adjacent systems, timeline, scope restrictions, competitive signals, regulatory framework notes) that subsequent drafting sessions reference. The artifact contains facts only; no fit assessments or no-bid recommendations.
-- **`fill-rfp-matrix`**, core skill. First action is an in-session rebuild: walks the `Spare General` Shared Drive via the Drive connector, parses every past-RFP matrix, and writes a fresh `precedents.jsonl` to `~/.cache/checkmate/precedents.jsonl`. Then for every row: calls the bundled `search_precedents` tool to retrieve matching past-RFP precedents and drafts the Spare-voiced comment grounded in those precedents. Verdict is `I` (Need More Info) when no precedent meets the similarity threshold, never `N` from silence.
-- **`review-rfp-draft`**, companion QA skill. Validates that every cited precedent actually came from `search_precedents` for that row's requirement, catches cross-row comment repetition (>55% text similarity), flags legal/over-disclosure risks, and produces a triage report.
+- **`extract-deal-context`**, runs once at the start of a new RFP workflow. Reads the agency's RFP PDF and produces a structured `<agency>-deal-context.md` artifact (agency identity, fleet snapshot, adjacent systems, timeline, scope restrictions, competitive signals, regulatory framework notes) that subsequent drafting sessions reference. Facts only; no fit assessments or no-bid recommendations.
+- **`fill-rfp-matrix`**, core skill. First action is an in-session corpus refresh (incremental walk of `Spare General` via the Drive connector, only re-parsing changed files). Then for every row: calls the bundled `search_precedents` tool to retrieve matching past-RFP precedents, drafts the Spare-voiced comment grounded in those precedents, and tags the Internal Reasoning column with the source category (`[PRECEDENT]`, `[DOCS]`, `[NOTION]`, `[GLEAN]`, `[KLUE]`, `[DEAL-CONTEXT]`, or `[NO-SOURCE]`). Verdict is `I` (Need More Info) and comment is blank when no source exists. Triggered docs/Glean corroboration on rows with weak/stale precedent or product-change-sensitive keywords (integration, security, eligibility, roadmap).
+- **`enforce-spare-voice`**, automatic post-drafting pass. Rewrites every comment that reads as generic enterprise-vendor boilerplate into actual Spare voice (active verbs, short sentences, no hedge filler, no vendor-register phrases, varied openers). Preserves verdicts and citations. Also runnable standalone on any filled matrix: *"Rewrite this matrix in Spare voice."*
+- **`review-rfp-draft`**, companion QA skill. Validates that every cited precedent actually came from `search_precedents` for that row's requirement, catches cross-row comment repetition (>55% text similarity), flags vendor-register phrases as blockers, catches quoted-requirement splices, flags monotonous openers, flags third-party system names not in the deal-context artifact, and flags legal/over-disclosure risks.
 - **`mcp-servers/precedent-search/`**, a pure-stdlib Python MCP server bundled with the plugin. Loads the local session corpus and exposes `search_precedents` and `corpus_stats` tools. TF-IDF + cosine similarity, zero third-party dependencies, hot-reloads on mtime change.
 
 ## Install and set up
@@ -23,18 +24,27 @@ The plugin ships with a 10-row sample `precedents.jsonl` for smoke-testing the i
 ## How to use
 
 - **Start a new RFP**: drop the agency's RFP PDF into Cowork and ask *"Extract the deal context from this RFP."*
-- **Fill the matrix**: drop the compliance matrix file in and ask *"Fill this RFP matrix."* Checkmate will walk Spare General, build the corpus in-session, and then draft every row with `search_precedents`.
-- **Before submission**: ask *"Review my RFP draft before I submit."* The review skill validates citations, catches repetition, flags legal risks, and produces a ready-to-submit checklist.
+- **Fill the matrix**: drop the compliance matrix file in and ask *"Fill this RFP matrix."* The flow runs draft → automatic Spare-voice enforcement → review.
+- **Address blockers**: if review surfaces issues, fix them and re-run review.
+- **After submission**: drop the submitted matrix into `Spare General`. The next SE's fill picks it up automatically via change detection.
+
+Standalone uses:
+
+- *"Rewrite this matrix in Spare voice"* — invokes `enforce-spare-voice` on any existing matrix.
+- *"Review my RFP draft before I submit"* — invokes `review-rfp-draft` standalone.
 
 ## How the deterministic lookup works
 
-1. At the start of every fill, `fill-rfp-matrix` walks the `Spare General` Shared Drive via the Drive connector (Shared Drive flags required; root ID `0AIjutkwbzFjJUk9PVA`). By default it only walks matrices modified in the past 18 months.
-2. Every discovered `.xlsx`, `.csv`, or Google Sheet is downloaded and parsed by a bundled Python script. Every answered row is extracted as a `(requirement, verdict, comment)` tuple with source metadata.
-3. The extracted rows are written to `~/.cache/checkmate/precedents.jsonl` (session-scoped cache).
-4. The `checkmate-precedents` MCP server hot-reloads the corpus into memory and indexes it with TF-IDF vectors.
-5. For each matrix row, `fill-rfp-matrix` calls `search_precedents(requirement_text=<row>)`. The tool returns the top-3 nearest matches with similarity scores, verdicts, comment text, and citations.
-6. The drafted comment must derive from and cite one of the returned matches. No match above threshold (default 0.3) means the verdict is `I`, not a guess.
-7. `review-rfp-draft` re-runs the search on each filled row and verifies the cited precedent appears in the results. Cited precedents that don't appear are flagged as hallucination blockers.
+1. At the start of every fill, `fill-rfp-matrix` does a metadata-only Drive list of `Spare General` (Shared Drive root ID `0AIjutkwbzFjJUk9PVA`), diffs against the local manifest, and re-parses only files that have been added or changed. By default it filters to files modified in the past 18 months.
+2. Every discovered `.xlsx`, `.csv`, or Google Sheet is downloaded and parsed by a bundled Python script. The parser excludes internal columns (`Internal Confidence`, `Internal Reasoning / Sources (strip before submit)`, etc.) and rows with obvious scratch-note content (`TBD`, `might not want`, etc.).
+3. Every answered row is extracted as a `(requirement, verdict, comment)` tuple with source metadata.
+4. The extracted rows merge into `~/.cache/checkmate/precedents.jsonl` (or the plugin workspace cache).
+5. The `checkmate-precedents` MCP server hot-reloads the corpus into memory and indexes it with TF-IDF vectors.
+6. For each matrix row, `fill-rfp-matrix` calls `search_precedents(requirement_text=<row>)`. The tool returns the top-3 nearest matches with similarity scores, verdicts, comment text, and citations.
+7. The drafted comment derives from one of the returned matches. No match above threshold (default 0.3) means the verdict is `I` and the comment is blank.
+8. When precedent coverage is weak (similarity < 0.5), stale (> 12 months), or in a product-change-sensitive category (integration, security, eligibility, roadmap), the fill skill also consults Spare docs (Mintlify) and Glean (for Klue battlecards and competitive intel), citing those sources alongside the precedent.
+9. `enforce-spare-voice` runs next: rewrites every comment in Spare voice (active verbs, short sentences, no hedge filler, no vendor-register phrases, varied openers).
+10. `review-rfp-draft` runs last: re-runs the precedent search on each filled row, verifies citations, catches repetition, flags blockers, and produces a triage report.
 
 Rule 2 (source every row live) is enforced in code rather than in prose. A tool call with structured output cannot be faked by the model.
 
@@ -45,7 +55,7 @@ Spare General content can change during the day. Checkmate detects changes via a
 ## Connectors this plugin expects you to have installed
 
 - **Google Drive**, required. Used to walk `Spare General` at the start of every fill.
-- **Spare documentation MCP**, recommended. Current product-state confirmation ("has this shipped since the last RFP?").
+- **Spare documentation MCP**, recommended. Current product-state confirmation triggered by Rule 25 (weak/stale precedents or product-change-sensitive keywords).
 - **Notion**, optional. Roadmap and internal context.
 - **Glean**, optional. Klue battlecards and tribal knowledge.
 
@@ -56,10 +66,15 @@ The full methodology lives in `skills/fill-rfp-matrix/references/methodology-rul
 - Invoking Checkmate means the bid decision is already made. No no-bid recommendations or fit-check summaries.
 - Every fill starts with a live walk of `Spare General`. No stale caches.
 - Every row's first action is a `search_precedents` tool call.
-- Every row cites a returned precedent; hallucinated citations are blocked at review.
-- Every customer-facing answer leads with `Spare` or `Spare's`. No em dashes.
+- Every row's Internal Reasoning column leads with a source tag (`[PRECEDENT]`, `[DOCS]`, `[NOTION]`, `[GLEAN]`, `[KLUE]`, `[DEAL-CONTEXT]`, or `[NO-SOURCE]`).
+- No source = verdict `I` + blank/stub comment + Low confidence. No drafting answers from implicit knowledge.
+- Every customer-facing comment leads with Spare prominently in the opening clause; rotate opener patterns so the matrix doesn't read as a stamped template.
 - No copy-paste across rows; the review skill flags >55% similar comments.
-- Honest about gaps only when the gap is sourced from a past RFP or the docs. Never from speculation.
+- No quoted-requirement preamble + colon-intro construction.
+- No third-party system names not in the deal-context artifact (every integration category: ERP, fare, telematics, scheduling, CRM, etc.).
+- Spare voice (active verbs, short sentences, no hedge filler, no vendor-register phrases) enforced by `enforce-spare-voice` as a dedicated post-drafting pass.
+- Honest about gaps only when the gap is sourced. Never from speculation.
+- No em dashes.
 
 ## Known gaps disclosed consistently
 
