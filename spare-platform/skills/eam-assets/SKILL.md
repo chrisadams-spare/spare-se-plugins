@@ -35,6 +35,18 @@ endpoint_getDoc with operationId: "assets.getAssets"
 - **Inspections** — `q: "inspection"` → inspection records and templates/forms.
 - **Work orders / maintenance** — `q: "work order"`, `q: "maintenance"` → create and track maintenance work.
 
+## Creating an asset (`assets.createAsset`)
+
+Only `identifier` is required. For a **vehicle**, GET `assetTypes.getAssetTypes` first and use the built-in **"Vehicle"** assetTypeId (`hasMeterReading: true`). Useful fields: `make`, `model`, `year`, `vinSn`, `licensePlate`, `color`, `status` (`active` / `inactive` / `inMaintenance` / `outOfService` / `sold`), `criticality` (1–5), `assignedToUserId` (an **existing** driver/user id — never create drivers or vehicles just to have something to assign).
+
+## Odometer / meter entries (`meterEntries.createMeterEntry`)
+
+Fields: `assetId`, `timestamp` (unix **seconds**), `value`, `sourceType: "manual"`. Patchable via `meterEntries.updateMeterEntry`.
+
+> **Unit quirk — confirm the org's unit before writing a reading.** `value` is in the **org's display unit** (e.g. miles), NOT meters — despite the `rollingAverageMetersPerDay.perDayM` field name. A 48,000-mile odometer is `value: 48000`, never a meters conversion (~77,000,000 would show as 77M miles).
+
+> **Stale-response quirk.** Right after a meter-entry create, the asset's `lastValidMeterEntry` may still echo `null` in the response. It DID register — re-GET the asset to confirm rather than re-writing. (Spare PATCH/echo responses can lag.)
+
 ## Cautions
 
 - **Confirm before writing.** Creating/updating assets, work orders, or condition logs changes operational records. Verify the body schema with `endpoint_getDoc` first, and confirm intent.

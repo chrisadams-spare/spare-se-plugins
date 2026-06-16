@@ -93,7 +93,7 @@ async function main() {
   );
 
   const server = new Server(
-    { name: "spare-platform", version: "1.1.0" },
+    { name: "spare-platform", version: "1.1.1" },
     {
       capabilities: { tools: {} },
       instructions: [

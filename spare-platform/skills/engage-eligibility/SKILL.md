@@ -40,6 +40,26 @@ The exact operationIds vary, but the workflow is consistent. Use `endpoint_searc
 6. **Case letters** — generate/send the decision letter to the applicant (`q: "case letter"`).
 7. **Conditions / groups** — eligibility conditions often map onto rider **groups** in Core (use the `core` product, `q: "group"`) that gate service access. Cross-product is expected: Engage decides eligibility, Core enforces it.
 
+## Create a case (`POST-engage-cases`)
+
+Required: `userId` (rider id), `caseTypeId`, `createdInterface` (e.g. `"adminInterface"`); also set `userType: "rider"`. Find ADA/paratransit case types with `LIST-engage-caseTypes` (`product: "engage"`). Eligibility cases have **null `priority`** by design — expected, not an error.
+
+Attach answers with `POST-engage-caseForms` `{caseId, formId, metadata}`; update with `PATCH-engage-caseForms`. **PATCH replaces the whole `metadata` object** — resend every key you want to keep.
+
+## Fill forms — three-tier method, in priority order
+
+`caseForm.metadata` is free-form: keys that match a field render in the UI, unmatched keys are silently ignored (harmless). **Field key = camelCase of the field label** (slug quirks: `"(e.g. Number)"` → `EGNumber`; drop leading item numbers, `"19. Crossing"` → `crossing`).
+
+1. **Exact keys (best):** (a) mirror a prior submission — `LIST-engage-caseForms?formKey=<key>`, copy its metadata keys; (b) harvest branching — `LIST-engage-formContents?formId=<id>`, read `conditions[].rules` `{"var":"<key>"}` (surfaces keys with no visible text, e.g. `isTheTotalSoFarLessThan80`; low yield).
+2. **Inferred keys (validated — fills the bulk):** camelCase the visible question/prompt text in `formContents` (bold text, `###` headings, numbered items). Confirmed to render; covered ~14 of ~30 RIDE forms (54 fields). Long-label keys are higher-risk than short ones.
+3. **Unfillable via API:** forms whose `formContents` are empty or only dividers/instructions/images have no inferable prompt — their fields live only in the hidden `fieldGroup` (no endpoint, confirmed across all 60 Engage endpoints). Skip or use the UI/template path, and **tell the user which forms these are** rather than guessing.
+
+> **Efficiency — fill in ONE sweep, never form-by-form with the user.** Pull all of the case type's forms once (`LIST-engage-forms`, filter by `caseTypeId`), batch the `LIST-engage-formContents` reads (many per message / in parallel), build every form's metadata in one pass (Tier 1 keys, then Tier 2 inference), then bulk `POST-engage-caseForms`. For a full case type (~30 forms), **delegate the read-infer-write sweep to a subagent** (pass the `caseId` + an applicant persona for plausible values) and have it return a per-form summary. Don't pause to ask per form — do the whole sweep, then report what filled vs. what's Tier-3 unfillable, and flag long-label keys that may need verification.
+
+## Create a case type whose cases are fillable later
+
+You **cannot define input fields via the API**: `POST-engage-forms` makes only the form shell; `POST-engage-formContents` makes only display sections (default / divider / conditional) and branching. Fields come **only** from the form-builder UI or from activating a template (`POST-engage-caseTypeTemplates/{template}/activate`). To guarantee fillability, capture a `formKey → {fieldKey: type}` map at field-creation time (you set the labels, so `key = camelCase(label)` — record them, or do one test submission per form to capture exact keys) and persist it beside the case type. Future fills then use exact keys instantly with zero harvesting.
+
 ## Cautions
 
 - **Sensitive data.** Eligibility records are PII and often medical/ADA-protected. Only read what the task needs; never page through bulk applicant data without a reason.

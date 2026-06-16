@@ -28,6 +28,10 @@ Every Spare operation — listing data, creating resources, updating configurati
 - If a call returns "No Spare API key set", ask the user for their key (or have them set `SPARE_API_KEY`), call `set_api_key`, and retry.
 - Never echo the full key back to the user; never write it to a file.
 
+### Product-specific gotchas
+
+Load the matching skill before EAM or Engage work: meter-entry `value` is in the org's display unit, not meters → `eam-assets`; Engage's three-tier form fill, the one-sweep efficiency pattern, and the capture-a-key-map-at-creation practice → `engage-eligibility`.
+
 ### 2. Never Serialize JSON — Pass Real Objects
 
 This is the single most important rule. When calling MCP tools, all parameters must be **actual JSON objects**, never stringified/serialized JSON.
