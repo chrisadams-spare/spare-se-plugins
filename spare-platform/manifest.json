@@ -1,0 +1,46 @@
+{
+  "manifest_version": "0.2",
+  "name": "spare-platform",
+  "version": "1.0.0",
+  "description": "Self-contained OpenAPI->MCP server unifying all Spare public API specs behind the three Spare meta-tools (endpoint_search, endpoint_getDoc, endpoint_callByOperationId).",
+  "author": {
+    "name": "Spare"
+  },
+  "server": {
+    "type": "node",
+    "entry_point": "index.js",
+    "mcp_config": {
+      "command": "node",
+      "args": ["${__dirname}/index.js"],
+      "env": {
+        "SPARE_API_KEY": "${user_config.SPARE_API_KEY}",
+        "SPARE_API_BASE_URL": "${user_config.SPARE_API_BASE_URL}",
+        "SPARE_MCP_READONLY": "${user_config.SPARE_MCP_READONLY}"
+      }
+    }
+  },
+  "user_config": {
+    "SPARE_API_KEY": {
+      "type": "string",
+      "title": "API Key linking to your Organization",
+      "description": "API key that links to the organization you want to access. Create one in Spare under Settings > Advanced > Create API Key.",
+      "required": true,
+      "sensitive": true
+    },
+    "SPARE_API_BASE_URL": {
+      "type": "string",
+      "title": "API base URL",
+      "description": "Origin to send requests to. Defaults to UAT (https://api.uat.sparelabs.com). Set to https://api.sparelabs.com for production.",
+      "required": false,
+      "default": "https://api.uat.sparelabs.com"
+    },
+    "SPARE_MCP_READONLY": {
+      "type": "string",
+      "title": "Read-only mode",
+      "description": "Set to 'true' to block all non-GET operations (safe exploration). Leave blank to allow writes.",
+      "required": false,
+      "default": ""
+    }
+  },
+  "license": "MIT"
+}

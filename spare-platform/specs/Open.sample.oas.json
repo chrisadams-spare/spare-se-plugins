@@ -1,0 +1,28 @@
+{
+  "openapi": "3.0.3",
+  "info": { "title": "Spare Core (sample fallback)", "version": "0.0.0", "description": "Tiny fallback so the server boots before real specs are fetched. Replace by running `npm run fetch-specs` or dropping the real Open.oas.json in specs/." },
+  "servers": [{ "url": "https://api.uat.sparelabs.com/v1" }],
+  "paths": {
+    "/riders": {
+      "get": {
+        "operationId": "LIST-riders",
+        "summary": "List riders",
+        "tags": ["Riders"],
+        "parameters": [
+          { "name": "limit", "in": "query", "required": false, "schema": { "type": "number" } },
+          { "name": "skip", "in": "query", "required": false, "schema": { "type": "number" } }
+        ],
+        "responses": { "200": { "description": "OK" } }
+      }
+    },
+    "/riders/{id}": {
+      "get": {
+        "operationId": "GET-rider",
+        "summary": "Get a rider by id",
+        "tags": ["Riders"],
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": { "200": { "description": "OK" } }
+      }
+    }
+  }
+}

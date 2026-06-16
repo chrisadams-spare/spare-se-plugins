@@ -1,0 +1,19 @@
+{
+  "name": "spare-platform-mcp",
+  "version": "1.0.0",
+  "description": "Self-contained OpenAPI->MCP server that unifies all Spare public API specs (Core, Analytics, Recurring Jobs, Engage, EAM, and future products) behind the three Spare meta-tools.",
+  "type": "module",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js",
+    "fetch-specs": "node scripts/fetch-specs.mjs",
+    "selftest": "node scripts/selftest.mjs"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.0.0"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "license": "MIT"
+}

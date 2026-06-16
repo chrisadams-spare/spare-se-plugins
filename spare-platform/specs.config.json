@@ -1,0 +1,84 @@
+{
+  "$comment": "Registry of Spare products exposed by this MCP. To add a product: add an entry, run `npm run fetch-specs` (or drop the OAS file in specs/), and set enabled:true. The server merges every enabled spec behind one endpoint_search.",
+  "defaultBaseUrl": "https://api.uat.sparelabs.com",
+  "specs": [
+    {
+      "name": "core",
+      "title": "Core Operations (riders, requests, duties, fleets, services, zones, denials, ...)",
+      "enabled": true,
+      "file": "specs/Open.oas.json",
+      "fallbackFile": "specs/Open.sample.oas.json",
+      "source": {
+        "type": "github",
+        "repo": "sparelabs/spare",
+        "ref": "master",
+        "path": "lib/api-client/src/docs/projects/public/Open.oas.json"
+      }
+    },
+    {
+      "name": "analytics",
+      "title": "Analytics",
+      "enabled": true,
+      "file": "specs/Analytics.oas.json",
+      "source": {
+        "type": "github",
+        "repo": "sparelabs/spare",
+        "ref": "master",
+        "path": "lib/api-client/src/docs/projects/public/Analytics.oas.json"
+      }
+    },
+    {
+      "name": "recurring",
+      "title": "Recurring Jobs",
+      "enabled": true,
+      "file": "specs/RecurringJob.oas.json",
+      "source": {
+        "type": "github",
+        "repo": "sparelabs/spare",
+        "ref": "master",
+        "path": "lib/api-client/src/docs/projects/public/RecurringJob.oas.json"
+      }
+    },
+    {
+      "name": "engage",
+      "title": "Engage (eligibility: cases, case types, assessments, certifications, appointments)",
+      "enabled": true,
+      "file": "specs/Engage.oas.json",
+      "source": {
+        "type": "github",
+        "repo": "sparelabs/spare",
+        "ref": "master",
+        "path": "lib/engage-client/src/Engage.oas.json"
+      }
+    },
+    {
+      "name": "eam",
+      "title": "EAM (Enterprise Asset Management: assets, vehicles, work orders)",
+      "enabled": true,
+      "file": "specs/Eam.oas.json",
+      "note": "EAM operation paths already embed /v1 (e.g. /v1/eam/assets), so its spec server URL is origin-only and basePath resolves to empty. Same api host as the other products.",
+      "source": {
+        "type": "github",
+        "repo": "sparelabs/spare",
+        "ref": "master",
+        "path": "lib/eam-client/src/Eam.oas.json"
+      }
+    },
+    {
+      "name": "fixed-route",
+      "title": "Fixed Route",
+      "enabled": false,
+      "file": "specs/FixedRoute.oas.json",
+      "note": "No public API endpoints yet. Add the OAS source and set enabled:true once available.",
+      "source": { "type": "url", "url": "" }
+    },
+    {
+      "name": "resolve",
+      "title": "Resolve (customer complaints)",
+      "enabled": false,
+      "file": "specs/Resolve.oas.json",
+      "note": "No public API endpoints yet. Add the OAS source and set enabled:true once available.",
+      "source": { "type": "url", "url": "" }
+    }
+  ]
+}

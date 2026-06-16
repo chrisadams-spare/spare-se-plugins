@@ -1,0 +1,97 @@
+// Executes a real HTTP request against the Spare REST API for a resolved operation.
+// Mirrors the contract of the official gateway's endpoint_callByOperationId.
+
+const log = (...a) => console.error("[spare-platform:http]", ...a);
+
+/** Substitute {name} path params; throws if a required one is missing. */
+function buildPath(record, pathParams = {}) {
+  return record.path.replace(/\{([^}]+)\}/g, (_, name) => {
+    const v = pathParams?.[name];
+    if (v === undefined || v === null || v === "") {
+      throw new Error(`Missing required path parameter: "${name}"`);
+    }
+    return encodeURIComponent(String(v));
+  });
+}
+
+/** Serialize query params: arrays repeat the key; objects are JSON-encoded. */
+function buildQuery(query = {}) {
+  const usp = new URLSearchParams();
+  for (const [k, v] of Object.entries(query || {})) {
+    if (v === undefined || v === null) continue;
+    if (Array.isArray(v)) {
+      for (const item of v) usp.append(k, typeof item === "object" ? JSON.stringify(item) : String(item));
+    } else if (typeof v === "object") {
+      usp.append(k, JSON.stringify(v));
+    } else {
+      usp.append(k, String(v));
+    }
+  }
+  const s = usp.toString();
+  return s ? `?${s}` : "";
+}
+
+export async function executeOperation(record, { params = {}, body } = {}, ctx) {
+  const start = Date.now();
+  const telemetry = { operationId: record.operationId, method: record.method, product: record.specName };
+
+  // Read-only guard.
+  if (ctx.readOnly && record.method !== "GET") {
+    return {
+      success: false,
+      error: `Blocked by read-only policy: ${record.method} ${record.operationId}. Unset SPARE_MCP_READONLY to allow writes.`,
+      telemetry: { ...telemetry, blocked: true, duration: Date.now() - start },
+    };
+  }
+
+  let url;
+  try {
+    const pathStr = buildPath(record, params.path || {});
+    const queryStr = buildQuery(params.query || {});
+    url = `${record.baseUrl}${record.basePath}${pathStr}${queryStr}`;
+  } catch (e) {
+    return { success: false, error: e.message, telemetry: { ...telemetry, duration: Date.now() - start } };
+  }
+  telemetry.url = url;
+
+  const headers = {
+    Authorization: `Bearer ${ctx.apiKey}`,
+    "X-API-Key": `Bearer ${ctx.apiKey}`,
+    Accept: "application/json",
+  };
+  const init = { method: record.method, headers };
+  if (body !== undefined && record.method !== "GET" && record.method !== "HEAD") {
+    headers["Content-Type"] = "application/json";
+    init.body = JSON.stringify(body);
+  }
+
+  try {
+    const res = await fetch(url, init);
+    telemetry.statusCode = res.status;
+    telemetry.duration = Date.now() - start;
+
+    const text = await res.text();
+    let data;
+    try {
+      data = text ? JSON.parse(text) : undefined;
+    } catch {
+      data = text;
+    }
+
+    if (!res.ok) {
+      log(`${record.method} ${url} -> ${res.status}`);
+      return {
+        success: false,
+        statusCode: res.status,
+        error: `Request failed with status ${res.status}`,
+        errorDetails: data,
+        telemetry,
+      };
+    }
+    return { success: true, statusCode: res.status, data, telemetry };
+  } catch (e) {
+    telemetry.duration = Date.now() - start;
+    telemetry.error = e.message;
+    return { success: false, error: `Network error: ${e.message}`, telemetry };
+  }
+}
