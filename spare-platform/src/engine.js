@@ -10,19 +10,27 @@ export function initEngine({ requireApiKey = true } = {}) {
   const pluginDir = resolvePluginDir();
   const registry = loadRegistry(pluginDir);
 
-  const globalBaseUrl = (
-    process.env.SPARE_API_BASE_URL ||
-    registry.defaultBaseUrl ||
-    DEFAULT_BASE_URL
-  ).replace(/\/+$/, "");
+  // Sanitize env values: treat blank OR an unexpanded "${VAR}" placeholder as unset.
+  // (Some harnesses pass "${SPARE_API_BASE_URL}" literally when the var isn't defined.)
+  const clean = (v) => {
+    const s = String(v ?? "").trim();
+    return !s || s.includes("${") ? "" : s;
+  };
 
-  const apiKeyRaw = process.env.SPARE_API_KEY || "";
+  let base = clean(process.env.SPARE_API_BASE_URL);
+  if (base && !/^https?:\/\//i.test(base)) base = ""; // not a real URL → fall back
+  const globalBaseUrl = (base || registry.defaultBaseUrl || DEFAULT_BASE_URL).replace(/\/+$/, "");
+
+  const apiKeyRaw = clean(process.env.SPARE_API_KEY);
   const apiKey = apiKeyRaw.startsWith("Bearer ") ? apiKeyRaw.slice(7) : apiKeyRaw;
   if (requireApiKey && !apiKey) {
-    throw new Error("SPARE_API_KEY environment variable is required");
+    throw new Error(
+      "SPARE_API_KEY is not set. Export it in your environment (e.g. `export SPARE_API_KEY=spk_...`) and restart, " +
+        "or set it in the plugin's MCP config. The key is read from the host environment.",
+    );
   }
 
-  const readOnly = String(process.env.SPARE_MCP_READONLY || "").toLowerCase() === "true";
+  const readOnly = clean(process.env.SPARE_MCP_READONLY).toLowerCase() === "true";
 
   const loaded = loadSpecs(registry, pluginDir, globalBaseUrl);
   const index = buildIndex(loaded);

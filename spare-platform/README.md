@@ -27,6 +27,24 @@ This server sidesteps that: it loads the OpenAPI **specs** directly, merges ever
 into one index, and calls the real REST API itself. It works regardless of which product MCPs
 are enabled server-side, and adding a new product is a one-line config change.
 
+## Troubleshooting
+
+**`Failed to parse URL from ${SPARE_API_BASE_URL}/v1/...`** — the MCP env vars weren't set,
+so the harness passed the literal `${SPARE_API_BASE_URL}` placeholder. Fixed in v1.0.1: the
+server now ignores blank/placeholder values and defaults the base URL to UAT. The only var you
+must provide is `SPARE_API_KEY`, read from the host environment:
+
+```bash
+export SPARE_API_KEY=spk_your_key_here
+# optional: export SPARE_API_BASE_URL=https://api.sparelabs.com   # prod; defaults to UAT
+```
+
+Then restart your client (Claude Code / Cowork). In Claude Code the key is read from the shell
+that launched it — add the export to your shell profile to persist it. (The Cowork desktop
+installer prompts for the key via the MCPB manifest instead.)
+
+**`SPARE_API_KEY is not set`** — same fix: export the key and restart.
+
 ## Naming convention (avoiding confusion with `spare-api`)
 
 There are two Spare API plugins, and they should be easy to tell apart:

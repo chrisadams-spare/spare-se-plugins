@@ -5,8 +5,8 @@
     "args": ["${CLAUDE_PLUGIN_ROOT}/index.js"],
     "env": {
       "SPARE_API_KEY": "${SPARE_API_KEY}",
-      "SPARE_API_BASE_URL": "${SPARE_API_BASE_URL}",
-      "SPARE_MCP_READONLY": "${SPARE_MCP_READONLY}"
+      "SPARE_API_BASE_URL": "${SPARE_API_BASE_URL:-https://api.uat.sparelabs.com}",
+      "SPARE_MCP_READONLY": "${SPARE_MCP_READONLY:-}"
     }
   }
 }
