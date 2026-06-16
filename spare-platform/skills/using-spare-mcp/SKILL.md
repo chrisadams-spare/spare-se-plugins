@@ -11,13 +11,22 @@ All interactions with Spare **must** go through the MCP connector (the Spare Pla
 
 ### 1. Always Use the MCP
 
-Every Spare operation — listing data, creating resources, updating configuration — goes through MCP tool calls. The three primary tools are:
+Every Spare operation — listing data, creating resources, updating configuration — goes through MCP tool calls. The tools are:
 
 | Tool | Purpose |
 |------|---------|
+| `set_api_key` | Register a Spare API key for the session (see below) |
 | `endpoint_search` | Find available endpoints by keyword (across all products) |
 | `endpoint_getDoc` | Get full documentation for a specific endpoint |
 | `endpoint_callByOperationId` | Execute an API call against a specific endpoint |
+
+### Providing the API key
+
+`endpoint_search` and `endpoint_getDoc` work with no key. `endpoint_callByOperationId` needs one. The key can come from the server environment (`SPARE_API_KEY`, set at install/launch) OR be provided in the session:
+
+- **If the user pastes or provides an `spk_...` key in chat, immediately call `set_api_key` with it**, then proceed. It's held in memory for the running server only (never written to disk or logged) and overrides any environment key.
+- If a call returns "No Spare API key set", ask the user for their key (or have them set `SPARE_API_KEY`), call `set_api_key`, and retry.
+- Never echo the full key back to the user; never write it to a file.
 
 ### 2. Never Serialize JSON — Pass Real Objects
 
