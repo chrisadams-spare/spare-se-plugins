@@ -70,7 +70,10 @@
       "enabled": false,
       "file": "specs/FixedRoute.oas.json",
       "note": "No public API endpoints yet. Add the OAS source and set enabled:true once available.",
-      "source": { "type": "url", "url": "" }
+      "source": {
+        "type": "url",
+        "url": ""
+      }
     },
     {
       "name": "resolve",
@@ -78,7 +81,32 @@
       "enabled": false,
       "file": "specs/Resolve.oas.json",
       "note": "No public API endpoints yet. Add the OAS source and set enabled:true once available.",
-      "source": { "type": "url", "url": "" }
+      "source": {
+        "type": "url",
+        "url": ""
+      }
+    },
+    {
+      "name": "admin",
+      "title": "Admin / Organizations (UAT-only org enumeration)",
+      "enabled": true,
+      "file": "specs/Admin.oas.json",
+      "baseUrl": "https://api.uat.sparelabs.com",
+      "source": {
+        "type": "manual",
+        "note": "Hand-authored; not in public OAS. baseUrl pinned to UAT so these admin/global org endpoints can only ever hit UAT."
+      }
+    },
+    {
+      "name": "simulations",
+      "title": "Simulations / SimCity (UAT-only)",
+      "enabled": true,
+      "file": "specs/Simulations.oas.json",
+      "baseUrl": "https://api.uat.sparelabs.com",
+      "source": {
+        "type": "manual",
+        "note": "Hand-authored; not in public OAS. baseUrl pinned to UAT so sim create/update can only ever hit UAT."
+      }
     }
   ]
 }

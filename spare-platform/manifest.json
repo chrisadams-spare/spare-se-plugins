@@ -1,7 +1,7 @@
 {
   "manifest_version": "0.2",
   "name": "spare-platform",
-  "version": "1.1.2",
+  "version": "1.2.0",
   "description": "Self-contained OpenAPI->MCP server unifying all Spare public API specs behind the three Spare meta-tools (endpoint_search, endpoint_getDoc, endpoint_callByOperationId).",
   "author": {
     "name": "Spare"
@@ -11,7 +11,9 @@
     "entry_point": "index.js",
     "mcp_config": {
       "command": "node",
-      "args": ["${__dirname}/index.js"],
+      "args": [
+        "${__dirname}/index.js"
+      ],
       "env": {
         "SPARE_API_KEY": "${user_config.SPARE_API_KEY}",
         "SPARE_API_BASE_URL": "${user_config.SPARE_API_BASE_URL}",

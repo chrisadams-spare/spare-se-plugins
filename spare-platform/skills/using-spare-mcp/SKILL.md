@@ -110,3 +110,16 @@ body: { ... }
 | Use `endpoint_search` with `q:` | Guess parameter names |
 | Use `endpoint_getDoc` before calling | Assume shapes/types |
 | Use the MCP for all Spare interactions | Call APIs via curl/fetch directly |
+
+## Organization & simulation endpoints (UAT-scoped)
+
+This connector includes organization-discovery and SimCity simulation endpoints that are not part of Spare's public OAS:
+
+- Organizations: `LIST-organizations`, `GET-organization`, `LIST-global-organizations`, `GET-global-organization`
+- Simulations: `LIST-simulations`, `GET-simulation`, `POST-simulation`, `PATCH-simulation`, `PUT-simulation`
+
+These two spec groups are **pinned to UAT** in `specs.config.json` (per-spec `baseUrl`), so they can only ever hit `api.uat.sparelabs.com` regardless of `SPARE_API_BASE_URL` — they will never touch production. (The other products still honor `SPARE_API_BASE_URL` as before.)
+
+**Confirm every write.** `POST-*`/`PATCH-*`/`PUT-*` (creating an org's content, creating or updating a simulation) change real UAT data. Before any such call: state the org (name + id), the operation, and the payload, get the user's explicit go-ahead, and never batch writes across orgs without confirming each. Treat all `LIST-*`/`GET-*` as read-only discovery.
+
+**Demo-prep flow:** enumerate orgs (`LIST-organizations`) → inspect features (`GET-featureEnablement`) and content (`LIST-riders`/`LIST-vehicles`/...) to gauge fit and staleness → recommend an org → set up only with per-change confirmation. A SimCity sim can take ~24h to be ready, so create it well ahead of the demo.

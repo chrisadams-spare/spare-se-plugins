@@ -1,0 +1,174 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Simulations / SimCity (community-added, UAT-only)",
+    "version": "1.0.0",
+    "description": "Hand-authored slice for the SimCity simulation endpoints (/v1/simcity/simulations) used by the demo-prep workflow. Not part of Spare's public OAS. Host pinned to UAT in specs.config.json. List/Get are read-only discovery; Create/Update are writes and are blocked unless read-only mode is turned off and the change is confirmed. Schemas modeled from a real UAT simulation object; permissive (additionalProperties:true) so the live payload always passes through."
+  },
+  "servers": [
+    { "url": "https://api.uat.sparelabs.com/v1", "description": "UAT only. Host pinned in specs.config.json; this entry exists so basePath resolves to /v1." }
+  ],
+  "tags": [ { "name": "Simulations", "description": "SimCity simulation discovery and setup (UAT)." } ],
+  "paths": {
+    "/simcity/simulations": {
+      "get": {
+        "operationId": "LIST-simulations",
+        "summary": "List simulations for the calling org - UAT only",
+        "description": "Paged list of SimCity simulations. Read-only discovery for picking a demo sim. Use status + enabledUntil as freshness signals.",
+        "tags": ["Simulations"],
+        "parameters": [
+          { "name": "skip", "in": "query", "required": false, "schema": { "type": "integer", "minimum": 0, "default": 0 } },
+          { "name": "limit", "in": "query", "required": false, "schema": { "type": "integer", "minimum": 1, "maximum": 100, "default": 20 } },
+          { "name": "orderBy", "in": "query", "required": false, "description": "e.g. createdAt", "schema": { "type": "string" } },
+          { "name": "orderDirection", "in": "query", "required": false, "schema": { "type": "string", "enum": ["ASC", "DESC"] } }
+        ],
+        "responses": {
+          "200": { "description": "Paged list of simulations.", "content": { "application/json": { "schema": { "type": "object", "additionalProperties": true, "properties": { "total": { "type": "integer" }, "data": { "type": "array", "items": { "$ref": "#/components/schemas/Simulation" } } } } } } },
+          "default": { "description": "Error", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } }
+        }
+      },
+      "post": {
+        "operationId": "POST-simulation",
+        "summary": "Create a simulation - UAT only (WRITE: confirm first)",
+        "description": "Creates a new SimCity simulation. This is a WRITE; it is blocked while read-only mode is on. Confirm the org and config with the user before calling.",
+        "tags": ["Simulations"],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SimulationInput" } } } },
+        "responses": {
+          "200": { "description": "The created simulation.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Simulation" } } } },
+          "201": { "description": "The created simulation.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Simulation" } } } },
+          "default": { "description": "Error", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } }
+        }
+      }
+    },
+    "/simcity/simulations/{id}": {
+      "get": {
+        "operationId": "GET-simulation",
+        "summary": "Retrieve a simulation by id - UAT only",
+        "description": "Fetches a single SimCity simulation (full config). Read-only.",
+        "tags": ["Simulations"],
+        "parameters": [ { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } } ],
+        "responses": {
+          "200": { "description": "The simulation.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Simulation" } } } },
+          "default": { "description": "Error", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } }
+        }
+      },
+      "patch": {
+        "operationId": "PATCH-simulation",
+        "summary": "Update a simulation (partial) - UAT only (WRITE: confirm first)",
+        "description": "Partial update of a SimCity simulation (e.g. flip status to enabled/disabled, change enabledUntil, adjust a service/fleet sim). WRITE; blocked while read-only mode is on. Confirm the specific change with the user first.",
+        "tags": ["Simulations"],
+        "parameters": [ { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } } ],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SimulationInput" } } } },
+        "responses": {
+          "200": { "description": "The updated simulation.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Simulation" } } } },
+          "default": { "description": "Error", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } }
+        }
+      },
+      "put": {
+        "operationId": "PUT-simulation",
+        "summary": "Replace a simulation (full object) - UAT only (WRITE: confirm first)",
+        "description": "Full read-modify-write update: GET the simulation, change fields, send the whole object back. WRITE; blocked while read-only mode is on. Confirm the change with the user first.",
+        "tags": ["Simulations"],
+        "parameters": [ { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } } ],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Simulation" } } } },
+        "responses": {
+          "200": { "description": "The updated simulation.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Simulation" } } } },
+          "default": { "description": "Error", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "GeoPoint": {
+        "type": "object",
+        "additionalProperties": true,
+        "properties": {
+          "type": { "type": "string", "example": "Point" },
+          "coordinates": { "type": "array", "items": { "type": "number" }, "minItems": 2, "maxItems": 2, "description": "[longitude, latitude]" }
+        }
+      },
+      "ServiceSimulation": {
+        "type": "object",
+        "additionalProperties": true,
+        "properties": {
+          "mode": { "type": "string", "example": "manual" },
+          "simulationServiceId": { "type": "string", "format": "uuid" },
+          "enableOverrides": { "type": "boolean" },
+          "nextAvailableRequestsPerDay": { "type": "number" },
+          "leaveAtRequestsPerDay": { "type": "number" },
+          "arriveByRequestsPerDay": { "type": "number" },
+          "requestsDistribution": { "type": "array", "items": { "type": "number" }, "description": "24 hourly weights." },
+          "fastBoardingTimePercentage": { "type": "number" },
+          "slowBoardingTimePercentage": { "type": "number" },
+          "cancellationsPercentageNoShow": { "type": "number" },
+          "cancellationsPercentageSameDay": { "type": "number" },
+          "cancellationsPercentageEarly": { "type": "number" },
+          "misbookingsPercentage": { "type": "number" },
+          "requestAccessibilityFeatureDistribution": { "type": "array", "items": { "type": "object", "additionalProperties": true } }
+        }
+      },
+      "FleetSimulation": {
+        "type": "object",
+        "additionalProperties": true,
+        "properties": {
+          "mode": { "type": "string", "example": "manual" },
+          "simulationFleetId": { "type": "string", "format": "uuid" },
+          "dutiesPerDay": { "type": "number" },
+          "dutyDuration": { "type": "number", "description": "Seconds." },
+          "dutiesDistribution": { "type": "array", "items": { "type": "number" }, "description": "24 hourly weights." },
+          "dutiesDepotLocation": { "$ref": "#/components/schemas/GeoPoint" },
+          "drivingSpeedSlowPercentage": { "type": "number" },
+          "drivingSpeedSlowMultiplier": { "type": "number" },
+          "drivingSpeedFastPercentage": { "type": "number" },
+          "drivingSpeedFastMultiplier": { "type": "number" },
+          "simulateLiveMessages": { "type": "boolean" },
+          "simulatePushToTalk": { "type": "boolean" }
+        }
+      },
+      "Simulation": {
+        "type": "object",
+        "additionalProperties": true,
+        "description": "Full SimCity simulation object (modeled from a real UAT sim).",
+        "properties": {
+          "id": { "type": "string", "format": "uuid" },
+          "organizationId": { "type": "string", "format": "uuid" },
+          "status": { "type": "string", "description": "e.g. enabled / disabled.", "example": "disabled" },
+          "enabledUntil": { "type": "integer", "description": "Unix timestamp the sim stays enabled until." },
+          "simulationType": { "type": "string", "example": "loadTest" },
+          "daysToSchedule": { "type": ["integer", "null"] },
+          "serviceSimulations": { "type": "array", "items": { "$ref": "#/components/schemas/ServiceSimulation" } },
+          "fleetSimulations": { "type": "array", "items": { "$ref": "#/components/schemas/FleetSimulation" } },
+          "pttKeyUpsMeanSeconds": { "type": ["number", "null"] },
+          "pttDriverTextMeanSeconds": { "type": ["number", "null"] },
+          "pttDispatcherTextMeanSeconds": { "type": ["number", "null"] },
+          "pttDispatcherUserId": { "type": ["string", "null"], "format": "uuid" }
+        }
+      },
+      "SimulationInput": {
+        "type": "object",
+        "additionalProperties": true,
+        "description": "Create/partial-update payload. Same shape as Simulation minus server-managed fields (id). Send only the fields you intend to set.",
+        "properties": {
+          "organizationId": { "type": "string", "format": "uuid" },
+          "status": { "type": "string", "example": "disabled" },
+          "enabledUntil": { "type": "integer" },
+          "simulationType": { "type": "string", "example": "loadTest" },
+          "daysToSchedule": { "type": ["integer", "null"] },
+          "serviceSimulations": { "type": "array", "items": { "$ref": "#/components/schemas/ServiceSimulation" } },
+          "fleetSimulations": { "type": "array", "items": { "$ref": "#/components/schemas/FleetSimulation" } },
+          "pttKeyUpsMeanSeconds": { "type": ["number", "null"] },
+          "pttDriverTextMeanSeconds": { "type": ["number", "null"] },
+          "pttDispatcherTextMeanSeconds": { "type": ["number", "null"] },
+          "pttDispatcherUserId": { "type": ["string", "null"], "format": "uuid" }
+        }
+      },
+      "Error": {
+        "type": "object",
+        "additionalProperties": true,
+        "properties": { "name": { "type": "string" }, "message": { "type": "string" }, "metadata": { "type": "object", "additionalProperties": true } },
+        "required": ["name"]
+      }
+    }
+  }
+}

@@ -177,3 +177,7 @@ Fixed Route and Resolve ship as **disabled placeholders** — flip `enabled` to 
 - The server does light request shaping and lets the API be the source of truth for validation
   (the API returns precise 4xx errors, surfaced in the tool result's `errorDetails`).
 - `endpoint_callByOperationId` returns `{ success, statusCode, data | error, errorDetails, telemetry }`.
+
+## Organizations & simulations (UAT-scoped)
+
+Adds organization-discovery (`LIST-organizations`, `GET-organization`, `LIST-global-organizations`, `GET-global-organization`) and SimCity simulation endpoints (`LIST-/GET-/POST-/PATCH-/PUT-simulation`). These two groups are pinned to UAT via a per-spec `baseUrl` in `specs.config.json`, so they only ever call `api.uat.sparelabs.com`; the other products still honor `SPARE_API_BASE_URL`. Writes (sim create/update, org content) should be confirmed before running — see the `using-spare-mcp` skill.

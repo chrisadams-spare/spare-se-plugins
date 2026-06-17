@@ -1,0 +1,364 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Admin / Organizations (community-added, UAT-only)",
+    "version": "1.0.0",
+    "description": "Hand-authored spec slice covering organization enumeration endpoints that are NOT part of Spare's public OAS. Enables a 'scan every org' demo-prep workflow. Follows Core conventions: server '.../v1', LIST-*/GET-* operationIds. The host for these operations is pinned to UAT in specs.config.json (per-spec baseUrl override) so they can NEVER reach production, regardless of SPARE_API_BASE_URL. Response schemas are permissive because the connector returns the raw API payload."
+  },
+  "servers": [
+    {
+      "url": "https://api.uat.sparelabs.com/v1",
+      "description": "UAT only. Host pinned in specs.config.json; this entry exists so basePath resolves to /v1."
+    }
+  ],
+  "tags": [
+    {
+      "name": "Organizations",
+      "description": "Master-org organization discovery (UAT)."
+    }
+  ],
+  "paths": {
+    "/organizations": {
+      "get": {
+        "operationId": "LIST-organizations",
+        "summary": "List organizations visible to the calling (master) org - UAT only",
+        "description": "Returns the paged list of organizations the calling key can see. Used to enumerate UAT sub-orgs for demo selection. Read-only.",
+        "tags": [
+          "Organizations"
+        ],
+        "parameters": [
+          {
+            "name": "skip",
+            "in": "query",
+            "required": false,
+            "description": "Records to skip (pagination offset).",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Max records to return.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          },
+          {
+            "name": "orderBy",
+            "in": "query",
+            "required": false,
+            "description": "Field to sort by, e.g. name or createdAt.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "orderDirection",
+            "in": "query",
+            "required": false,
+            "description": "Sort direction.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "ASC",
+                "DESC"
+              ]
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "description": "Free-text filter on organization name.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Paged list of organizations.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "properties": {
+                    "total": {
+                      "type": "integer"
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Organization"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/organizations/{id}": {
+      "get": {
+        "operationId": "GET-organization",
+        "summary": "Retrieve a single organization by id - UAT only",
+        "description": "Fetches one organization's record (name, status, timezone, flags). Read-only.",
+        "tags": [
+          "Organizations"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Organization UUID.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The organization.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Organization"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/global/organizations": {
+      "get": {
+        "operationId": "LIST-global-organizations",
+        "summary": "Admin: list all organizations across the platform (master org only) - UAT only",
+        "description": "Mirrors the admin console call /v1/global/organizations?isAdmin=true. Returns all orgs the master org can administer. Read-only enumeration. Host pinned to UAT.",
+        "tags": [
+          "Organizations"
+        ],
+        "parameters": [
+          {
+            "name": "isAdmin",
+            "in": "query",
+            "required": false,
+            "description": "Set true to use the admin/global listing as the master org does.",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "skip",
+            "in": "query",
+            "required": false,
+            "description": "Records to skip.",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Max records to return.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          },
+          {
+            "name": "orderBy",
+            "in": "query",
+            "required": false,
+            "description": "Field to sort by.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "orderDirection",
+            "in": "query",
+            "required": false,
+            "description": "Sort direction.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "ASC",
+                "DESC"
+              ]
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "description": "Free-text filter on organization name.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Paged list of organizations (admin scope).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/global/organizations/{id}": {
+      "get": {
+        "operationId": "GET-global-organization",
+        "summary": "Admin: retrieve a single organization by id (master scope) - UAT only",
+        "description": "Mirrors /v1/global/organizations/{id}. Read-only.",
+        "tags": [
+          "Organizations"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The organization.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Organization"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Organization": {
+        "type": "object",
+        "additionalProperties": true,
+        "description": "Permissive shape - actual fields pass through from the API. Common fields listed for discoverability.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Organization UUID."
+          },
+          "name": {
+            "type": "string",
+            "description": "Organization display name (usually the agency name)."
+          },
+          "status": {
+            "type": "string",
+            "description": "Lifecycle status, e.g. active / disabled."
+          },
+          "timezone": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "description": "ISO timestamp the org was created."
+          },
+          "updatedAt": {
+            "type": "string",
+            "description": "ISO timestamp the org was last modified - useful as a staleness signal."
+          },
+          "isTest": {
+            "type": "boolean",
+            "description": "True for test/demo orgs."
+          }
+        }
+      },
+      "Error": {
+        "type": "object",
+        "additionalProperties": true,
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "metadata": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        },
+        "required": [
+          "name"
+        ]
+      }
+    }
+  }
+}
