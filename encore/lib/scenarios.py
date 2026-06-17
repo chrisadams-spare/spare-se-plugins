@@ -96,38 +96,26 @@ def get_scenario(name: str) -> Dict[str, Dict[str, Any]]:
 # ===========================================================================
 FR_SCENARIO_PRESETS: Dict[str, Dict[str, float]] = {
     "conservative": {
-        "optimization_pct_y1":              0.015,   # 1.5% of FR opex
-        "optimization_pct_long_run":        0.025,
-        "dispatch_efficiency_pct_y1":       0.02,    # 2% of FR labor cost
-        "dispatch_efficiency_pct_long_run": 0.04,
+        "fte_equiv_recovered":        0.5,      # 0.5 FTE-equiv capacity returned
+        "deviation_minutes_saved_each": 7.5,    # min/deviation (industry default)
+        "deviation_automation_pct":   0.50,     # 50% of monthly deviations auto-handled
     },
     "midpoint": {
-        "optimization_pct_y1":              0.025,
-        "optimization_pct_long_run":        0.04,
-        "dispatch_efficiency_pct_y1":       0.03,
-        "dispatch_efficiency_pct_long_run": 0.06,
+        "fte_equiv_recovered":        0.75,
+        "deviation_minutes_saved_each": 7.5,
+        "deviation_automation_pct":   0.70,
     },
     "optimistic": {
-        "optimization_pct_y1":              0.035,
-        "optimization_pct_long_run":        0.06,
-        "dispatch_efficiency_pct_y1":       0.05,
-        "dispatch_efficiency_pct_long_run": 0.10,
+        "fte_equiv_recovered":        1.0,
+        "deviation_minutes_saved_each": 7.5,
+        "deviation_automation_pct":   0.85,
     },
 }
 
 EAM_SCENARIO_PRESETS: Dict[str, Dict[str, float]] = {
-    "conservative": {
-        "maintenance_efficiency_pct_y1":       0.03,
-        "maintenance_efficiency_pct_long_run": 0.05,
-    },
-    "midpoint": {
-        "maintenance_efficiency_pct_y1":       0.05,
-        "maintenance_efficiency_pct_long_run": 0.08,
-    },
-    "optimistic": {
-        "maintenance_efficiency_pct_y1":       0.07,
-        "maintenance_efficiency_pct_long_run": 0.12,
-    },
+    "conservative": {"efficiency_pct_y1": 0.04, "efficiency_pct_long_run": 0.06},
+    "midpoint":     {"efficiency_pct_y1": 0.07, "efficiency_pct_long_run": 0.10},
+    "optimistic":   {"efficiency_pct_y1": 0.10, "efficiency_pct_long_run": 0.14},
 }
 
 

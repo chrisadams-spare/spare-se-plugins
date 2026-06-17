@@ -102,28 +102,40 @@ def _status_to_dict(s: FieldStatus) -> Dict[str, Any]:
 
 
 def _is_field_in_scope(spec, profile: Dict[str, Any]) -> bool:
-    """v1.1.0: scope check. Fields in optional pillars (fixed_route, eam,
-    microtransit, call_center) are only classified when the agency has
-    that pillar in scope. Otherwise they're treated as N/A and excluded
-    from the severity gate entirely.
+    """v1.1.1 scope check. Fields in optional pillars (fixed_route, eam,
+    microtransit) are only classified when the agency has that pillar in
+    scope. Otherwise they're treated as N/A and excluded from the
+    severity gate entirely.
+
+    The "in scope" signal is any one of:
+      - top-level `fixed_route` block present                 (FR)
+      - `modules.fixed_route: true`                           (FR)
+      - top-level `eam` block present                         (EAM)
+      - `modules.eam: true`                                   (EAM)
+      - top-level `operational.microtransit` block, or
+        agency.service_types includes 'microtransit'          (commingling)
+
+    The 'modules' group itself is always classified (it's how the SE
+    declares scope).
 
     Returns True if the field should be classified normally; False if it
-    should be skipped (the field doesn't apply to this profile).
+    should be skipped.
     """
     op = profile.get("operational") or {}
+    modules = profile.get("modules") or {}
+
+    if spec.group == "modules":
+        return True
 
     if spec.group == "fixed_route":
-        # FR fields only in scope when the FR block is present.
-        return bool(op.get("fixed_route"))
+        return bool(profile.get("fixed_route") or modules.get("fixed_route")
+                    or op.get("fixed_route"))     # back-compat for v1.1.0 paths
     if spec.group == "eam":
-        return bool(op.get("eam"))
+        return bool(profile.get("eam") or modules.get("eam")
+                    or op.get("eam"))             # back-compat for v1.1.0 paths
     if spec.group == "microtransit":
         return bool(op.get("microtransit") or
                     "microtransit" in ((profile.get("agency") or {}).get("service_types") or []))
-    if spec.group == "call_center":
-        # Call-center fields are only in scope when FR is in scope (the
-        # system-wide-vs-DR-only question only matters in multi-modal mode).
-        return bool(op.get("fixed_route"))
     return True
 
 
@@ -214,6 +226,12 @@ def apply_minor_defaults(profile: Dict[str, Any]) -> List[str]:
     """For every minor-severity field with a fallback_default that's missing
     from the profile, write the default value and record the sourcing.
 
+    v1.1.1: respects the same scope check as `classify` -- minor defaults
+    for fields in optional pillars (FR, EAM) are NOT written unless that
+    pillar is in scope for the profile. Otherwise writing the default
+    would create the pillar block out of nothing, triggering downstream
+    classification of every field in that group.
+
     Returns the list of field names that received a default. Idempotent.
     """
     applied: List[str] = []
@@ -221,6 +239,8 @@ def apply_minor_defaults(profile: Dict[str, Any]) -> List[str]:
 
     for spec in field_schema.by_severity("minor"):
         if spec.fallback_default is None:
+            continue
+        if not _is_field_in_scope(spec, profile):
             continue
         if field_schema.has_path(profile, spec.name):
             continue

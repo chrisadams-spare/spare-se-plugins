@@ -95,18 +95,32 @@ Old schemas auto-migrate on load.
 
 **Narrative tag catalog** (`lib/narrative.py::TAGS_LABELS`): `cost_savings` (Cost savings / right-sizing), `productivity` (Productivity / PPVH improvement), `rider_experience` (Rider experience), `modernization` (Platform modernization), `partnership` (Long-term partnership), `compliance` (Compliance / ADA). When tags are populated, the lever table and "Where Spare Stands Apart" bullets reorder so the top of each section serves the primary tag first.
 
-## Multi-modal scope (v1.1.0+)
+## Multi-modal scope (v1.1.1+)
 
-The engine produces a single combined ROI deliverable spanning up to three pillars:
+The engine produces a single combined ROI deliverable spanning up to three modules. Modules are gated by `modules.fixed_route` / `modules.eam` flags (or by presence of the top-level `fixed_route` / `eam` block). DR-only profiles render identically to pre-v1.1.
 
 - **Demand Response** (paratransit) — the historical default. Five levers: optimization, self-serve rider app, AI Voice, commingling, open-fleet overflow.
-- **Fixed Route** — service-design / optimization on FR opex and dispatch/supervisor time recovery on FR labor cost. AI Voice deflection is computed once on the combined call-center volume (when `operational.call_center.scope: system_wide`) so FR "where's-my-bus" calls don't double-count against the DR AI Voice lever. Inputs: `operational.fixed_route.{annual_vrh, cost_per_vrh, current_otp_pct, driver_count, supervisor_count}`.
-- **EAM (Fleet Maintenance)** — percent-reduction on annual maintenance spend (preventive scheduling, parts-inventory optimization, downtime reduction) plus retirement of the incumbent EAM platform license cost. Inputs: `operational.eam.{annual_maintenance_spend, fleet_size, incumbent_license_cost}`.
-- **Extras** — deal-specific line items captured at intake: `extras.software_retiring`, `extras.on_prem_server_annual_cost`, `extras.dispatch_headcount_reduction`, `extras.other_savings`. Each flows in as a verbatim line item (no scenario ramp on retirements; 50% Y1 ramp on headcount).
+- **Fixed Route** — supervisor/dispatch capacity recovery + route-deviation automation. Inputs (top-level `fixed_route.*`):
+  - `annual_revenue_hours` (critical)
+  - `cost_per_revenue_hour` (important, benchmark $130/RH when absent)
+  - `current_otp_pct` (important)
+  - `annual_ridership` (minor)
+  - `route_deviations_per_month` (important, benchmark 300/mo when absent)
+  - `call_center_is_systemwide` (important, defaults true)
+  
+  Two sub-levers: (1) **supervisor + dispatch capacity recovery** valued as FTE-equivalent (0.5 / 0.75 / 1.0 at Conservative / Midpoint / Optimistic) × the loaded dispatcher rate, framed as **capacity returned to operations, not headcount reduction** (agencies are short-staffed and a layoff framing is wrong); (2) **route-deviation automation** = `deviations/mo × 12 × minutes_each × automation_pct × dispatcher_per_minute`. Defaults: 7.5 min/deviation, 50/70/85% automated. AI Voice deflection is NOT modeled here — when `call_center_is_systemwide=true`, the DR AI Voice lever already runs on the combined call volume in `operational.annual_call_volume`. Double-counting is prevented.
+- **EAM (Fleet Maintenance)** — `annual_maintenance_spend × efficiency_pct` (uptime/PM-compliance/reactive-repair reduction, NOT labor) + incumbent license retirement. Inputs (top-level `eam.*`):
+  - `annual_maintenance_spend` (critical)
+  - `fleet_size` (important)
+  - `incumbent_license_cost` (important)
+  - `efficiency_pct` (minor; scalar or `{conservative, midpoint, optimistic}` dict; benchmark 4/7/10%)
+- **Extras** — `extras.software_retiring` (list of `{name, annual_cost}`), `extras.on_prem_server_annual_cost`, `extras.dispatch_headcount_reduction` (`{fte_count, loaded_cost_per_fte}`), `extras.other_savings`. Each flows in as a verbatim line item (no scenario ramp on retirements; 50% Y1 ramp on headcount). Software retirements pair naturally with the EAM/RouteMatch/DS-tool consolidation narrative.
 
-Each pillar contributes $0 when its input block is absent, so DR-only profiles render identically to pre-v1.1. When FR or EAM is in scope, the cover title flips to "Multi-Modal Software Simulation," the cover badge lists the modes, and the report adds an "Additional Pillars" section with per-pillar scenario tables (Conservative / Midpoint / Optimistic) plus a verbatim line-item table for extras.
+Out of scope (rendered as RFP-spec / compliance notes, **never as $**): automated stop announcements (ABSA), automatic passenger counter (APC) hardware, head-sign automation. These are capital / compliance, not opex.
 
-The severity gate scopes its checks per pillar: FR critical fields (annual_vrh, cost_per_vrh) only block render when the FR block is present in the profile; same for EAM (annual_maintenance_spend, fleet_size). DR-only profiles never hit FR/EAM gates.
+When FR or EAM is in scope, the cover title flips to "Multi-Modal Software Simulation," the cover badge lists the modules, and the report adds an "Additional Pillars" section with per-module scenario tables (Conservative / Midpoint / Optimistic) plus a verbatim line-item table for extras.
+
+The severity gate scopes its checks per module: FR critical fields only block render when the FR module is in scope; same for EAM. DR-only profiles never hit FR/EAM gates.
 
 ## Pre-onsite vs post-onsite renders
 
@@ -178,7 +192,8 @@ The canonical PDF template (`report_template.py`), the brand-style guide, the AP
 
 | Version | Highlights |
 |---------|------------|
-| 1.1.0   | Multi-modal scope. New Fixed Route + EAM pillars and an `extras` line-item channel for software retirements, on-prem servers, dispatch headcount reductions, and other SE-captured savings. Severity gate scopes per-pillar (FR/EAM only block render when those blocks are in scope). Multi-modal cover + section structure. BRTA archetype added to golden masters. |
+| 1.1.1   | Schema reworked to match SE intake patterns: top-level `fixed_route.*`, `eam.*`, `modules.*` blocks (v1.1.0 nested-under-operational paths still accepted for back-compat). FR lever model rewritten: supervisor/dispatch FTE-equivalent capacity recovery (0.5/0.75/1.0 at C/M/O, framed as capacity returned NOT headcount reduction) + route-deviation automation (`deviations/mo × 12 × minutes_each × automation_pct × dispatcher_per_minute`). EAM efficiency now reads `eam.efficiency_pct` from the profile (scalar or per-scenario dict). Engine version string bumped to 1.1.1. Plugin description rewritten to name FR + EAM as first-class modules. `apply_minor_defaults` respects pillar scope so DR-only profiles never get FR/EAM defaults written. Acceptance: BRTA midpoint Y1 lands $487K against ~$243K DR-only baseline; software_retiring delta verified at exactly $130K. |
+| 1.1.0   | Multi-modal scope (first cut). New Fixed Route + EAM pillars and `extras` line-item channel. Severity gate scopes per-pillar. Multi-modal cover + section structure. BRTA archetype added to golden masters. |
 | 1.0.1   | Closed three pre-onsite leaks in the financial ROI: AI Voice "Where Spare Stands Apart" bullet, post-launch support paragraph referencing "the companion What We Learned," and reinvestment-narrative "Throughout the onsite" line. All flex on `onsite_completed` now. Onsite flag accepts `metadata.onsite_completed`, `discovery.onsite_completed`, or `discovery.mode: onsite`. |
 | 1.0.0   | Documentation pass + companion-plugin chain documented. Plugin declared stable. |
 | 0.16.0  | Narrative-driven lever ordering. `strategic.narrative.seed` + `strategic.narrative.tags` reorder the lever table and "Where Spare Stands Apart" bullets. |

@@ -168,9 +168,8 @@ ARCHETYPES = {
     },
 
     "brta_multimodal": {
-        # v1.1.0 archetype: multi-modal scope (DR + FR + EAM + extras).
-        # Hits all three new pillars and verifies the cover/title flex to
-        # multi-modal phrasing.
+        # v1.1.1 archetype: top-level fixed_route + eam + modules blocks,
+        # multi-modal cover, extras line items flowing into totals.
         "agency": {
             "name":          "Berkshire Regional Transit Authority",
             "short_name":    "BRTA",
@@ -185,32 +184,33 @@ ARCHETYPES = {
             "annual_call_volume":    24000,
             "cost_per_vehicle_hour": 73.33,
             "cost_per_call":         5,
-            "fixed_route": {
-                "annual_vrh":      48750,
-                "cost_per_vrh":    130,
-                "current_otp_pct": 77.2,
-            },
-            "eam": {
-                "annual_maintenance_spend": 376741,
-                "fleet_size":               30,
-                "incumbent_license_cost":   40000,
-                "retire_incumbent_license": True,
-            },
-            "call_center": {"scope": "system_wide"},
+            "current_otp_pct":       91,
+        },
+        "modules":     {"fixed_route": True, "eam": True},
+        "fixed_route": {
+            "annual_revenue_hours":       48750,
+            "current_otp_pct":            77.2,
+            "route_deviations_per_month": 450,
+            "call_center_is_systemwide":  True,
+        },
+        "eam": {
+            "annual_maintenance_spend": 800000,
+            "efficiency_pct":           0.07,
+        },
+        "extras": {
+            "software_retiring": [
+                {"name": "RouteMatch",      "annual_cost": 90000},
+                {"name": "RTA Fleet 360",   "annual_cost": 25000},
+                {"name": "AVL / real-time", "annual_cost": 15000},
+            ],
         },
         "strategic": {
             "competitor": "RideCo",
             "incumbent_software_stack": [
                 {"software": "RouteMatch",    "role": "DR + FR scheduling/dispatch",
-                 "deployment": "On-premises"},
+                 "deployment": "On-prem"},
                 {"software": "RTA Fleet 360", "role": "EAM / fleet maintenance",
-                 "deployment": "On-premises"},
-            ],
-        },
-        "extras": {
-            "software_retiring": [
-                {"name": "RouteMatch",    "annual_cost": 85000},
-                {"name": "RTA Fleet 360", "annual_cost": 40000},
+                 "deployment": "On-prem"},
             ],
         },
         "metadata": {"onsite_completed": False},

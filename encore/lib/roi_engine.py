@@ -109,30 +109,32 @@ def calculate(
         paratransit_cost_per_vh=cost_per_vehicle_hour,
     )
 
-    # v1.1.0 pillars: Fixed Route, EAM, Extras. Each contributes $0 when its
+    # v1.1.1 pillars: Fixed Route, EAM, Extras. Each contributes $0 when its
     # input block is absent so DR-only profiles render identically.
-    fr_in    = fixed_route or {}
-    eam_in   = eam or {}
-    fr_l     = fr_levers  or {}
-    eam_l    = eam_levers or {}
+    fr_in  = fixed_route or {}
+    eam_in = eam or {}
+    fr_l   = fr_levers  or {}
+    eam_l  = eam_levers or {}
     fr_result = _compute_fixed_route(
-        annual_vrh=float(fr_in.get("annual_vrh") or 0),
-        cost_per_vrh=float(fr_in.get("cost_per_vrh") or 0),
-        driver_count=float(fr_in.get("driver_count") or 0),
-        supervisor_count=float(fr_in.get("supervisor_count") or 0),
-        loaded_cost_per_fte=float(fr_in.get("loaded_cost_per_fte") or 95000),
-        optimization_pct_y1=float(fr_l.get("optimization_pct_y1") or 0),
-        optimization_pct_long_run=float(fr_l.get("optimization_pct_long_run") or 0),
-        dispatch_efficiency_pct_y1=float(fr_l.get("dispatch_efficiency_pct_y1") or 0),
-        dispatch_efficiency_pct_long_run=float(fr_l.get("dispatch_efficiency_pct_long_run") or 0),
+        annual_revenue_hours=float(fr_in.get("annual_revenue_hours")
+                                   or fr_in.get("annual_vrh") or 0),
+        cost_per_revenue_hour=float(fr_in.get("cost_per_revenue_hour")
+                                    or fr_in.get("cost_per_vrh") or 0),
+        route_deviations_per_month=float(fr_in.get("route_deviations_per_month") or 0),
+        loaded_dispatcher_rate=float(fr_in.get("loaded_dispatcher_rate") or 95000),
+        fte_equiv_recovered=float(fr_l.get("fte_equiv_recovered") or 0),
+        deviation_minutes_saved_each=float(
+            fr_l.get("deviation_minutes_saved_each") or 7.5),
+        deviation_automation_pct=float(fr_l.get("deviation_automation_pct") or 0),
+        call_center_is_systemwide=bool(fr_in.get("call_center_is_systemwide", True)),
     )
     eam_result = _compute_eam(
         annual_maintenance_spend=float(eam_in.get("annual_maintenance_spend") or 0),
         fleet_size=int(eam_in.get("fleet_size") or 0),
         incumbent_license_cost=float(eam_in.get("incumbent_license_cost") or 0),
         retire_incumbent_license=bool(eam_in.get("retire_incumbent_license", True)),
-        maintenance_efficiency_pct_y1=float(eam_l.get("maintenance_efficiency_pct_y1") or 0),
-        maintenance_efficiency_pct_long_run=float(eam_l.get("maintenance_efficiency_pct_long_run") or 0),
+        efficiency_pct_y1=float(eam_l.get("efficiency_pct_y1") or 0),
+        efficiency_pct_long_run=float(eam_l.get("efficiency_pct_long_run") or 0),
     )
     extras_result = _compute_extras(extras)
 
@@ -509,78 +511,116 @@ RAMP_EAM             = 0.70    # EAM efficiency takes longer to materialize
 
 # -- Fixed Route -------------------------------------------------------------
 
+# Default FTE-equivalents recovered by Spare's FR dispatch/supervisor
+# automation, per scenario. These are framed as CAPACITY RETURNED to
+# operations, NOT headcount reduction -- agencies are short-staffed and a
+# layoff framing is wrong and politically toxic.
+FR_FTE_EQUIV_RECOVERED = {
+    "conservative": 0.5,
+    "midpoint":     0.75,
+    "optimistic":   1.0,
+}
+
+# Default per-deviation minutes saved when route-deviation handling is
+# automated (auto-pushed detours, driver-tablet maps, real-time recovery).
+FR_DEFAULT_MINUTES_PER_DEVIATION = 7.5
+
+# Default per-scenario route-deviation automation rate. The fraction of
+# the monthly deviation volume the platform automates end-to-end without
+# dispatcher intervention.
+FR_DEVIATION_AUTOMATION_PCT = {
+    "conservative": 0.50,
+    "midpoint":     0.70,
+    "optimistic":   0.85,
+}
+
+
 def _compute_fixed_route(
     *,
-    annual_vrh: float = 0,
-    cost_per_vrh: float = 0,
-    driver_count: float = 0,
-    supervisor_count: float = 0,
-    loaded_cost_per_fte: float = 95000,
-    optimization_pct_y1: float = 0,
-    optimization_pct_long_run: float = 0,
-    dispatch_efficiency_pct_y1: float = 0,
-    dispatch_efficiency_pct_long_run: float = 0,
+    annual_revenue_hours: float = 0,
+    cost_per_revenue_hour: float = 0,
+    route_deviations_per_month: float = 0,
+    loaded_dispatcher_rate: float = 95000,
+    fte_equiv_recovered: float = 0,
+    deviation_minutes_saved_each: float = FR_DEFAULT_MINUTES_PER_DEVIATION,
+    deviation_automation_pct: float = 0,
+    call_center_is_systemwide: bool = True,
 ) -> Dict[str, Any]:
-    """Fixed Route pillar. Two sub-levers:
+    """Fixed Route pillar (v1.1.1). Two sub-levers, both framed as
+    capacity returned to operations (NOT headcount reduction):
 
-      1. Service-design / optimization on FR VRH. Modest by default
-         (FR ops are tighter than DR), tunable via scenario presets.
-      2. Dispatch + supervisor time recovery. Percent of labor cost
-         freed by automating routine dispatch tasks (driver assignment,
-         schedule adjustments, real-time recovery).
+      1. Supervisor + dispatch capacity recovery.
+         FTE-equivalent freed by automating live vehicle/driver swaps,
+         auto-pushed detours, driver-tablet maps. Defaults 0.5 / 0.75 /
+         1.0 FTE-equiv at Conservative / Midpoint / Optimistic, valued at
+         the loaded dispatcher rate. SE-confirmable at intake.
 
-    AI Voice deflection is NOT modeled here. When the call center is
-    system-wide (FR+DR), the DR ai_voice lever already runs on the
-    combined call volume; double-counting would inflate the figure.
-    When the call center is DR-only, FR call deflection isn't available
-    today, so no contribution either way.
+      2. Route-deviation automation.
+         deviations_per_month * 12 * minutes_saved_each * automation_pct
+         * (loaded_dispatcher_rate / annual_dispatcher_minutes).
+
+    AI Voice deflection is NOT modeled here. When call_center_is_systemwide
+    is True, the DR ai_voice lever already runs on the combined call volume
+    in operational.annual_call_volume -- double-counting would inflate the
+    figure. When the call center is DR-only, FR call deflection isn't
+    available today either way.
     """
-    if not annual_vrh or not cost_per_vrh:
+    if not annual_revenue_hours:
         return {
             "year1": 0,
             "long_run": 0,
             "applicable": False,
             "breakdown": {"reason": (
-                "Fixed Route requires annual_vrh and cost_per_vrh. "
-                "Add operational.fixed_route.{annual_vrh, cost_per_vrh} "
-                "to the profile to enable."
+                "Fixed Route requires fixed_route.annual_revenue_hours. "
+                "Set the field (or set modules.fixed_route=false to skip)."
             )},
         }
 
-    annual_opex   = annual_vrh * cost_per_vrh
-    fr_labor_cost = (driver_count + supervisor_count) * loaded_cost_per_fte
+    # Lever 1: capacity returned, valued at the loaded dispatcher rate.
+    capacity_value_long_run = float(fte_equiv_recovered or 0) * float(loaded_dispatcher_rate)
+    # Y1 ramps at 0.8: hiring/onboarding new responsibilities, deploying tooling.
+    capacity_value_year1 = capacity_value_long_run * 0.8
 
-    opt_y1 = annual_opex * (optimization_pct_y1 or 0)
-    opt_lr = annual_opex * (optimization_pct_long_run or 0)
+    # Lever 2: route-deviation automation.
+    # Convert dispatcher hourly value from annual loaded rate (assume 2080 hrs/yr).
+    dispatcher_per_minute = (float(loaded_dispatcher_rate) / 2080.0) / 60.0
+    annual_deviations = float(route_deviations_per_month or 0) * 12.0
+    deviation_minutes_recovered = (annual_deviations
+                                   * float(deviation_minutes_saved_each)
+                                   * float(deviation_automation_pct or 0))
+    deviation_value_long_run = deviation_minutes_recovered * dispatcher_per_minute
+    deviation_value_year1    = deviation_value_long_run * 0.8
 
-    disp_y1 = fr_labor_cost * (dispatch_efficiency_pct_y1 or 0)
-    disp_lr = fr_labor_cost * (dispatch_efficiency_pct_long_run or 0)
-
-    year1    = opt_y1 + disp_y1
-    long_run = opt_lr + disp_lr
+    year1    = capacity_value_year1    + deviation_value_year1
+    long_run = capacity_value_long_run + deviation_value_long_run
 
     return {
         "year1":      year1,
         "long_run":   long_run,
         "applicable": True,
         "breakdown": {
-            "annual_vrh":                       annual_vrh,
-            "cost_per_vrh":                     cost_per_vrh,
-            "annual_opex":                      annual_opex,
-            "fr_labor_cost":                    fr_labor_cost,
-            "optimization_pct_y1":              optimization_pct_y1,
-            "optimization_pct_long_run":        optimization_pct_long_run,
-            "optimization_y1_savings":          opt_y1,
-            "optimization_long_run_savings":    opt_lr,
-            "dispatch_efficiency_pct_y1":       dispatch_efficiency_pct_y1,
-            "dispatch_efficiency_pct_long_run": dispatch_efficiency_pct_long_run,
-            "dispatch_y1_savings":              disp_y1,
-            "dispatch_long_run_savings":        disp_lr,
+            "annual_revenue_hours":         annual_revenue_hours,
+            "cost_per_revenue_hour":        cost_per_revenue_hour,
+            "annual_opex":                  annual_revenue_hours * (cost_per_revenue_hour or 0),
+            "loaded_dispatcher_rate":       loaded_dispatcher_rate,
+            "fte_equiv_recovered":          fte_equiv_recovered,
+            "capacity_value_year1":         capacity_value_year1,
+            "capacity_value_long_run":      capacity_value_long_run,
+            "route_deviations_per_month":   route_deviations_per_month,
+            "deviation_minutes_saved_each": deviation_minutes_saved_each,
+            "deviation_automation_pct":     deviation_automation_pct,
+            "deviation_minutes_recovered":  deviation_minutes_recovered,
+            "deviation_value_year1":        deviation_value_year1,
+            "deviation_value_long_run":     deviation_value_long_run,
+            "call_center_is_systemwide":    call_center_is_systemwide,
             "note": (
-                "Year-1 = (annual_opex x optimization_pct_y1) + "
-                "(fr_labor_cost x dispatch_efficiency_pct_y1). "
-                "AI Voice deflection is modeled once in the DR ai_voice lever "
-                "against the combined system-wide call volume; not double-counted here."
+                "Capacity recovered (FTE-equiv x loaded_dispatcher_rate) + "
+                "route-deviation automation. Framed as capacity returned to "
+                "operations, NOT headcount reduction -- the agency keeps the "
+                "people, the platform does the routine dispatch work. "
+                "AI Voice deflection is computed once on combined system-wide "
+                "call volume in the DR ai_voice lever when "
+                "call_center_is_systemwide is True; not double-counted here."
             ),
         },
     }
@@ -593,22 +633,24 @@ def _compute_eam(
     annual_maintenance_spend: float = 0,
     fleet_size: int = 0,
     incumbent_license_cost: float = 0,
-    maintenance_efficiency_pct_y1: float = 0,
-    maintenance_efficiency_pct_long_run: float = 0,
+    efficiency_pct_y1: float = 0,
+    efficiency_pct_long_run: float = 0,
     retire_incumbent_license: bool = True,
 ) -> Dict[str, Any]:
-    """EAM (Enterprise Asset Management) pillar. Two sub-levers:
+    """EAM (fleet maintenance) pillar (v1.1.1). Two sub-levers:
 
-      1. Maintenance efficiency: percent reduction on annual maintenance
-         spend from preventive scheduling, parts-inventory optimization,
-         and downtime reduction. Default Y1 3-5%, long-run 5-10%.
-      2. License retirement: incumbent EAM license cost (e.g., RTA Fleet
-         360, Maximus) retired when Spare's EAM module replaces it. Folds
-         into the platform-consolidation argument alongside the DR
-         platform retirement.
+      1. Maintenance efficiency: annual_maintenance_spend x efficiency_pct.
+         Value comes from uptime / PM-compliance / reactive-repair
+         reduction -- NOT labor. The maintenance team is often tiny and
+         a labor-savings framing is wrong.
+      2. License retirement: incumbent EAM license cost (RTA Fleet 360,
+         Maximus, etc.) retired when Spare's EAM module replaces it.
+         Folds into the platform-consolidation narrative.
 
-    Skipped (applicable=False) if annual_maintenance_spend is 0 or if
-    the agency hasn't indicated they want EAM in scope.
+    The efficiency_pct values come from the profile's eam.efficiency_pct
+    field (scalar or per-scenario dict). When absent, the field's
+    fallback_default (4% / 7% / 10%) is used. The CALLER is responsible
+    for picking the right per-scenario percentages and passing them in.
     """
     if not annual_maintenance_spend:
         return {
@@ -616,17 +658,18 @@ def _compute_eam(
             "long_run": 0,
             "applicable": False,
             "breakdown": {"reason": (
-                "EAM requires operational.eam.annual_maintenance_spend "
-                "to enable. Anchor from NTD vehicle maintenance + an "
-                "estimate for FR maintenance when both modes are in scope."
+                "EAM requires eam.annual_maintenance_spend to enable. "
+                "Anchor from NTD vehicle maintenance + an estimate for "
+                "FR maintenance when both modes are in scope. Or set "
+                "modules.eam=false to skip the pillar."
             )},
         }
 
-    eff_y1 = annual_maintenance_spend * (maintenance_efficiency_pct_y1 or 0)
-    eff_lr = annual_maintenance_spend * (maintenance_efficiency_pct_long_run or 0)
+    eff_y1 = annual_maintenance_spend * (efficiency_pct_y1 or 0)
+    eff_lr = annual_maintenance_spend * (efficiency_pct_long_run or 0)
 
     license_y1 = float(incumbent_license_cost or 0) if retire_incumbent_license else 0
-    license_lr = license_y1                                # retired = full-year savings
+    license_lr = license_y1
 
     year1    = eff_y1 * RAMP_EAM + license_y1
     long_run = eff_lr + license_lr
@@ -636,21 +679,22 @@ def _compute_eam(
         "long_run":   long_run,
         "applicable": True,
         "breakdown": {
-            "annual_maintenance_spend":          annual_maintenance_spend,
-            "fleet_size":                        fleet_size,
-            "incumbent_license_cost":            incumbent_license_cost,
-            "retire_incumbent_license":          retire_incumbent_license,
-            "maintenance_efficiency_pct_y1":     maintenance_efficiency_pct_y1,
-            "maintenance_efficiency_pct_long_run": maintenance_efficiency_pct_long_run,
-            "efficiency_y1_savings_full":        eff_y1,
-            "efficiency_y1_savings_ramped":      eff_y1 * RAMP_EAM,
-            "efficiency_long_run_savings":       eff_lr,
-            "license_y1_savings":                license_y1,
-            "license_long_run_savings":          license_lr,
+            "annual_maintenance_spend":  annual_maintenance_spend,
+            "fleet_size":                fleet_size,
+            "incumbent_license_cost":    incumbent_license_cost,
+            "retire_incumbent_license":  retire_incumbent_license,
+            "efficiency_pct_y1":         efficiency_pct_y1,
+            "efficiency_pct_long_run":   efficiency_pct_long_run,
+            "efficiency_y1_savings_full":   eff_y1,
+            "efficiency_y1_savings_ramped": eff_y1 * RAMP_EAM,
+            "efficiency_long_run_savings":  eff_lr,
+            "license_y1_savings":           license_y1,
+            "license_long_run_savings":     license_lr,
             "note": (
-                "Year-1 = (annual_maintenance_spend x efficiency_pct_y1 x "
-                f"{RAMP_EAM}) + license_retirement. Long-run replaces the "
-                "Y1 ramp with the long-run efficiency percent."
+                f"Year-1 = (annual_maintenance_spend x efficiency_pct x "
+                f"{RAMP_EAM} ramp) + license_retirement. Long-run drops "
+                "the ramp. Value is uptime / PM-compliance / reactive-"
+                "repair reduction, NOT labor reduction."
             ),
         },
     }

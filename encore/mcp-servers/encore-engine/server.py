@@ -133,7 +133,7 @@ _LEVER_PROSE_POST_ONSITE = {
 # MCP wire helpers
 # ---------------------------------------------------------------------------
 _PROTOCOL_VERSION = "2024-11-05"
-_SERVER_INFO = {"name": "encore-engine", "version": "0.11.0"}
+_SERVER_INFO = {"name": "encore-engine", "version": "1.1.1"}
 
 
 def _log(msg: str) -> None:
@@ -457,11 +457,31 @@ def _generate_roi_pdf(args: dict[str, Any]) -> dict[str, Any]:
                     levers[lever][key] = by_scenario
         return levers
 
-    # v1.1.0 pillars: pull FR / EAM / extras blocks from the profile and
-    # pass them through to the engine. When absent, they contribute $0.
-    fr_block     = op.get("fixed_route") or {}
-    eam_block    = op.get("eam") or {}
+    # v1.1.1 pillars: pull FR / EAM / extras blocks from the profile.
+    # Schema is top-level (fixed_route.*, eam.*, extras.*) per the BRTA
+    # fixture; v1.1.0 nested-under-operational paths still accepted as
+    # back-compat. The modules.* flags are read by the severity layer
+    # to scope per-pillar critical gating.
+    fr_block     = profile.get("fixed_route") or op.get("fixed_route") or {}
+    eam_block    = profile.get("eam") or op.get("eam") or {}
     extras_block = profile.get("extras") or {}
+
+    # The EAM efficiency_pct field can be (a) scalar, applied to all
+    # scenarios; (b) a dict {conservative, midpoint, optimistic}; or
+    # (c) absent, in which case the scenario preset's defaults fire.
+    def _eam_levers_for(sc: str) -> dict:
+        levers = (scenarios_mod.get_eam_scenario(sc)
+                  if hasattr(scenarios_mod, "get_eam_scenario") else {})
+        eff = (eam_block or {}).get("efficiency_pct")
+        if isinstance(eff, dict):
+            v = eff.get(sc)
+            if v is not None:
+                levers["efficiency_pct_y1"]        = float(v)
+                levers["efficiency_pct_long_run"]  = float(v)
+        elif isinstance(eff, (int, float)):
+            levers["efficiency_pct_y1"]        = float(eff)
+            levers["efficiency_pct_long_run"]  = float(eff)
+        return levers
 
     try:
         results = {
@@ -480,8 +500,7 @@ def _generate_roi_pdf(args: dict[str, Any]) -> dict[str, Any]:
                 extras=extras_block,
                 fr_levers=(scenarios_mod.get_fr_scenario(sc)
                            if hasattr(scenarios_mod, "get_fr_scenario") else {}),
-                eam_levers=(scenarios_mod.get_eam_scenario(sc)
-                            if hasattr(scenarios_mod, "get_eam_scenario") else {}),
+                eam_levers=_eam_levers_for(sc),
             )
             for sc in ("conservative", "midpoint", "optimistic")
         }

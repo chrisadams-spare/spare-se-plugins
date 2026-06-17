@@ -1,6 +1,7 @@
-"""Field schema registry for encore v0.13+.
+"""Field schema registry (encore v1.1.1).
 
-Single source of truth for every profile field the engine consumes:
+Single source of truth for every profile field the engine consumes,
+including the v1.1.x multi-modal pillars (Fixed Route, EAM, modules.*).
 - severity (critical / important / minor)
 - where to find it (ingest paths, NTD field name, web-fetch patterns)
 - fallback default (only for minor-severity fields)
@@ -393,92 +394,106 @@ REGISTRY: List[FieldSpec] = [
         group="microtransit",
     ),
 
-    # === FIXED ROUTE (v1.1.0; only classified when in scope) ===
-    # The severity layer scopes these: a profile with no operational.fixed_route
-    # block treats them as N/A. When the block is present, annual_vrh +
-    # cost_per_vrh are critical to render the FR pillar; the rest are
-    # important / minor.
+    # === FIXED ROUTE (v1.1.1; top-level fixed_route.* paths) ===
+    # The severity layer scopes these: a profile with no fixed_route block
+    # AND no modules.fixed_route flag treats them as N/A.
     FieldSpec(
-        name="operational.fixed_route.annual_vrh",
-        label="Fixed Route annual vehicle revenue hours",
+        name="fixed_route.annual_revenue_hours",
+        label="Fixed Route annual revenue hours",
         severity="critical",
         type="float",
-        unit="VRH/yr",
+        unit="RH/yr",
         source_paths=[
             SourcePath("ntd", {"field": "annual_vehicle_revenue_hours", "mode": "MB"}),
             SourcePath("ntd", {"field": "annual_vehicle_revenue_hours", "mode": "FB"}),
         ],
-        appendix_text="Annual vehicle revenue hours on the fixed-route service.",
-        prompt=("Ask the agency for their annual fixed-route vehicle revenue "
-                "hours for the most recent full fiscal year. Pull from NTD "
-                "modes MB (motorbus) or FB (ferry) if the agency reports."),
+        appendix_text="Annual revenue hours on the fixed-route service.",
+        prompt=("Ask the agency for their annual fixed-route revenue hours "
+                "for the most recent full fiscal year. Pull from NTD modes "
+                "MB (motorbus) or FB (ferry) when the agency reports."),
         group="fixed_route",
     ),
     FieldSpec(
-        name="operational.fixed_route.cost_per_vrh",
-        label="Fixed Route cost per VRH",
-        severity="critical",
+        name="fixed_route.cost_per_revenue_hour",
+        label="Fixed Route cost per revenue hour",
+        severity="important",
         type="float",
-        unit="USD/VRH",
+        unit="USD/RH",
         source_paths=[
             SourcePath("ntd", {"field": "operating_cost_per_vrh", "mode": "MB"}),
         ],
-        appendix_text="Blended cost per vehicle revenue hour for fixed-route service.",
-        prompt=("Ask the agency for their fully-loaded fixed-route cost per "
-                "vehicle revenue hour (driver wages + benefits + fuel + "
-                "maintenance allocation). Typical range is $110-$160 / VRH."),
+        fallback_default=130.0,
+        fallback_source_note=("Benchmark*: industry default $130 / revenue hour "
+                              "(fully-loaded, includes driver, fuel, maintenance "
+                              "allocation). Asterisked in the Data Sources table."),
+        appendix_text="Fully-loaded cost per fixed-route revenue hour.",
+        prompt=("Ask the agency for their fully-loaded FR cost per revenue "
+                "hour (driver wages + benefits + fuel + maintenance "
+                "allocation). Typical range is $110 to $160 / RH."),
         group="fixed_route",
     ),
     FieldSpec(
-        name="operational.fixed_route.current_otp_pct",
+        name="fixed_route.current_otp_pct",
         label="Fixed Route on-time performance",
         severity="important",
         type="float",
         unit="%",
         appendix_text="Published fixed-route OTP percentage.",
-        prompt=("Ask the agency for their published fixed-route OTP "
-                "percentage and the time window it's measured against "
-                "(typical: -1 to 5 minutes)."),
+        prompt=("Ask the agency for their published fixed-route OTP and "
+                "the window it's measured against (typical: -1 to +5 min)."),
         group="fixed_route",
     ),
     FieldSpec(
-        name="operational.fixed_route.driver_count",
-        label="Fixed Route driver count",
+        name="fixed_route.annual_ridership",
+        label="Fixed Route annual ridership",
         severity="minor",
         type="int",
-        unit="FTE",
-        appendix_text="Headcount of fixed-route operators.",
+        unit="trips/yr",
+        source_paths=[
+            SourcePath("ntd", {"field": "annual_passenger_trips", "mode": "MB"}),
+        ],
+        appendix_text="Annual unlinked passenger trips on the fixed-route service.",
         group="fixed_route",
     ),
     FieldSpec(
-        name="operational.fixed_route.supervisor_count",
-        label="Fixed Route supervisor count",
-        severity="minor",
-        type="int",
-        unit="FTE",
-        appendix_text="Headcount of dispatch and street supervisors.",
-        group="fixed_route",
-    ),
-
-    # === CALL CENTER SCOPE (v1.1.0) ===
-    FieldSpec(
-        name="operational.call_center.scope",
-        label="Call center scope",
+        name="fixed_route.route_deviations_per_month",
+        label="Route deviations per month",
         severity="important",
-        type="str",
-        appendix_text=("Is the agency's call center system-wide (handles "
-                       "both FR and DR inbound) or DR-only? Drives whether "
-                       "FR contributes to the AI Voice / self-serve pool."),
-        prompt=("Ask the agency: does the call center field both fixed-"
-                "route and paratransit inbound calls, or only paratransit? "
-                "Set operational.call_center.scope to 'system_wide' or "
-                "'dr_only'."),
-        group="call_center",
+        type="int",
+        unit="deviations/mo",
+        fallback_default=300,
+        fallback_source_note=("Benchmark*: industry default ~300 deviations / month "
+                              "for a mid-sized FR operation. Asterisked in Data Sources."),
+        appendix_text=("Number of manual route deviations a month (detours, "
+                       "supervisor-pushed schedule edits, real-time recovery)."),
+        prompt=("Ask the agency how many route deviations / month they "
+                "currently handle manually (detours, supervisor-pushed "
+                "schedule edits, real-time recovery actions). Each one "
+                "is ~7.5 min of dispatcher time today; Spare automates "
+                "the routine ones."),
+        group="fixed_route",
+    ),
+    FieldSpec(
+        name="fixed_route.call_center_is_systemwide",
+        label="Call center is system-wide",
+        severity="important",
+        type="bool",
+        fallback_default=True,
+        fallback_source_note=("Benchmark*: most multi-modal agencies run a single "
+                              "call center across FR and DR. Asterisked."),
+        appendix_text=("True when the call center fields both FR and DR "
+                       "inbound. When true, AI Voice deflection is computed "
+                       "once against operational.annual_call_volume (combined) "
+                       "and NOT double-counted as a separate FR line item."),
+        prompt=("Ask the agency: does the call center handle both fixed-"
+                "route and paratransit inbound, or only paratransit? Set "
+                "fixed_route.call_center_is_systemwide accordingly."),
+        group="fixed_route",
     ),
 
-    # === EAM (v1.1.0; only classified when in scope) ===
+    # === EAM (v1.1.1; top-level eam.* paths) ===
     FieldSpec(
-        name="operational.eam.annual_maintenance_spend",
+        name="eam.annual_maintenance_spend",
         label="Annual fleet maintenance spend",
         severity="critical",
         type="float",
@@ -486,36 +501,72 @@ REGISTRY: List[FieldSpec] = [
         source_paths=[
             SourcePath("ntd", {"field": "vehicle_maintenance_expense", "mode": "DR"}),
         ],
-        appendix_text="Annual fleet maintenance spend (DR + FR combined when both in scope).",
-        prompt=("Ask the agency for their total annual fleet maintenance "
-                "spend (parts + labor + outsourced repairs). Anchor partially "
-                "from NTD vehicle maintenance expense for DR; ask for FR "
+        appendix_text="Annual fleet maintenance spend (parts + labor + outsourced).",
+        prompt=("Ask the agency for total annual fleet maintenance spend "
+                "(parts, labor, outsourced repairs). Anchor partially from "
+                "NTD vehicle maintenance expense for DR; ask for FR "
                 "maintenance separately when both modes are in scope."),
         group="eam",
     ),
     FieldSpec(
-        name="operational.eam.fleet_size",
+        name="eam.fleet_size",
         label="Fleet size",
-        severity="critical",
+        severity="important",
         type="int",
         unit="vehicles",
-        appendix_text="Total fleet under maintenance (DR + FR combined).",
-        prompt=("Ask the agency for their total fleet size under the "
-                "maintenance program (DR + FR combined)."),
+        appendix_text="Total fleet under the maintenance program.",
+        prompt=("Ask the agency for total fleet size under their maintenance "
+                "program (DR + FR combined when both modes are in scope)."),
         group="eam",
     ),
     FieldSpec(
-        name="operational.eam.incumbent_license_cost",
+        name="eam.incumbent_license_cost",
         label="Incumbent EAM license cost",
         severity="important",
         type="float",
         unit="USD/yr",
-        appendix_text="Annual license cost for the incumbent EAM platform.",
-        prompt=("Ask the agency for the annual license cost of their "
-                "current EAM platform (RTA Fleet 360, Maximus, etc.). "
-                "Folds into the platform-consolidation argument when Spare's "
-                "EAM module replaces it."),
+        appendix_text="Annual license cost of the incumbent EAM platform.",
+        prompt=("Ask the agency for the annual license cost of their current "
+                "EAM platform (RTA Fleet 360, Maximus, etc.). Folds into the "
+                "platform-consolidation argument when retired."),
         group="eam",
+    ),
+    FieldSpec(
+        name="eam.efficiency_pct",
+        label="EAM efficiency assumption",
+        severity="minor",
+        type="dict",                       # accepts scalar or {cons,mid,opt} dict
+        unit="%",
+        fallback_default={"conservative": 0.04, "midpoint": 0.07, "optimistic": 0.10},
+        fallback_source_note=("Benchmark*: 4 / 7 / 10 percent reduction in annual "
+                              "maintenance spend at Conservative / Midpoint / "
+                              "Optimistic. Asterisked in Data Sources."),
+        appendix_text=("Percent reduction on annual maintenance spend, "
+                       "framed as uptime / PM-compliance / reactive-repair "
+                       "reduction (not labor)."),
+        group="eam",
+    ),
+
+    # === MODULES (v1.1.1) — gating flags ===
+    FieldSpec(
+        name="modules.fixed_route",
+        label="Fixed Route module in scope",
+        severity="minor",
+        type="bool",
+        fallback_default=False,
+        appendix_text=("Boolean gate. When true (or fixed_route block is "
+                       "present), the FR pillar is computed and rendered."),
+        group="modules",
+    ),
+    FieldSpec(
+        name="modules.eam",
+        label="EAM module in scope",
+        severity="minor",
+        type="bool",
+        fallback_default=False,
+        appendix_text=("Boolean gate. When true (or eam block is present), "
+                       "the EAM pillar is computed and rendered."),
+        group="modules",
     ),
 ]
 
