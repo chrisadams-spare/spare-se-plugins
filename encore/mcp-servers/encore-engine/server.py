@@ -457,6 +457,12 @@ def _generate_roi_pdf(args: dict[str, Any]) -> dict[str, Any]:
                     levers[lever][key] = by_scenario
         return levers
 
+    # v1.1.0 pillars: pull FR / EAM / extras blocks from the profile and
+    # pass them through to the engine. When absent, they contribute $0.
+    fr_block     = op.get("fixed_route") or {}
+    eam_block    = op.get("eam") or {}
+    extras_block = profile.get("extras") or {}
+
     try:
         results = {
             sc: roi_engine.calculate(
@@ -469,6 +475,13 @@ def _generate_roi_pdf(args: dict[str, Any]) -> dict[str, Any]:
                 service_types=service_types,
                 microtransit=microtransit or None,
                 levers=_scenario_levers(sc),
+                fixed_route=fr_block,
+                eam=eam_block,
+                extras=extras_block,
+                fr_levers=(scenarios_mod.get_fr_scenario(sc)
+                           if hasattr(scenarios_mod, "get_fr_scenario") else {}),
+                eam_levers=(scenarios_mod.get_eam_scenario(sc)
+                            if hasattr(scenarios_mod, "get_eam_scenario") else {}),
             )
             for sc in ("conservative", "midpoint", "optimistic")
         }
@@ -877,10 +890,26 @@ def _build_canonical_report(tmpl, out_path, agency_name, short_name, agency, op,
     cum_mid_5y  = sum(project_yearly(mid['year1'],  mid['long_run']))
     cum_opt_5y  = sum(project_yearly(opt['year1'],  opt['long_run']))
 
+    # v1.1.0: detect which pillars are in scope so the cover + title can
+    # reflect the actual modes included. DR is always in scope; FR + EAM
+    # appear only when their input blocks are present in the profile.
+    _mid_pillars  = results["midpoint"].get("pillars") or {}
+    _fr_in_scope  = bool((_mid_pillars.get("fixed_route") or {}).get("applicable"))
+    _eam_in_scope = bool((_mid_pillars.get("eam") or {}).get("applicable"))
+    _modes_in_scope = ["Paratransit"]
+    if _fr_in_scope:  _modes_in_scope.append("Fixed Route")
+    if _eam_in_scope: _modes_in_scope.append("Fleet Maintenance")
+    if len(_modes_in_scope) == 1:
+        _modes_phrase = "paratransit operations"
+        _doc_title    = "Paratransit Software Simulation"
+    else:
+        _modes_phrase = " + ".join([m.lower() for m in _modes_in_scope])
+        _doc_title    = "Multi-Modal Software Simulation"
+
     doc, elements = tmpl.create_document(
         out_path,
         agency_name=short_name,
-        doc_title="Paratransit Software Simulation",
+        doc_title=_doc_title,
         doc_date=doc_date,
     )
 
@@ -892,8 +921,8 @@ def _build_canonical_report(tmpl, out_path, agency_name, short_name, agency, op,
     elements.extend(tmpl.build_cover_page(
         agency_name=agency_name,
         title="Simulation &\nROI Analysis",
-        response_tag="Multi-Scenario ROI Analysis",
-        subtitle=f"How Spare modernizes paratransit operations at {short_name}",
+        response_tag=f"Multi-Scenario ROI Analysis  |  Scope: {' + '.join(_modes_in_scope)}",
+        subtitle=f"How Spare modernizes {_modes_phrase} at {short_name}",
         date_str=doc_date,
         # Cover shows only the Year-1 savings range. The full scenario detail
         # (Long-Run + 5-Year per scenario) lives in the Section 1 Scenario
@@ -1091,6 +1120,120 @@ def _build_canonical_report(tmpl, out_path, agency_name, short_name, agency, op,
     # removed here in v0.13.x because it duplicated the formal assumptions
     # table in Section 11. The single-sentence note about what stays flat is
     # implicit in the lever table above; the detailed knobs live in Section 11.
+
+    # ====================================================================
+    # v1.1.0: multi-modal pillars (Fixed Route + EAM + Extras)
+    # ====================================================================
+    # The DR lever table above is the demand-response chunk of the
+    # projection. When the profile includes fixed_route, eam, or extras
+    # blocks, each adds its own subsection here. When all three are
+    # absent (DR-only profile), this whole block renders nothing and the
+    # report reads identically to pre-v1.1.
+    mid_pillars = results["midpoint"].get("pillars") or {}
+    fr_pillar   = mid_pillars.get("fixed_route") or {}
+    eam_pillar  = mid_pillars.get("eam") or {}
+    extras_pillar = mid_pillars.get("extras") or {}
+
+    any_pillar = (fr_pillar.get("applicable") or eam_pillar.get("applicable")
+                  or extras_pillar.get("applicable"))
+
+    if any_pillar:
+        elements.append(Spacer(1, 12))
+        elements.append(tmpl.section_heading("Additional Pillars", level=2))
+        elements.append(tmpl.body_text(
+            "Beyond the demand-response levers, the projection includes additional "
+            f"pillars in scope for {short_name}. Each pillar adds Year-1 and Long-Run "
+            "savings on top of the DR figures above. The combined-scenario summary in "
+            "Section 1 already includes these contributions."
+        ))
+        elements.append(Spacer(1, 10))
+
+    # -- Fixed Route subsection ------------------------------------------
+    if fr_pillar.get("applicable"):
+        fr_cons = (results["conservative"]["pillars"]["fixed_route"])
+        fr_mid  = fr_pillar
+        fr_opt  = (results["optimistic"]["pillars"]["fixed_route"])
+        elements.append(tmpl.section_heading("Fixed Route", level=2))
+        elements.append(tmpl.body_text(
+            "Service-design / optimization improvements on the fixed-route operating "
+            "base, plus dispatch and supervisor time recovery. AI Voice deflection is "
+            "modeled once on the combined system-wide call volume in the demand-response "
+            f"section above; it is not double-counted here."
+        ))
+        bd = fr_mid.get("breakdown") or {}
+        elements.extend(tmpl.build_data_table(
+            headers=["Scenario", "Year-1 Savings", "Long-Run Annual"],
+            rows=[
+                ["Conservative", fmt_usd(fr_cons["year1"]), fmt_usd(fr_cons["long_run"])],
+                ["Midpoint",     fmt_usd(fr_mid["year1"]),  fmt_usd(fr_mid["long_run"])],
+                ["Optimistic",   fmt_usd(fr_opt["year1"]),  fmt_usd(fr_opt["long_run"])],
+            ],
+            col_widths=[2.0 * 72, 2.0 * 72, 2.0 * 72],
+            caption=(f"Fixed Route pillar. Annual VRH: {fmt_int(bd.get('annual_vrh', 0))}; "
+                     f"cost/VRH: {fmt_usd(bd.get('cost_per_vrh', 0), 2)}."),
+            table_num=7,
+            bold_first_col=True,
+            highlight_rows=[1],
+        ))
+        elements.append(Spacer(1, 12))
+
+    # -- EAM subsection --------------------------------------------------
+    if eam_pillar.get("applicable"):
+        eam_cons = (results["conservative"]["pillars"]["eam"])
+        eam_mid  = eam_pillar
+        eam_opt  = (results["optimistic"]["pillars"]["eam"])
+        elements.append(tmpl.section_heading("Fleet Maintenance (EAM)", level=2))
+        elements.append(tmpl.body_text(
+            "Two-bucket value model: percent-reduction on annual fleet maintenance spend "
+            "from preventive scheduling, parts-inventory optimization, and downtime "
+            "reduction; plus retirement of the incumbent EAM platform license cost. "
+            "Spare's EAM module replaces the standalone incumbent and folds the asset-"
+            "management workflow into the same platform that runs the operations side."
+        ))
+        bd = eam_mid.get("breakdown") or {}
+        elements.extend(tmpl.build_data_table(
+            headers=["Scenario", "Year-1 Savings", "Long-Run Annual"],
+            rows=[
+                ["Conservative", fmt_usd(eam_cons["year1"]), fmt_usd(eam_cons["long_run"])],
+                ["Midpoint",     fmt_usd(eam_mid["year1"]),  fmt_usd(eam_mid["long_run"])],
+                ["Optimistic",   fmt_usd(eam_opt["year1"]),  fmt_usd(eam_opt["long_run"])],
+            ],
+            col_widths=[2.0 * 72, 2.0 * 72, 2.0 * 72],
+            caption=(f"EAM pillar. Annual maintenance spend: "
+                     f"{fmt_usd(bd.get('annual_maintenance_spend', 0))}; "
+                     f"fleet size: {fmt_int(bd.get('fleet_size', 0))} vehicles; "
+                     f"incumbent license retired: {fmt_usd(bd.get('incumbent_license_cost', 0))}/yr."),
+            table_num=8,
+            bold_first_col=True,
+            highlight_rows=[1],
+        ))
+        elements.append(Spacer(1, 12))
+
+    # -- Extras subsection -----------------------------------------------
+    if extras_pillar.get("applicable"):
+        elements.append(tmpl.section_heading("Additional Savings", level=2))
+        elements.append(tmpl.body_text(
+            "Deal-specific line items the SE confirmed with the agency during intake. "
+            "These flow in verbatim (no scenario ramp, no escalation) and add to "
+            "every scenario equally."
+        ))
+        line_items = (extras_pillar.get("breakdown") or {}).get("line_items") or []
+        elements.extend(tmpl.build_data_table(
+            headers=["Line item", "Year-1", "Long-Run"],
+            rows=[[
+                li["label"],
+                fmt_usd(li["year1"]),
+                fmt_usd(li["long_run"]),
+            ] for li in line_items],
+            col_widths=[3.7 * 72, 1.2 * 72, 1.2 * 72],
+            caption=("Additional savings line items captured at intake. "
+                     "Sum: " + fmt_usd(extras_pillar["year1"]) + " Year-1; "
+                     + fmt_usd(extras_pillar["long_run"]) + " long-run."),
+            table_num=9,
+            bold_first_col=False,
+        ))
+        elements.append(Spacer(1, 12))
+
     elements.append(PageBreak())
 
     # ============================ SECTION 3: WORKING WITH SPARE ============================

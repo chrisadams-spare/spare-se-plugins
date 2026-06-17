@@ -95,6 +95,19 @@ Old schemas auto-migrate on load.
 
 **Narrative tag catalog** (`lib/narrative.py::TAGS_LABELS`): `cost_savings` (Cost savings / right-sizing), `productivity` (Productivity / PPVH improvement), `rider_experience` (Rider experience), `modernization` (Platform modernization), `partnership` (Long-term partnership), `compliance` (Compliance / ADA). When tags are populated, the lever table and "Where Spare Stands Apart" bullets reorder so the top of each section serves the primary tag first.
 
+## Multi-modal scope (v1.1.0+)
+
+The engine produces a single combined ROI deliverable spanning up to three pillars:
+
+- **Demand Response** (paratransit) — the historical default. Five levers: optimization, self-serve rider app, AI Voice, commingling, open-fleet overflow.
+- **Fixed Route** — service-design / optimization on FR opex and dispatch/supervisor time recovery on FR labor cost. AI Voice deflection is computed once on the combined call-center volume (when `operational.call_center.scope: system_wide`) so FR "where's-my-bus" calls don't double-count against the DR AI Voice lever. Inputs: `operational.fixed_route.{annual_vrh, cost_per_vrh, current_otp_pct, driver_count, supervisor_count}`.
+- **EAM (Fleet Maintenance)** — percent-reduction on annual maintenance spend (preventive scheduling, parts-inventory optimization, downtime reduction) plus retirement of the incumbent EAM platform license cost. Inputs: `operational.eam.{annual_maintenance_spend, fleet_size, incumbent_license_cost}`.
+- **Extras** — deal-specific line items captured at intake: `extras.software_retiring`, `extras.on_prem_server_annual_cost`, `extras.dispatch_headcount_reduction`, `extras.other_savings`. Each flows in as a verbatim line item (no scenario ramp on retirements; 50% Y1 ramp on headcount).
+
+Each pillar contributes $0 when its input block is absent, so DR-only profiles render identically to pre-v1.1. When FR or EAM is in scope, the cover title flips to "Multi-Modal Software Simulation," the cover badge lists the modes, and the report adds an "Additional Pillars" section with per-pillar scenario tables (Conservative / Midpoint / Optimistic) plus a verbatim line-item table for extras.
+
+The severity gate scopes its checks per pillar: FR critical fields (annual_vrh, cost_per_vrh) only block render when the FR block is present in the profile; same for EAM (annual_maintenance_spend, fleet_size). DR-only profiles never hit FR/EAM gates.
+
 ## Pre-onsite vs post-onsite renders
 
 The same prospect profile produces two visually consistent but narratively different ROI reports depending on `metadata.onsite_completed`:
@@ -165,6 +178,8 @@ The canonical PDF template (`report_template.py`), the brand-style guide, the AP
 
 | Version | Highlights |
 |---------|------------|
+| 1.1.0   | Multi-modal scope. New Fixed Route + EAM pillars and an `extras` line-item channel for software retirements, on-prem servers, dispatch headcount reductions, and other SE-captured savings. Severity gate scopes per-pillar (FR/EAM only block render when those blocks are in scope). Multi-modal cover + section structure. BRTA archetype added to golden masters. |
+| 1.0.1   | Closed three pre-onsite leaks in the financial ROI: AI Voice "Where Spare Stands Apart" bullet, post-launch support paragraph referencing "the companion What We Learned," and reinvestment-narrative "Throughout the onsite" line. All flex on `onsite_completed` now. Onsite flag accepts `metadata.onsite_completed`, `discovery.onsite_completed`, or `discovery.mode: onsite`. |
 | 1.0.0   | Documentation pass + companion-plugin chain documented. Plugin declared stable. |
 | 0.16.0  | Narrative-driven lever ordering. `strategic.narrative.seed` + `strategic.narrative.tags` reorder the lever table and "Where Spare Stands Apart" bullets. |
 | 0.15.5  | Golden-master smoke tests for 5 archetypal agencies. |

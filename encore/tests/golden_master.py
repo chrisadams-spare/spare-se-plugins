@@ -167,6 +167,55 @@ ARCHETYPES = {
         "metadata": {"onsite_completed": False},
     },
 
+    "brta_multimodal": {
+        # v1.1.0 archetype: multi-modal scope (DR + FR + EAM + extras).
+        # Hits all three new pillars and verifies the cover/title flex to
+        # multi-modal phrasing.
+        "agency": {
+            "name":          "Berkshire Regional Transit Authority",
+            "short_name":    "BRTA",
+            "ntd_id":        "10007",
+            "city":          "Pittsfield",
+            "state":         "MA",
+            "service_types": ["paratransit", "fixed_route"],
+        },
+        "operational": {
+            "annual_ridership":      37204,
+            "annual_vehicle_hours":  27374,
+            "annual_call_volume":    24000,
+            "cost_per_vehicle_hour": 73.33,
+            "cost_per_call":         5,
+            "fixed_route": {
+                "annual_vrh":      48750,
+                "cost_per_vrh":    130,
+                "current_otp_pct": 77.2,
+            },
+            "eam": {
+                "annual_maintenance_spend": 376741,
+                "fleet_size":               30,
+                "incumbent_license_cost":   40000,
+                "retire_incumbent_license": True,
+            },
+            "call_center": {"scope": "system_wide"},
+        },
+        "strategic": {
+            "competitor": "RideCo",
+            "incumbent_software_stack": [
+                {"software": "RouteMatch",    "role": "DR + FR scheduling/dispatch",
+                 "deployment": "On-premises"},
+                {"software": "RTA Fleet 360", "role": "EAM / fleet maintenance",
+                 "deployment": "On-premises"},
+            ],
+        },
+        "extras": {
+            "software_retiring": [
+                {"name": "RouteMatch",    "annual_cost": 85000},
+                {"name": "RTA Fleet 360", "annual_cost": 40000},
+            ],
+        },
+        "metadata": {"onsite_completed": False},
+    },
+
     "cdta_pre": {
         # CDTA shape but onsite_completed=False, no observations. Used to
         # verify the same agency data renders correctly in the pre-onsite
@@ -240,6 +289,15 @@ INVARIANTS = {
         ("not post-onsite header",  _no_term("What We Heard")),
         # SE observations should NOT appear since onsite_completed=False
         ("no leaked SE observations", _no_term("Scheduler runs 2.5 hours")),
+    ],
+    "brta_multimodal": [
+        ("agency name present",     _has_term("BRTA")),
+        ("multi-modal cover",       _has_term("Multi-Modal")),
+        ("Fixed Route section",     _has_term("Fixed Route")),
+        ("EAM section",             _has_term("Fleet Maintenance (EAM)")),
+        ("Additional Savings",      _has_term("Additional Savings")),
+        ("no leaked CDTA",          _no_term("CDTA")),
+        ("no onsite leak",          _no_term("Throughout the onsite")),
     ],
 }
 

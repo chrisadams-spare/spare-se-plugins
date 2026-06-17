@@ -89,3 +89,59 @@ def get_scenario(name: str) -> Dict[str, Dict[str, Any]]:
         )
     # Deep-ish copy so callers can mutate without affecting presets
     return {k: dict(v) for k, v in SCENARIO_PRESETS[name].items()}
+
+
+# ===========================================================================
+# v1.1.0: Fixed Route + EAM lever presets per scenario
+# ===========================================================================
+FR_SCENARIO_PRESETS: Dict[str, Dict[str, float]] = {
+    "conservative": {
+        "optimization_pct_y1":              0.015,   # 1.5% of FR opex
+        "optimization_pct_long_run":        0.025,
+        "dispatch_efficiency_pct_y1":       0.02,    # 2% of FR labor cost
+        "dispatch_efficiency_pct_long_run": 0.04,
+    },
+    "midpoint": {
+        "optimization_pct_y1":              0.025,
+        "optimization_pct_long_run":        0.04,
+        "dispatch_efficiency_pct_y1":       0.03,
+        "dispatch_efficiency_pct_long_run": 0.06,
+    },
+    "optimistic": {
+        "optimization_pct_y1":              0.035,
+        "optimization_pct_long_run":        0.06,
+        "dispatch_efficiency_pct_y1":       0.05,
+        "dispatch_efficiency_pct_long_run": 0.10,
+    },
+}
+
+EAM_SCENARIO_PRESETS: Dict[str, Dict[str, float]] = {
+    "conservative": {
+        "maintenance_efficiency_pct_y1":       0.03,
+        "maintenance_efficiency_pct_long_run": 0.05,
+    },
+    "midpoint": {
+        "maintenance_efficiency_pct_y1":       0.05,
+        "maintenance_efficiency_pct_long_run": 0.08,
+    },
+    "optimistic": {
+        "maintenance_efficiency_pct_y1":       0.07,
+        "maintenance_efficiency_pct_long_run": 0.12,
+    },
+}
+
+
+def get_fr_scenario(name: str) -> Dict[str, float]:
+    """Return the Fixed Route lever preset dict for a scenario."""
+    name = (name or "").lower()
+    if name not in FR_SCENARIO_PRESETS:
+        raise ValueError(f"Unknown FR scenario {name!r}")
+    return dict(FR_SCENARIO_PRESETS[name])
+
+
+def get_eam_scenario(name: str) -> Dict[str, float]:
+    """Return the EAM lever preset dict for a scenario."""
+    name = (name or "").lower()
+    if name not in EAM_SCENARIO_PRESETS:
+        raise ValueError(f"Unknown EAM scenario {name!r}")
+    return dict(EAM_SCENARIO_PRESETS[name])

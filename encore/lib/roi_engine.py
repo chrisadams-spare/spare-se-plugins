@@ -50,6 +50,13 @@ def calculate(
     service_types: Optional[List[str]] = None,
     microtransit: Optional[Dict[str, Any]] = None,
     levers: Dict[str, Dict[str, Any]],
+    # v1.1.0 multi-modal pillars. Each is optional; absent blocks
+    # contribute $0 and old DR-only profiles render identically.
+    fixed_route: Optional[Dict[str, Any]] = None,
+    eam:         Optional[Dict[str, Any]] = None,
+    extras:      Optional[Dict[str, Any]] = None,
+    fr_levers:   Optional[Dict[str, Any]] = None,
+    eam_levers:  Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     """Compute the full ROI calculation locally. Returns the same shape DS
     tool's /api/v1/levers/calculate endpoint returns.
@@ -102,18 +109,52 @@ def calculate(
         paratransit_cost_per_vh=cost_per_vehicle_hour,
     )
 
-    total_year1 = opt["year1"] + ss["year1"] + ai["year1"] + cm["year1"] + of["year1"]
+    # v1.1.0 pillars: Fixed Route, EAM, Extras. Each contributes $0 when its
+    # input block is absent so DR-only profiles render identically.
+    fr_in    = fixed_route or {}
+    eam_in   = eam or {}
+    fr_l     = fr_levers  or {}
+    eam_l    = eam_levers or {}
+    fr_result = _compute_fixed_route(
+        annual_vrh=float(fr_in.get("annual_vrh") or 0),
+        cost_per_vrh=float(fr_in.get("cost_per_vrh") or 0),
+        driver_count=float(fr_in.get("driver_count") or 0),
+        supervisor_count=float(fr_in.get("supervisor_count") or 0),
+        loaded_cost_per_fte=float(fr_in.get("loaded_cost_per_fte") or 95000),
+        optimization_pct_y1=float(fr_l.get("optimization_pct_y1") or 0),
+        optimization_pct_long_run=float(fr_l.get("optimization_pct_long_run") or 0),
+        dispatch_efficiency_pct_y1=float(fr_l.get("dispatch_efficiency_pct_y1") or 0),
+        dispatch_efficiency_pct_long_run=float(fr_l.get("dispatch_efficiency_pct_long_run") or 0),
+    )
+    eam_result = _compute_eam(
+        annual_maintenance_spend=float(eam_in.get("annual_maintenance_spend") or 0),
+        fleet_size=int(eam_in.get("fleet_size") or 0),
+        incumbent_license_cost=float(eam_in.get("incumbent_license_cost") or 0),
+        retire_incumbent_license=bool(eam_in.get("retire_incumbent_license", True)),
+        maintenance_efficiency_pct_y1=float(eam_l.get("maintenance_efficiency_pct_y1") or 0),
+        maintenance_efficiency_pct_long_run=float(eam_l.get("maintenance_efficiency_pct_long_run") or 0),
+    )
+    extras_result = _compute_extras(extras)
+
+    total_year1 = (opt["year1"] + ss["year1"] + ai["year1"] + cm["year1"] + of["year1"]
+                   + fr_result["year1"] + eam_result["year1"] + extras_result["year1"])
     total_long_run = (
         opt["long_run"] + ss["long_run"] + ai["long_run"] + cm["long_run"] + of["long_run"]
+        + fr_result["long_run"] + eam_result["long_run"] + extras_result["long_run"]
     )
 
     return {
         "levers": {
             "optimization": opt,
-            "self_serve": ss,
-            "ai_voice": ai,
-            "commingling": cm,
-            "open_fleet": of,
+            "self_serve":   ss,
+            "ai_voice":     ai,
+            "commingling":  cm,
+            "open_fleet":   of,
+        },
+        "pillars": {
+            "fixed_route": fr_result,
+            "eam":         eam_result,
+            "extras":      extras_result,
         },
         "total": {"year1": total_year1, "long_run": total_long_run},
     }
@@ -448,4 +489,262 @@ def _no_call_volume_lever() -> Dict[str, Any]:
         "long_run": 0,
         "applicable": False,
         "breakdown": {"reason": "annual_call_volume not provided"},
+    }
+
+
+# ===========================================================================
+# v1.1.0: multi-modal pillars (Fixed Route, EAM, Extras)
+# ===========================================================================
+#
+# These complement the five demand-response levers above. Each pillar returns
+# a {year1, long_run, applicable, breakdown} dict that mirrors the DR-lever
+# shape, and the calculate() roll-up sums them into the total. When a pillar's
+# input block is absent from the profile, the pillar is non-applicable and
+# contributes $0 — keeps DR-only profiles rendering identically to pre-v1.1.
+#
+# Pillar ramp factors (analogous to RAMP_OPTIMIZATION):
+RAMP_FR_OPTIMIZATION = 0.75    # FR optimization ramps a bit slower than DR
+RAMP_EAM             = 0.70    # EAM efficiency takes longer to materialize
+
+
+# -- Fixed Route -------------------------------------------------------------
+
+def _compute_fixed_route(
+    *,
+    annual_vrh: float = 0,
+    cost_per_vrh: float = 0,
+    driver_count: float = 0,
+    supervisor_count: float = 0,
+    loaded_cost_per_fte: float = 95000,
+    optimization_pct_y1: float = 0,
+    optimization_pct_long_run: float = 0,
+    dispatch_efficiency_pct_y1: float = 0,
+    dispatch_efficiency_pct_long_run: float = 0,
+) -> Dict[str, Any]:
+    """Fixed Route pillar. Two sub-levers:
+
+      1. Service-design / optimization on FR VRH. Modest by default
+         (FR ops are tighter than DR), tunable via scenario presets.
+      2. Dispatch + supervisor time recovery. Percent of labor cost
+         freed by automating routine dispatch tasks (driver assignment,
+         schedule adjustments, real-time recovery).
+
+    AI Voice deflection is NOT modeled here. When the call center is
+    system-wide (FR+DR), the DR ai_voice lever already runs on the
+    combined call volume; double-counting would inflate the figure.
+    When the call center is DR-only, FR call deflection isn't available
+    today, so no contribution either way.
+    """
+    if not annual_vrh or not cost_per_vrh:
+        return {
+            "year1": 0,
+            "long_run": 0,
+            "applicable": False,
+            "breakdown": {"reason": (
+                "Fixed Route requires annual_vrh and cost_per_vrh. "
+                "Add operational.fixed_route.{annual_vrh, cost_per_vrh} "
+                "to the profile to enable."
+            )},
+        }
+
+    annual_opex   = annual_vrh * cost_per_vrh
+    fr_labor_cost = (driver_count + supervisor_count) * loaded_cost_per_fte
+
+    opt_y1 = annual_opex * (optimization_pct_y1 or 0)
+    opt_lr = annual_opex * (optimization_pct_long_run or 0)
+
+    disp_y1 = fr_labor_cost * (dispatch_efficiency_pct_y1 or 0)
+    disp_lr = fr_labor_cost * (dispatch_efficiency_pct_long_run or 0)
+
+    year1    = opt_y1 + disp_y1
+    long_run = opt_lr + disp_lr
+
+    return {
+        "year1":      year1,
+        "long_run":   long_run,
+        "applicable": True,
+        "breakdown": {
+            "annual_vrh":                       annual_vrh,
+            "cost_per_vrh":                     cost_per_vrh,
+            "annual_opex":                      annual_opex,
+            "fr_labor_cost":                    fr_labor_cost,
+            "optimization_pct_y1":              optimization_pct_y1,
+            "optimization_pct_long_run":        optimization_pct_long_run,
+            "optimization_y1_savings":          opt_y1,
+            "optimization_long_run_savings":    opt_lr,
+            "dispatch_efficiency_pct_y1":       dispatch_efficiency_pct_y1,
+            "dispatch_efficiency_pct_long_run": dispatch_efficiency_pct_long_run,
+            "dispatch_y1_savings":              disp_y1,
+            "dispatch_long_run_savings":        disp_lr,
+            "note": (
+                "Year-1 = (annual_opex x optimization_pct_y1) + "
+                "(fr_labor_cost x dispatch_efficiency_pct_y1). "
+                "AI Voice deflection is modeled once in the DR ai_voice lever "
+                "against the combined system-wide call volume; not double-counted here."
+            ),
+        },
+    }
+
+
+# -- EAM (Fleet Maintenance) -------------------------------------------------
+
+def _compute_eam(
+    *,
+    annual_maintenance_spend: float = 0,
+    fleet_size: int = 0,
+    incumbent_license_cost: float = 0,
+    maintenance_efficiency_pct_y1: float = 0,
+    maintenance_efficiency_pct_long_run: float = 0,
+    retire_incumbent_license: bool = True,
+) -> Dict[str, Any]:
+    """EAM (Enterprise Asset Management) pillar. Two sub-levers:
+
+      1. Maintenance efficiency: percent reduction on annual maintenance
+         spend from preventive scheduling, parts-inventory optimization,
+         and downtime reduction. Default Y1 3-5%, long-run 5-10%.
+      2. License retirement: incumbent EAM license cost (e.g., RTA Fleet
+         360, Maximus) retired when Spare's EAM module replaces it. Folds
+         into the platform-consolidation argument alongside the DR
+         platform retirement.
+
+    Skipped (applicable=False) if annual_maintenance_spend is 0 or if
+    the agency hasn't indicated they want EAM in scope.
+    """
+    if not annual_maintenance_spend:
+        return {
+            "year1": 0,
+            "long_run": 0,
+            "applicable": False,
+            "breakdown": {"reason": (
+                "EAM requires operational.eam.annual_maintenance_spend "
+                "to enable. Anchor from NTD vehicle maintenance + an "
+                "estimate for FR maintenance when both modes are in scope."
+            )},
+        }
+
+    eff_y1 = annual_maintenance_spend * (maintenance_efficiency_pct_y1 or 0)
+    eff_lr = annual_maintenance_spend * (maintenance_efficiency_pct_long_run or 0)
+
+    license_y1 = float(incumbent_license_cost or 0) if retire_incumbent_license else 0
+    license_lr = license_y1                                # retired = full-year savings
+
+    year1    = eff_y1 * RAMP_EAM + license_y1
+    long_run = eff_lr + license_lr
+
+    return {
+        "year1":      year1,
+        "long_run":   long_run,
+        "applicable": True,
+        "breakdown": {
+            "annual_maintenance_spend":          annual_maintenance_spend,
+            "fleet_size":                        fleet_size,
+            "incumbent_license_cost":            incumbent_license_cost,
+            "retire_incumbent_license":          retire_incumbent_license,
+            "maintenance_efficiency_pct_y1":     maintenance_efficiency_pct_y1,
+            "maintenance_efficiency_pct_long_run": maintenance_efficiency_pct_long_run,
+            "efficiency_y1_savings_full":        eff_y1,
+            "efficiency_y1_savings_ramped":      eff_y1 * RAMP_EAM,
+            "efficiency_long_run_savings":       eff_lr,
+            "license_y1_savings":                license_y1,
+            "license_long_run_savings":          license_lr,
+            "note": (
+                "Year-1 = (annual_maintenance_spend x efficiency_pct_y1 x "
+                f"{RAMP_EAM}) + license_retirement. Long-run replaces the "
+                "Y1 ramp with the long-run efficiency percent."
+            ),
+        },
+    }
+
+
+# -- Extras (SE-supplied savings outside the lever model) --------------------
+
+def _compute_extras(extras: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    """Roll up the SE-captured extras block from agency-intake's
+    list_extras_prompts. Each entry flows in as a flat year1 + long_run
+    contribution (no ramp, no escalation — these are already deal-specific
+    line items the SE confirmed with the agency).
+
+    Recognized keys:
+      software_retiring          list of {name, annual_cost}
+      on_prem_server_annual_cost number (one-line entry)
+      dispatch_headcount_reduction {fte_count, loaded_cost_per_fte}
+      other_savings              list of {label, year1, long_run}
+    """
+    extras = extras or {}
+    line_items: List[Dict[str, Any]] = []
+    year1_total    = 0.0
+    long_run_total = 0.0
+
+    # software_retiring -> sum annual_costs (full-year both Y1 and LR; license
+    # retirement is binary, not a ramp).
+    for sw in (extras.get("software_retiring") or []):
+        cost = float(sw.get("annual_cost") or 0)
+        if cost <= 0:
+            continue
+        line_items.append({
+            "label":    f"Retire {sw.get('name') or 'incumbent software'}",
+            "category": "software_retiring",
+            "year1":    cost,
+            "long_run": cost,
+        })
+        year1_total    += cost
+        long_run_total += cost
+
+    # on_prem_server_annual_cost -> single line
+    onprem = float(extras.get("on_prem_server_annual_cost") or 0)
+    if onprem > 0:
+        line_items.append({
+            "label":    "Retire on-premises servers",
+            "category": "infrastructure",
+            "year1":    onprem,
+            "long_run": onprem,
+        })
+        year1_total    += onprem
+        long_run_total += onprem
+
+    # dispatch_headcount_reduction -> fte_count x loaded_cost_per_fte. We
+    # apply a 50% Y1 ramp here so the line item reflects the transition
+    # period; long-run shows full savings.
+    dhc = extras.get("dispatch_headcount_reduction") or {}
+    fte = float(dhc.get("fte_count") or 0)
+    loaded_cost = float(dhc.get("loaded_cost_per_fte") or 95000)
+    if fte > 0:
+        full = fte * loaded_cost
+        line_items.append({
+            "label":     (f"Dispatch headcount reduction "
+                          f"({fte:g} FTE x ${loaded_cost:,.0f})"),
+            "category":  "headcount",
+            "year1":     full * 0.5,
+            "long_run":  full,
+        })
+        year1_total    += full * 0.5
+        long_run_total += full
+
+    # other_savings -> list of {label, year1, long_run}
+    for o in (extras.get("other_savings") or []):
+        y1 = float(o.get("year1") or 0)
+        lr = float(o.get("long_run") or 0)
+        if y1 == 0 and lr == 0:
+            continue
+        line_items.append({
+            "label":    o.get("label") or "Other savings",
+            "category": "other",
+            "year1":    y1,
+            "long_run": lr,
+        })
+        year1_total    += y1
+        long_run_total += lr
+
+    return {
+        "year1":      year1_total,
+        "long_run":   long_run_total,
+        "applicable": bool(line_items),
+        "breakdown":  {
+            "line_items": line_items,
+            "note": (
+                "Extras flow in as SE-confirmed line items (no ramp on "
+                "software/infrastructure retirements; 50% Y1 ramp on "
+                "headcount reductions; verbatim on other_savings)."
+            ),
+        },
     }

@@ -392,6 +392,131 @@ REGISTRY: List[FieldSpec] = [
         fallback_source_note="Default 8% long-run cross-mode operational efficiency.",
         group="microtransit",
     ),
+
+    # === FIXED ROUTE (v1.1.0; only classified when in scope) ===
+    # The severity layer scopes these: a profile with no operational.fixed_route
+    # block treats them as N/A. When the block is present, annual_vrh +
+    # cost_per_vrh are critical to render the FR pillar; the rest are
+    # important / minor.
+    FieldSpec(
+        name="operational.fixed_route.annual_vrh",
+        label="Fixed Route annual vehicle revenue hours",
+        severity="critical",
+        type="float",
+        unit="VRH/yr",
+        source_paths=[
+            SourcePath("ntd", {"field": "annual_vehicle_revenue_hours", "mode": "MB"}),
+            SourcePath("ntd", {"field": "annual_vehicle_revenue_hours", "mode": "FB"}),
+        ],
+        appendix_text="Annual vehicle revenue hours on the fixed-route service.",
+        prompt=("Ask the agency for their annual fixed-route vehicle revenue "
+                "hours for the most recent full fiscal year. Pull from NTD "
+                "modes MB (motorbus) or FB (ferry) if the agency reports."),
+        group="fixed_route",
+    ),
+    FieldSpec(
+        name="operational.fixed_route.cost_per_vrh",
+        label="Fixed Route cost per VRH",
+        severity="critical",
+        type="float",
+        unit="USD/VRH",
+        source_paths=[
+            SourcePath("ntd", {"field": "operating_cost_per_vrh", "mode": "MB"}),
+        ],
+        appendix_text="Blended cost per vehicle revenue hour for fixed-route service.",
+        prompt=("Ask the agency for their fully-loaded fixed-route cost per "
+                "vehicle revenue hour (driver wages + benefits + fuel + "
+                "maintenance allocation). Typical range is $110-$160 / VRH."),
+        group="fixed_route",
+    ),
+    FieldSpec(
+        name="operational.fixed_route.current_otp_pct",
+        label="Fixed Route on-time performance",
+        severity="important",
+        type="float",
+        unit="%",
+        appendix_text="Published fixed-route OTP percentage.",
+        prompt=("Ask the agency for their published fixed-route OTP "
+                "percentage and the time window it's measured against "
+                "(typical: -1 to 5 minutes)."),
+        group="fixed_route",
+    ),
+    FieldSpec(
+        name="operational.fixed_route.driver_count",
+        label="Fixed Route driver count",
+        severity="minor",
+        type="int",
+        unit="FTE",
+        appendix_text="Headcount of fixed-route operators.",
+        group="fixed_route",
+    ),
+    FieldSpec(
+        name="operational.fixed_route.supervisor_count",
+        label="Fixed Route supervisor count",
+        severity="minor",
+        type="int",
+        unit="FTE",
+        appendix_text="Headcount of dispatch and street supervisors.",
+        group="fixed_route",
+    ),
+
+    # === CALL CENTER SCOPE (v1.1.0) ===
+    FieldSpec(
+        name="operational.call_center.scope",
+        label="Call center scope",
+        severity="important",
+        type="str",
+        appendix_text=("Is the agency's call center system-wide (handles "
+                       "both FR and DR inbound) or DR-only? Drives whether "
+                       "FR contributes to the AI Voice / self-serve pool."),
+        prompt=("Ask the agency: does the call center field both fixed-"
+                "route and paratransit inbound calls, or only paratransit? "
+                "Set operational.call_center.scope to 'system_wide' or "
+                "'dr_only'."),
+        group="call_center",
+    ),
+
+    # === EAM (v1.1.0; only classified when in scope) ===
+    FieldSpec(
+        name="operational.eam.annual_maintenance_spend",
+        label="Annual fleet maintenance spend",
+        severity="critical",
+        type="float",
+        unit="USD/yr",
+        source_paths=[
+            SourcePath("ntd", {"field": "vehicle_maintenance_expense", "mode": "DR"}),
+        ],
+        appendix_text="Annual fleet maintenance spend (DR + FR combined when both in scope).",
+        prompt=("Ask the agency for their total annual fleet maintenance "
+                "spend (parts + labor + outsourced repairs). Anchor partially "
+                "from NTD vehicle maintenance expense for DR; ask for FR "
+                "maintenance separately when both modes are in scope."),
+        group="eam",
+    ),
+    FieldSpec(
+        name="operational.eam.fleet_size",
+        label="Fleet size",
+        severity="critical",
+        type="int",
+        unit="vehicles",
+        appendix_text="Total fleet under maintenance (DR + FR combined).",
+        prompt=("Ask the agency for their total fleet size under the "
+                "maintenance program (DR + FR combined)."),
+        group="eam",
+    ),
+    FieldSpec(
+        name="operational.eam.incumbent_license_cost",
+        label="Incumbent EAM license cost",
+        severity="important",
+        type="float",
+        unit="USD/yr",
+        appendix_text="Annual license cost for the incumbent EAM platform.",
+        prompt=("Ask the agency for the annual license cost of their "
+                "current EAM platform (RTA Fleet 360, Maximus, etc.). "
+                "Folds into the platform-consolidation argument when Spare's "
+                "EAM module replaces it."),
+        group="eam",
+    ),
 ]
 
 

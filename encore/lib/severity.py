@@ -101,12 +101,41 @@ def _status_to_dict(s: FieldStatus) -> Dict[str, Any]:
 # ---------------------------------------------------------------------------
 
 
+def _is_field_in_scope(spec, profile: Dict[str, Any]) -> bool:
+    """v1.1.0: scope check. Fields in optional pillars (fixed_route, eam,
+    microtransit, call_center) are only classified when the agency has
+    that pillar in scope. Otherwise they're treated as N/A and excluded
+    from the severity gate entirely.
+
+    Returns True if the field should be classified normally; False if it
+    should be skipped (the field doesn't apply to this profile).
+    """
+    op = profile.get("operational") or {}
+
+    if spec.group == "fixed_route":
+        # FR fields only in scope when the FR block is present.
+        return bool(op.get("fixed_route"))
+    if spec.group == "eam":
+        return bool(op.get("eam"))
+    if spec.group == "microtransit":
+        return bool(op.get("microtransit") or
+                    "microtransit" in ((profile.get("agency") or {}).get("service_types") or []))
+    if spec.group == "call_center":
+        # Call-center fields are only in scope when FR is in scope (the
+        # system-wide-vs-DR-only question only matters in multi-modal mode).
+        return bool(op.get("fixed_route"))
+    return True
+
+
 def classify(profile: Dict[str, Any]) -> SeverityReport:
     """Walk the field registry, classify each field's state, return a SeverityReport."""
     sources_block = profile.get("sources") or {}
     fields: List[FieldStatus] = []
 
     for spec in field_schema.all_fields():
+        if not _is_field_in_scope(spec, profile):
+            # Pillar not in scope for this profile; skip entirely.
+            continue
         value = field_schema.read_path(profile, spec.name)
         source_record = sources_block.get(spec.name) or {}
         state, source_kind, source_url, source_note = _classify_one(spec, value, source_record)
