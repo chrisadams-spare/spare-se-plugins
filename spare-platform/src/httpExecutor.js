@@ -44,10 +44,24 @@ export async function executeOperation(record, { params = {}, body } = {}, ctx) 
     };
   }
 
+  // Optional org-scoping. Admin/superAdmin tokens are not tied to one org, so org-scoped
+  // endpoints (riders, vehicles, ...) return MissingOrganizationError unless the target org
+  // is supplied. Callers pass params.query.__organizationId; it is removed from the query and
+  // sent as a header. Header name is configurable via SPARE_ORG_HEADER (default below);
+  // confirm the exact header for your Spare environment. Inert when not supplied.
+  const orgHeaderName = (process.env.SPARE_ORG_HEADER || "x-spare-organization").trim();
+  let orgId;
+  let queryParams = params.query || {};
+  if (queryParams && queryParams.__organizationId != null && queryParams.__organizationId !== "") {
+    orgId = String(queryParams.__organizationId);
+    queryParams = { ...queryParams };
+    delete queryParams.__organizationId;
+  }
+
   let url;
   try {
     const pathStr = buildPath(record, params.path || {});
-    const queryStr = buildQuery(params.query || {});
+    const queryStr = buildQuery(queryParams);
     url = `${record.baseUrl}${record.basePath}${pathStr}${queryStr}`;
   } catch (e) {
     return { success: false, error: e.message, telemetry: { ...telemetry, duration: Date.now() - start } };
@@ -59,6 +73,7 @@ export async function executeOperation(record, { params = {}, body } = {}, ctx) 
     "X-API-Key": `Bearer ${ctx.apiKey}`,
     Accept: "application/json",
   };
+  if (orgId) headers[orgHeaderName] = orgId;
   const init = { method: record.method, headers };
   if (body !== undefined && record.method !== "GET" && record.method !== "HEAD") {
     headers["Content-Type"] = "application/json";

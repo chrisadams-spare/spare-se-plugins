@@ -181,3 +181,7 @@ Fixed Route and Resolve ship as **disabled placeholders** — flip `enabled` to 
 ## Organizations & simulations (UAT-scoped)
 
 Adds organization-discovery (`LIST-organizations`, `GET-organization`, `LIST-global-organizations`, `GET-global-organization`) and SimCity simulation endpoints (`LIST-/GET-/POST-/PATCH-/PUT-simulation`). These two groups are pinned to UAT via a per-spec `baseUrl` in `specs.config.json`, so they only ever call `api.uat.sparelabs.com`; the other products still honor `SPARE_API_BASE_URL`. Writes (sim create/update, org content) should be confirmed before running — see the `using-spare-mcp` skill.
+
+## Demo-org setup, org-scoping & auth
+
+Org/admin/SimCity endpoints use a Spare session/superAdmin bearer (via `set_api_key` or `SPARE_API_KEY`), not an `spk_` key. Org-scoped reads/writes take `params.query.__organizationId`, sent as a header (`SPARE_ORG_HEADER`, default `x-spare-organization` — confirm per environment). Demo-content writes auto-run only for `isTestOnly` orgs on UAT; never prod, never destructive. Content rules: drivers use username+PIN AND email+password; vehicles always carry a vehicleType. See the `using-spare-mcp` skill.

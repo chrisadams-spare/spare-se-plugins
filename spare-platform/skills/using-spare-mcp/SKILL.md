@@ -123,3 +123,20 @@ These two spec groups are **pinned to UAT** in `specs.config.json` (per-spec `ba
 **Confirm every write.** `POST-*`/`PATCH-*`/`PUT-*` (creating an org's content, creating or updating a simulation) change real UAT data. Before any such call: state the org (name + id), the operation, and the payload, get the user's explicit go-ahead, and never batch writes across orgs without confirming each. Treat all `LIST-*`/`GET-*` as read-only discovery.
 
 **Demo-prep flow:** enumerate orgs (`LIST-organizations`) → inspect features (`GET-featureEnablement`) and content (`LIST-riders`/`LIST-vehicles`/...) to gauge fit and staleness → recommend an org → set up only with per-change confirmation. A SimCity sim can take ~24h to be ready, so create it well ahead of the demo.
+
+## Demo-org setup (UAT) — auth, org-scoping, and content rules
+
+### Auth
+Spare's org/admin/SimCity endpoints authenticate with a **user session / superAdmin bearer token**, not an `spk_` API key (API keys are rejected on these endpoints). Provide the token via `set_api_key` (held in memory for the session only) for interactive use, or via the `SPARE_API_KEY` env in the connector config for unattended/scheduled runs. The organization-enumeration and simulation specs are pinned to UAT, so they can only ever hit `api.uat.sparelabs.com`.
+
+### Org-scoping
+Org-scoped endpoints (riders, drivers, vehicles, services, ...) are not tied to the token's identity for an admin/superAdmin token, so they return `MissingOrganizationError` unless you name the target org. Pass it as `params.query.__organizationId = "<orgId>"`; the connector strips it from the query and sends it as a header. The header name defaults to `x-spare-organization` and is overridable with the `SPARE_ORG_HEADER` env — confirm the exact header for your Spare environment from a real org-scoped request.
+
+### Auto-write policy (UAT test/demo orgs)
+Setting up demo content may proceed **automatically** ONLY when both hold: the target org has `isTestOnly === true`, and calls resolve to the UAT host. This is the demo-prep automation's job and is pre-authorized for that scope. For any non-test org, or production, confirm every write first. Never delete or overwrite existing config, never change permissions, never trigger a production rollout. Reads are always safe.
+
+### Content rules (whenever creating demo content)
+- Drivers must be created with BOTH auth methods: username + PIN AND email + password.
+- Vehicles must ALWAYS be created with a vehicleType (ensure/choose a vehicleType first; never create a vehicle without one).
+- Reuse path: identify the EXACT rider, driver, and vehicle/asset for each demo segment, and create any missing content so the org is fully demo-ready.
+- Build path (high-value): create everything from scratch (service + zone(s), riders, drivers, vehicles, assets) and, for Demand Response, a SimCity simulation — a sim needs ~24h to be ready, so only build one when the demo is more than ~24h out.
