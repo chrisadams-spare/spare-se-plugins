@@ -147,3 +147,5 @@ The connector can hold two credentials at once: a per-org API key (`set_api_key`
 - Driver-app demos need a shift: if the flow shows the Driver app, ensure a duty (`POST-duty`) exists tied to the demo driver, with a vehicle (that has a vehicleType) + fleet, start/end times covering the demo window, and start/end duty locations INSIDE the service zone. No duty means nothing to log into or drive; a start/end outside the service area misbehaves on the live map and driver app.
 
 - Driver shift timing: schedule the duty to START at the demo time, never backdated. A start in the past auto-starts and locks the duty, so the driver can't start it live - and the driver starting the shift live during the demo is what triggers the pre-trip (and post-trip) inspection.
+
+- Account for AE intros: the product demo starts ~15-20 min after the calendar time (intros/recaps), so schedule the driver shift to start ~15-20 min after the calendar start - not at the calendar time.
