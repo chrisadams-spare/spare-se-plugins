@@ -1,6 +1,6 @@
 {
   "name": "spare-platform-mcp",
-  "version": "1.7.0",
+  "version": "1.7.1",
   "description": "Self-contained OpenAPI->MCP server that unifies all Spare public API specs (Core, Analytics, Recurring Jobs, Engage, EAM, and future products) behind the three Spare meta-tools.",
   "type": "module",
   "main": "index.js",
