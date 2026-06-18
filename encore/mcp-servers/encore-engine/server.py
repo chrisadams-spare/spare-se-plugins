@@ -133,7 +133,7 @@ _LEVER_PROSE_POST_ONSITE = {
 # MCP wire helpers
 # ---------------------------------------------------------------------------
 _PROTOCOL_VERSION = "2024-11-05"
-_SERVER_INFO = {"name": "encore-engine", "version": "1.1.4"}
+_SERVER_INFO = {"name": "encore-engine", "version": "1.1.5"}
 
 
 def _log(msg: str) -> None:
@@ -1547,57 +1547,70 @@ def _build_canonical_report(tmpl, out_path, agency_name, short_name, agency, op,
         f"provided in discovery."
     ))
 
-    # DO/TX/Combined table when split is provided
-    if has_do_tx:
-        elements.append(Spacer(1, 10))
-        elements.extend(tmpl.build_do_tx_table(
-            do_data={
-                "Annual Operating Expense":  fmt_usd(do.get('annual_opex', 0)),
-                "Annual Passenger Trips":    fmt_int(do.get('annual_ridership', 0)),
-                "Vehicle Revenue Hours":     fmt_int(do.get('annual_vehicle_hours', 0)),
-                "Cost Per Trip":             fmt_usd(do.get('annual_opex', 0) / max(1, do.get('annual_ridership', 1)), 2),
-                "Cost Per VRH":              fmt_usd(do.get('cost_per_vh', 0), 2),
-                "Boardings Per Vehicle Hr":  f"{(do.get('annual_ridership', 0) / max(1, do.get('annual_vehicle_hours', 1))):.2f}",
-            },
-            tx_data={
-                "Annual Operating Expense":  fmt_usd(tx.get('annual_opex', 0)),
-                "Annual Passenger Trips":    fmt_int(tx.get('annual_ridership', 0)),
-                "Vehicle Revenue Hours":     fmt_int(tx.get('annual_vehicle_hours', 0)),
-                "Cost Per Trip":             fmt_usd(tx.get('annual_opex', 0) / max(1, tx.get('annual_ridership', 1)), 2),
-                "Cost Per VRH":              fmt_usd(tx.get('blended_cost_per_vh', tx.get('cost_per_vh', 0)), 2),
-                "Boardings Per Vehicle Hr":  f"{(tx.get('annual_ridership', 0) / max(1, tx.get('annual_vehicle_hours', 1))):.2f}",
-            },
-            combined_data={
-                "Annual Operating Expense":  fmt_usd(do.get('annual_opex', 0) + tx.get('annual_opex', 0)),
-                "Annual Passenger Trips":    fmt_int(annual_ridership),
-                "Vehicle Revenue Hours":     fmt_int(annual_vh),
-                "Cost Per Trip":             fmt_usd(current_cost_per_trip, 2),
-                "Cost Per VRH":              fmt_usd(cost_per_vh, 2),
-                "Boardings Per Vehicle Hr":  f"{current_bpvh:.2f}",
-            },
-            caption=f"{short_name} Demand Response operations, blended FY-current. DO = directly-operated, PT = purchased transportation.",
-            table_num=2,
-        ))
-    else:
-        elements.extend(tmpl.build_data_table(
-            headers=["Metric", "Value", "Notes"],
-            rows=[
-                ["Service area", ", ".join(filter(None, [agency.get('city'), agency.get('state')])) or "—", ""],
-                ["NTD ID", agency.get('ntd_id') or "—", ""],
-                ["Annual ridership", fmt_int(annual_ridership), "unlinked passenger trips"],
-                ["Annual vehicle hours", fmt_int(annual_vh), "revenue hours"],
-                ["Annual call volume", fmt_int(annual_calls) + star("annual_call_volume"), "estimated where not provided"],
-                ["Cost per vehicle hour", fmt_usd(cost_per_vh, 2), "blended where applicable"],
-                ["Cost per call", fmt_usd(cost_per_call, 2) + star("cost_per_call"), ""],
-                ["Current OTP %", (f"{current_otp:.0f}%" if current_otp else "—") + star("current_otp_pct"), ""],
-                ["Current BPVH (derived)", f"{current_bpvh:.2f}", "trips ÷ vehicle hours"],
-                ["Current cost-per-trip (derived)", fmt_usd(current_cost_per_trip, 2), "(VH × cost/VH) ÷ ridership"],
-            ],
-            col_widths=[2.2 * 72, 1.7 * 72, 2.6 * 72],
-            caption="Operational baseline used for the projection.",
-            table_num=2,
-            bold_first_col=True,
-        ))
+    # v1.1.5: Section 4 DO/TX/Combined table now ALWAYS renders for
+    # paratransit profiles, with computed fallbacks. When a do.* block
+    # is absent the DO column populates from top-level operational.*
+    # values (the agency's single-mode totals). When a tx block is
+    # absent the Contracted column shows zeros (correct: no contracted
+    # service). Combined = DO + TX; for single-mode agencies it equals
+    # the DO column, never $0.
+    elements.append(Spacer(1, 10))
+
+    # ---- DO data ----
+    do_vh        = float(do.get('annual_vehicle_hours') or 0) or float(annual_vh)
+    do_cost_vh   = float(do.get('cost_per_vh') or 0) or float(cost_per_vh)
+    do_ridership = int(do.get('annual_ridership') or 0) or int(annual_ridership) if not has_do_tx \
+                   else int(do.get('annual_ridership') or 0)
+    do_opex      = float(do.get('annual_opex') or 0) or (do_vh * do_cost_vh)
+    do_cost_trip = do_opex / max(1, do_ridership)
+    do_bpvh      = (do_ridership / do_vh) if do_vh else 0
+
+    # ---- TX (Contracted / Purchased Transportation) data ----
+    tx_vh        = float(tx.get('annual_vehicle_hours') or 0)
+    tx_cost_vh   = float(tx.get('blended_cost_per_vh') or tx.get('cost_per_vh') or 0)
+    tx_ridership = int(tx.get('annual_ridership') or 0)
+    tx_opex      = float(tx.get('annual_opex') or 0) or (tx_vh * tx_cost_vh)
+    tx_cost_trip = (tx_opex / tx_ridership) if tx_ridership else 0
+    tx_bpvh      = (tx_ridership / tx_vh) if tx_vh else 0
+
+    # ---- Combined ----
+    combined_opex      = do_opex + tx_opex
+    combined_vh        = do_vh + tx_vh
+    combined_ridership = do_ridership + tx_ridership
+    combined_cost_vh   = (combined_opex / combined_vh) if combined_vh else 0
+    combined_cost_trip = (combined_opex / combined_ridership) if combined_ridership else 0
+    combined_bpvh      = (combined_ridership / combined_vh) if combined_vh else 0
+
+    elements.extend(tmpl.build_do_tx_table(
+        do_data={
+            "Annual Operating Expense":  fmt_usd(do_opex),
+            "Annual Passenger Trips":    fmt_int(do_ridership),
+            "Vehicle Revenue Hours":     fmt_int(do_vh),
+            "Cost Per Trip":             fmt_usd(do_cost_trip, 2),
+            "Cost Per VRH":              fmt_usd(do_cost_vh, 2),
+            "Boardings Per Vehicle Hr":  f"{do_bpvh:.2f}",
+        },
+        tx_data={
+            "Annual Operating Expense":  fmt_usd(tx_opex),
+            "Annual Passenger Trips":    fmt_int(tx_ridership),
+            "Vehicle Revenue Hours":     fmt_int(tx_vh),
+            "Cost Per Trip":             fmt_usd(tx_cost_trip, 2) if tx_ridership else "—",
+            "Cost Per VRH":              fmt_usd(tx_cost_vh, 2) if tx_vh else "—",
+            "Boardings Per Vehicle Hr":  f"{tx_bpvh:.2f}" if tx_vh else "—",
+        },
+        combined_data={
+            "Annual Operating Expense":  fmt_usd(combined_opex),
+            "Annual Passenger Trips":    fmt_int(combined_ridership),
+            "Vehicle Revenue Hours":     fmt_int(combined_vh),
+            "Cost Per Trip":             fmt_usd(combined_cost_trip, 2),
+            "Cost Per VRH":              fmt_usd(combined_cost_vh, 2),
+            "Boardings Per Vehicle Hr":  f"{combined_bpvh:.2f}",
+        },
+        caption=(f"{short_name} Demand Response operations, blended FY-current. "
+                 f"DO = directly-operated, PT (Contracted) = purchased transportation. "
+                 f"DO opex is computed from VRH x cost/VRH when not supplied explicitly."),
+        table_num=2,
+    ))
 
     # NEW: 3-year NTD historical trend table (when provided)
     ntd_hist = op.get("ntd_historical") or []
