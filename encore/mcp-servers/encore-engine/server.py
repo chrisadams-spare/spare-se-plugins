@@ -133,7 +133,7 @@ _LEVER_PROSE_POST_ONSITE = {
 # MCP wire helpers
 # ---------------------------------------------------------------------------
 _PROTOCOL_VERSION = "2024-11-05"
-_SERVER_INFO = {"name": "encore-engine", "version": "1.1.2"}
+_SERVER_INFO = {"name": "encore-engine", "version": "1.1.3"}
 
 
 def _log(msg: str) -> None:
@@ -444,13 +444,35 @@ def _generate_roi_pdf(args: dict[str, Any]) -> dict[str, Any]:
             f"present on disk."
         )}
 
-    # v1.1.2: SE can disable a lever entirely via:
-    #   assumptions.disabled_levers: ["open_fleet", ...]    (preferred)
-    # or:
-    #   assumptions.lever_overrides.open_fleet.enabled: false
-    # or:
-    #   assumptions.lever_overrides.open_fleet: false
-    disabled_lever_set = set(asm.get("disabled_levers") or [])
+    # v1.1.3: SE can disable a lever via any of these paths -- whichever
+    # matches the SE's mental model:
+    #
+    #   assumptions.disabled_levers: ["open_fleet", ...]      (preferred)
+    #   assumptions.lever_overrides.<name>.enabled: false
+    #   assumptions.lever_overrides.<name>: false
+    #   assumptions.<name>: false        (e.g. assumptions.open_fleet: false)
+    #   assumptions.<name>.enabled: false
+    #   modules.<name>: false            (treats lever like an opt-in module)
+    #   <name>: false                    (top-level shorthand)
+    #
+    # The set of "off" levers from all sources is unioned and applied at
+    # the bottom of _scenario_levers below.
+    disabled_lever_set: set[str] = set(asm.get("disabled_levers") or [])
+    _modules_block = profile.get("modules") or {}
+    for _lever_name in ("optimization", "self_serve", "ai_voice",
+                        "commingling", "open_fleet"):
+        # assumptions.<name> false / {enabled:false}
+        _v = asm.get(_lever_name)
+        if _v is False or (isinstance(_v, dict) and _v.get("enabled") is False):
+            disabled_lever_set.add(_lever_name)
+        # modules.<name> false
+        _v = _modules_block.get(_lever_name)
+        if _v is False:
+            disabled_lever_set.add(_lever_name)
+        # top-level <name> false (shorthand)
+        _v = profile.get(_lever_name)
+        if _v is False:
+            disabled_lever_set.add(_lever_name)
 
     def _scenario_levers(name: str) -> dict:
         levers = scenarios_mod.get_scenario(name)
@@ -1834,17 +1856,44 @@ def _build_canonical_report(tmpl, out_path, agency_name, short_name, agency, op,
         "commingling":   "Commingling (Multi-Service)",
         "open_fleet":    "Open Fleet / TNC Utilization",
     }
+    # v1.1.3: Extras is rendered as TWO distinct lines so the SE can
+    # see Platform Consolidation (software_retiring) separately from
+    # Additional Extras (on-prem servers, dispatch headcount, etc.).
     PILLAR_LABELS = {
         "fixed_route":   "Fixed Route (multi-modal pillar)",
         "eam":           "EAM / Fleet Maintenance (multi-modal pillar)",
-        "extras":        "Platform Consolidation + Extras",
     }
-    rows: list[list[str]] = []
-    line_total = {"conservative": 0.0, "midpoint": 0.0, "optimistic": 0.0}
+    # v1.1.3: build rows as lists of (label, [conservative_val, midpoint_val,
+    # optimistic_val]) so the Total row can sum the SAME formatted values
+    # we display, eliminating $K-rounding gaps between the line items and
+    # the Total.
+    rows_raw: list[tuple[str, list[float]]] = []
 
-    # DR levers — only render rows where the lever is applicable in at
-    # least one scenario. open_fleet:false (or any other toggle that
-    # zeros the lever in every scenario) drops the row entirely.
+    def _scenario_values_for_lever(lid: str) -> list[float]:
+        out = []
+        for sc in ("conservative", "midpoint", "optimistic"):
+            info = (results[sc]["levers"] or {}).get(lid) or {}
+            v = float(info.get("year1") or 0) if info.get("applicable") else 0.0
+            out.append(v)
+        return out
+
+    def _scenario_values_for_pillar(pid: str) -> list[float]:
+        out = []
+        for sc in ("conservative", "midpoint", "optimistic"):
+            info = (results[sc].get("pillars") or {}).get(pid) or {}
+            v = float(info.get("year1") or 0) if info.get("applicable") else 0.0
+            out.append(v)
+        return out
+
+    def _scenario_values_for_extras_bucket(bucket: str) -> list[float]:
+        out = []
+        for sc in ("conservative", "midpoint", "optimistic"):
+            bd = (((results[sc].get("pillars") or {}).get("extras") or {})
+                  .get("breakdown") or {})
+            out.append(float((bd.get(bucket) or {}).get("year1") or 0))
+        return out
+
+    # DR levers — drop rows where the lever is non-applicable everywhere.
     for lid in ["optimization", "self_serve", "ai_voice", "commingling", "open_fleet"]:
         applicable_any = any(
             ((results[sc]["levers"] or {}).get(lid) or {}).get("applicable")
@@ -1852,36 +1901,54 @@ def _build_canonical_report(tmpl, out_path, agency_name, short_name, agency, op,
         )
         if not applicable_any:
             continue
-        row = [LEVER_LABELS[lid]]
-        for sc in ("conservative", "midpoint", "optimistic"):
-            info = (results[sc]["levers"] or {}).get(lid) or {}
-            v = float(info.get("year1") or 0) if info.get("applicable") else 0.0
-            row.append(fmt_usd(v))
-            line_total[sc] += v
-        rows.append(row)
+        rows_raw.append((LEVER_LABELS[lid], _scenario_values_for_lever(lid)))
 
-    # Multi-modal pillars (FR / EAM / Extras) — same rule: skip when
-    # not applicable in any scenario.
-    for pid in ["fixed_route", "eam", "extras"]:
+    # FR + EAM pillars
+    for pid in ["fixed_route", "eam"]:
         applicable_any = any(
             ((results[sc].get("pillars") or {}).get(pid) or {}).get("applicable")
             for sc in ("conservative", "midpoint", "optimistic")
         )
         if not applicable_any:
             continue
-        row = [PILLAR_LABELS[pid]]
-        for sc in ("conservative", "midpoint", "optimistic"):
-            info = (results[sc].get("pillars") or {}).get(pid) or {}
-            v = float(info.get("year1") or 0) if info.get("applicable") else 0.0
-            row.append(fmt_usd(v))
-            line_total[sc] += v
-        rows.append(row)
+        rows_raw.append((PILLAR_LABELS[pid], _scenario_values_for_pillar(pid)))
+
+    # Platform Consolidation (software_retiring only)
+    pc_vals = _scenario_values_for_extras_bucket("platform_consolidation")
+    if any(v > 0 for v in pc_vals):
+        rows_raw.append(("Platform Consolidation (software_retiring)", pc_vals))
+
+    # Additional Extras
+    other_vals = _scenario_values_for_extras_bucket("other_extras")
+    if any(v > 0 for v in other_vals):
+        rows_raw.append(("Additional Extras", other_vals))
+
+    # Render each row using fmt_usd; sum the DISPLAYED (rounded) values
+    # to produce the Total row so the table foots visually.
+    def _parse_displayed(s: str) -> float:
+        """Inverse of fmt_usd for K/M-formatted strings."""
+        s = s.replace("$", "").replace(",", "").strip()
+        mult = 1.0
+        if s.endswith("M"): mult = 1_000_000; s = s[:-1]
+        elif s.endswith("K"): mult = 1_000;     s = s[:-1]
+        try:
+            return float(s) * mult
+        except ValueError:
+            return 0.0
+
+    rows: list[list[str]] = []
+    displayed_totals = [0.0, 0.0, 0.0]
+    for label, vals in rows_raw:
+        formatted = [fmt_usd(v) for v in vals]
+        rows.append([label, *formatted])
+        for i, fs in enumerate(formatted):
+            displayed_totals[i] += _parse_displayed(fs)
 
     rows.append([
         "Total Year-1",
-        fmt_usd(line_total["conservative"]),
-        fmt_usd(line_total["midpoint"]),
-        fmt_usd(line_total["optimistic"]),
+        fmt_usd(displayed_totals[0]),
+        fmt_usd(displayed_totals[1]),
+        fmt_usd(displayed_totals[2]),
     ])
     elements.extend(tmpl.build_data_table(
         headers=["Lever / Pillar", "Conservative", "Midpoint", "Optimistic"],

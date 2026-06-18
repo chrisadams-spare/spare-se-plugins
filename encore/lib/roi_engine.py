@@ -744,37 +744,71 @@ def _compute_eam(
 
 # -- Extras (SE-supplied savings outside the lever model) --------------------
 
+# v1.1.3: default Y1 ramp for software-retirement entries. License
+# retirements rarely land on day one -- there's typically a 2-3 month
+# transition before the incumbent's annual license can be cancelled. The
+# default 0.80 reflects that. Override per-entry via
+# {ramp_y1_pct: ...} on a software_retiring entry, or globally via
+# extras.software_retiring_default_ramp_y1_pct.
+DEFAULT_SOFTWARE_RETIRING_RAMP_Y1 = 0.80
+
+
 def _compute_extras(extras: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
-    """Roll up the SE-captured extras block from agency-intake's
-    list_extras_prompts. Each entry flows in as a flat year1 + long_run
-    contribution (no ramp, no escalation — these are already deal-specific
-    line items the SE confirmed with the agency).
+    """Roll up the SE-captured extras block. v1.1.3 splits the rollup
+    into two sub-buckets so downstream renderers can put them on
+    separate Section 7 lines:
+
+      platform_consolidation_*  from extras.software_retiring entries,
+                                ramped (default 0.80 Y1). Kept distinct
+                                from the EAM incumbent-license retirement
+                                so the two are never double-counted.
+      other_extras_*            on_prem_server_annual_cost,
+                                dispatch_headcount_reduction (50% Y1 ramp),
+                                other_savings.
 
     Recognized keys:
-      software_retiring          list of {name, annual_cost}
-      on_prem_server_annual_cost number (one-line entry)
-      dispatch_headcount_reduction {fte_count, loaded_cost_per_fte}
-      other_savings              list of {label, year1, long_run}
+      software_retiring                       list of {name, annual_cost, ramp_y1_pct?}
+      software_retiring_default_ramp_y1_pct   override default ramp (0..1)
+      on_prem_server_annual_cost              number
+      dispatch_headcount_reduction            {fte_count, loaded_cost_per_fte}
+      other_savings                           list of {label, year1, long_run}
     """
     extras = extras or {}
     line_items: List[Dict[str, Any]] = []
     year1_total    = 0.0
     long_run_total = 0.0
 
-    # software_retiring -> sum annual_costs (full-year both Y1 and LR; license
-    # retirement is binary, not a ramp).
+    # --- Platform Consolidation bucket (software_retiring) ---
+    platform_y1 = 0.0
+    platform_lr = 0.0
+    default_ramp_y1 = float(
+        extras.get("software_retiring_default_ramp_y1_pct")
+        or DEFAULT_SOFTWARE_RETIRING_RAMP_Y1
+    )
     for sw in (extras.get("software_retiring") or []):
         cost = float(sw.get("annual_cost") or 0)
         if cost <= 0:
             continue
+        ramp_y1 = float(sw.get("ramp_y1_pct")
+                        if sw.get("ramp_y1_pct") is not None
+                        else default_ramp_y1)
+        y1 = cost * ramp_y1
+        lr = cost
         line_items.append({
-            "label":    f"Retire {sw.get('name') or 'incumbent software'}",
-            "category": "software_retiring",
-            "year1":    cost,
-            "long_run": cost,
+            "label":       f"Retire {sw.get('name') or 'incumbent software'}",
+            "category":    "platform_consolidation",
+            "ramp_y1_pct": ramp_y1,
+            "year1":       y1,
+            "long_run":    lr,
         })
-        year1_total    += cost
-        long_run_total += cost
+        platform_y1 += y1
+        platform_lr += lr
+        year1_total += y1
+        long_run_total += lr
+
+    # --- Other-extras bucket ---
+    other_y1 = 0.0
+    other_lr = 0.0
 
     # on_prem_server_annual_cost -> single line
     onprem = float(extras.get("on_prem_server_annual_cost") or 0)
@@ -785,12 +819,13 @@ def _compute_extras(extras: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
             "year1":    onprem,
             "long_run": onprem,
         })
-        year1_total    += onprem
+        other_y1 += onprem
+        other_lr += onprem
+        year1_total += onprem
         long_run_total += onprem
 
-    # dispatch_headcount_reduction -> fte_count x loaded_cost_per_fte. We
-    # apply a 50% Y1 ramp here so the line item reflects the transition
-    # period; long-run shows full savings.
+    # dispatch_headcount_reduction -> fte_count x loaded_cost_per_fte
+    # (50% Y1 ramp, full LR)
     dhc = extras.get("dispatch_headcount_reduction") or {}
     fte = float(dhc.get("fte_count") or 0)
     loaded_cost = float(dhc.get("loaded_cost_per_fte") or 95000)
@@ -803,10 +838,12 @@ def _compute_extras(extras: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
             "year1":     full * 0.5,
             "long_run":  full,
         })
-        year1_total    += full * 0.5
+        other_y1 += full * 0.5
+        other_lr += full
+        year1_total += full * 0.5
         long_run_total += full
 
-    # other_savings -> list of {label, year1, long_run}
+    # other_savings -> verbatim
     for o in (extras.get("other_savings") or []):
         y1 = float(o.get("year1") or 0)
         lr = float(o.get("long_run") or 0)
@@ -818,7 +855,9 @@ def _compute_extras(extras: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
             "year1":    y1,
             "long_run": lr,
         })
-        year1_total    += y1
+        other_y1 += y1
+        other_lr += lr
+        year1_total += y1
         long_run_total += lr
 
     return {
@@ -826,11 +865,17 @@ def _compute_extras(extras: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
         "long_run":   long_run_total,
         "applicable": bool(line_items),
         "breakdown":  {
-            "line_items": line_items,
+            "line_items":             line_items,
+            "platform_consolidation": {"year1": platform_y1, "long_run": platform_lr},
+            "other_extras":           {"year1": other_y1,    "long_run": other_lr},
             "note": (
-                "Extras flow in as SE-confirmed line items (no ramp on "
-                "software/infrastructure retirements; 50% Y1 ramp on "
-                "headcount reductions; verbatim on other_savings)."
+                f"Platform Consolidation = sum of software_retiring entries, "
+                f"each ramped at default {DEFAULT_SOFTWARE_RETIRING_RAMP_Y1} Y1 "
+                "(overridable per entry). Other extras: on-prem servers "
+                "verbatim, dispatch headcount at 50% Y1 ramp, other_savings "
+                "verbatim. Platform Consolidation is rendered separately from "
+                "the EAM pillar's incumbent-license retirement so the two "
+                "never double-count."
             ),
         },
     }
