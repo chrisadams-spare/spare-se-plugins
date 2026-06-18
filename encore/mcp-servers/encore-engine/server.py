@@ -133,7 +133,7 @@ _LEVER_PROSE_POST_ONSITE = {
 # MCP wire helpers
 # ---------------------------------------------------------------------------
 _PROTOCOL_VERSION = "2024-11-05"
-_SERVER_INFO = {"name": "encore-engine", "version": "1.1.3"}
+_SERVER_INFO = {"name": "encore-engine", "version": "1.1.4"}
 
 
 def _log(msg: str) -> None:
@@ -458,7 +458,8 @@ def _generate_roi_pdf(args: dict[str, Any]) -> dict[str, Any]:
     # The set of "off" levers from all sources is unioned and applied at
     # the bottom of _scenario_levers below.
     disabled_lever_set: set[str] = set(asm.get("disabled_levers") or [])
-    _modules_block = profile.get("modules") or {}
+    _modules_block      = profile.get("modules") or {}
+    _top_levers_block   = profile.get("levers") or {}
     for _lever_name in ("optimization", "self_serve", "ai_voice",
                         "commingling", "open_fleet"):
         # assumptions.<name> false / {enabled:false}
@@ -467,6 +468,12 @@ def _generate_roi_pdf(args: dict[str, Any]) -> dict[str, Any]:
             disabled_lever_set.add(_lever_name)
         # modules.<name> false
         _v = _modules_block.get(_lever_name)
+        if _v is False:
+            disabled_lever_set.add(_lever_name)
+        # top-level levers.<name> false (the canonical "this is my levers
+        # block" form, e.g. levers: {optimization: true, ai_voice: true,
+        # open_fleet: false})
+        _v = _top_levers_block.get(_lever_name)
         if _v is False:
             disabled_lever_set.add(_lever_name)
         # top-level <name> false (shorthand)

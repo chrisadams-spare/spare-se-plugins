@@ -744,13 +744,14 @@ def _compute_eam(
 
 # -- Extras (SE-supplied savings outside the lever model) --------------------
 
-# v1.1.3: default Y1 ramp for software-retirement entries. License
-# retirements rarely land on day one -- there's typically a 2-3 month
-# transition before the incumbent's annual license can be cancelled. The
-# default 0.80 reflects that. Override per-entry via
-# {ramp_y1_pct: ...} on a software_retiring entry, or globally via
+# v1.1.4: default Y1 ramp for software-retirement entries. License
+# retirements typically land at contract anniversary, which the SE
+# either knows or can plan around -- the savings show up as soon as the
+# incumbent contract is cancelled, not gradually. Default is now 1.0
+# (no ramp). Override per-entry via {ramp_y1_pct: ...} on a
+# software_retiring entry, or globally via
 # extras.software_retiring_default_ramp_y1_pct.
-DEFAULT_SOFTWARE_RETIRING_RAMP_Y1 = 0.80
+DEFAULT_SOFTWARE_RETIRING_RAMP_Y1 = 1.0
 
 
 def _compute_extras(extras: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
@@ -786,7 +787,12 @@ def _compute_extras(extras: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
         or DEFAULT_SOFTWARE_RETIRING_RAMP_Y1
     )
     for sw in (extras.get("software_retiring") or []):
-        cost = float(sw.get("annual_cost") or 0)
+        # v1.1.4: accept both key shapes. The intake schema documented
+        # in list_extras_prompts uses {label, amount}; older code paths
+        # used {name, annual_cost}. Both work.
+        cost = float(sw.get("annual_cost")
+                     if sw.get("annual_cost") is not None
+                     else sw.get("amount") or 0)
         if cost <= 0:
             continue
         ramp_y1 = float(sw.get("ramp_y1_pct")
@@ -794,8 +800,14 @@ def _compute_extras(extras: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
                         else default_ramp_y1)
         y1 = cost * ramp_y1
         lr = cost
+        # Use the SE-supplied label verbatim if present; otherwise
+        # synthesize from name.
+        se_label = sw.get("label") or sw.get("name") or "incumbent software"
         line_items.append({
-            "label":       f"Retire {sw.get('name') or 'incumbent software'}",
+            "label":       (se_label if sw.get("label")
+                            else f"Retire {se_label}"),
+            "raw_label":   se_label,
+            "annual_cost": cost,
             "category":    "platform_consolidation",
             "ramp_y1_pct": ramp_y1,
             "year1":       y1,
