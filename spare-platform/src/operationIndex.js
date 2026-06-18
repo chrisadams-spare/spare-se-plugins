@@ -66,6 +66,7 @@ export function buildIndex(loadedSpecs) {
           specTitle: spec.title,
           basePath: spec.basePath,
           baseUrl: spec.baseUrl,
+          auth: spec.auth || "org",
           // Keep a handle on the owning doc for $ref resolution at getDoc time.
           _doc: spec.doc,
         };

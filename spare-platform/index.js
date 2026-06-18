@@ -32,6 +32,18 @@ const TOOLS = [
     },
   },
   {
+    name: "set_admin_token",
+    description:
+      "Set the Spare MASTER/superAdmin token for this session, used only for admin-scoped operations (organization enumeration, simulations). Held in memory only. Use alongside set_api_key (per-org key) so one session can do master-org actions AND per-org content.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        token: { type: "string", description: "The Spare superAdmin/master session token (JWT). A leading 'Bearer ' is optional." },
+      },
+      required: ["token"],
+    },
+  },
+  {
     name: "endpoint_search",
     description:
       "Find Spare API endpoints by keyword across all loaded products (Core, Analytics, Engage, EAM, ...). Returns operationIds you can then inspect with endpoint_getDoc or call with endpoint_callByOperationId.",
@@ -124,6 +136,17 @@ async function main() {
           baseUrl: engine.ctx.globalBaseUrl,
         });
       }
+      if (name === "set_admin_token") {
+        let t = String(args.token ?? "").trim();
+        if (t.startsWith("Bearer ")) t = t.slice(7);
+        if (!t) return textResult({ success: false, error: '"token" is required' });
+        engine.ctx.adminToken = t;
+        return textResult({
+          success: true,
+          message: "Spare master/superAdmin token set for this session (used for admin-scoped specs only — org enumeration, simulations). Stored in memory only — not written to disk or logged.",
+          tokenHint: `${t.slice(0, 4)}…(${t.length} chars)`,
+        });
+      }
       if (name === "endpoint_search") {
         if (!args.q || typeof args.q !== "string") throw new Error('"q" (string) is required');
         return textResult(searchEndpoints(engine.index, args));
@@ -142,11 +165,12 @@ async function main() {
         if (!record) {
           return textResult({ success: false, error: `Operation not found: ${args.operationId}`, hint: "Use endpoint_search to find valid operationIds." });
         }
-        if (!engine.ctx.apiKey) {
+        const effectiveKey = (record.auth === "admin" && engine.ctx.adminToken) ? engine.ctx.adminToken : engine.ctx.apiKey;
+        if (!effectiveKey) {
           return textResult({
             success: false,
             error:
-              "No Spare API key set, so calls can't be made. If the user has provided an spk_... key, call set_api_key with it and retry. Otherwise export SPARE_API_KEY and restart, or set it at install. Discovery (endpoint_search / endpoint_getDoc) works without a key.",
+              "No Spare credential set for this call. For org content, provide an spk_... org key via set_api_key. For master-org actions (organizations, simulations), provide a superAdmin token via set_admin_token. (Env equivalents: SPARE_API_KEY, SPARE_ADMIN_TOKEN.) Discovery (endpoint_search / endpoint_getDoc) works without a key.",
           });
         }
         const result = await executeOperation(record, { params: args.params || {}, body: args.body }, engine.ctx);

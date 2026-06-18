@@ -95,7 +95,8 @@
       "source": {
         "type": "manual",
         "note": "Hand-authored; not in public OAS. baseUrl pinned to UAT so these admin/global org endpoints can only ever hit UAT."
-      }
+      },
+      "auth": "admin"
     },
     {
       "name": "simulations",
@@ -106,7 +107,8 @@
       "source": {
         "type": "manual",
         "note": "Hand-authored; not in public OAS. baseUrl pinned to UAT so sim create/update can only ever hit UAT."
-      }
+      },
+      "auth": "admin"
     }
   ]
 }

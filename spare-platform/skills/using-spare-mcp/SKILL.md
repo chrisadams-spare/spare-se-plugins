@@ -140,3 +140,6 @@ Setting up demo content may proceed **automatically** ONLY when both hold: the t
 - Vehicles must ALWAYS be created with a vehicleType (ensure/choose a vehicleType first; never create a vehicle without one).
 - Reuse path: identify the EXACT rider, driver, and vehicle/asset for each demo segment, and create any missing content so the org is fully demo-ready.
 - Build path (high-value): create everything from scratch (service + zone(s), riders, drivers, vehicles, assets) and, for Demand Response, a SimCity simulation — a sim needs ~24h to be ready, so only build one when the demo is more than ~24h out.
+
+### Dual credentials (master token + org key)
+The connector can hold two credentials at once: a per-org API key (`set_api_key` / `SPARE_API_KEY`) for org content, and a master/superAdmin token (`set_admin_token` / `SPARE_ADMIN_TOKEN`) used ONLY for admin-scoped specs (organization enumeration and simulations, marked `auth: "admin"` in specs.config.json). Each call automatically picks the right credential by spec, so a single session can enumerate orgs with the master token and read/write a chosen org's content with that org's key. If no master token is set, admin specs fall back to the org key.

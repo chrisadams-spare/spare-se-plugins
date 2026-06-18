@@ -90,6 +90,9 @@ export function loadSpecs(registry, pluginDir, globalBaseUrl) {
       basePath: deriveBasePath(entry, doc),
       // Per-spec origin override (e.g. a product on another host); else the global origin.
       baseUrl: (entry.baseUrl || globalBaseUrl).replace(/\/+$/, ""),
+      // Which credential authenticates this spec: "admin" (master/superAdmin token) for
+      // master-org actions (org enumeration, simulations), else "org" (per-org API key).
+      auth: entry.auth || "org",
     });
     log(`loaded "${entry.name}" from ${docPath}`);
   }

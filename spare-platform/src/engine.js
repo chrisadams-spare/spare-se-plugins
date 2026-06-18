@@ -23,6 +23,11 @@ export function initEngine({ requireApiKey = true } = {}) {
 
   const apiKeyRaw = clean(process.env.SPARE_API_KEY);
   const apiKey = apiKeyRaw.startsWith("Bearer ") ? apiKeyRaw.slice(7) : apiKeyRaw;
+
+  // Optional master/superAdmin token, used only by admin-scoped specs (org enumeration,
+  // simulations). Lets one session hold both a master credential and a per-org API key.
+  const adminRaw = clean(process.env.SPARE_ADMIN_TOKEN);
+  const adminToken = adminRaw.startsWith("Bearer ") ? adminRaw.slice(7) : adminRaw;
   if (requireApiKey && !apiKey) {
     throw new Error(
       "SPARE_API_KEY is not set. Export it in your environment (e.g. `export SPARE_API_KEY=spk_...`) and restart, " +
@@ -39,6 +44,6 @@ export function initEngine({ requireApiKey = true } = {}) {
     index,
     registry,
     loadedSpecs: loaded,
-    ctx: { apiKey, globalBaseUrl, readOnly },
+    ctx: { apiKey, adminToken, globalBaseUrl, readOnly },
   };
 }

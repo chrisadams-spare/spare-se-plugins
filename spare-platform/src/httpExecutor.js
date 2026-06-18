@@ -68,9 +68,12 @@ export async function executeOperation(record, { params = {}, body } = {}, ctx) 
   }
   telemetry.url = url;
 
+  // Pick the credential: the master/superAdmin token for admin-scoped specs (org
+  // enumeration, simulations) when one is set; otherwise the per-org API key.
+  const authToken = (record.auth === "admin" && ctx.adminToken) ? ctx.adminToken : ctx.apiKey;
   const headers = {
-    Authorization: `Bearer ${ctx.apiKey}`,
-    "X-API-Key": `Bearer ${ctx.apiKey}`,
+    Authorization: `Bearer ${authToken}`,
+    "X-API-Key": `Bearer ${authToken}`,
     Accept: "application/json",
   };
   if (orgId) headers[orgHeaderName] = orgId;

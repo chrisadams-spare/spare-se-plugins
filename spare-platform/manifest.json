@@ -1,7 +1,7 @@
 {
   "manifest_version": "0.2",
   "name": "spare-platform",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "description": "Self-contained OpenAPI->MCP server unifying all Spare public API specs behind the three Spare meta-tools (endpoint_search, endpoint_getDoc, endpoint_callByOperationId).",
   "author": {
     "name": "Spare"
@@ -17,7 +17,8 @@
       "env": {
         "SPARE_API_KEY": "${user_config.SPARE_API_KEY}",
         "SPARE_API_BASE_URL": "${user_config.SPARE_API_BASE_URL}",
-        "SPARE_MCP_READONLY": "${user_config.SPARE_MCP_READONLY}"
+        "SPARE_MCP_READONLY": "${user_config.SPARE_MCP_READONLY}",
+        "SPARE_ADMIN_TOKEN": "${user_config.SPARE_ADMIN_TOKEN}"
       }
     }
   },
@@ -41,6 +42,14 @@
       "title": "Read-only mode",
       "description": "Set to 'true' to block all non-GET operations (safe exploration). Leave blank to allow writes.",
       "required": false,
+      "default": ""
+    },
+    "SPARE_ADMIN_TOKEN": {
+      "type": "string",
+      "title": "Master / superAdmin token (optional)",
+      "description": "Spare superAdmin/master session token. Used ONLY for admin-scoped operations (organization enumeration, simulations). Leave blank if you only use a single per-org API key.",
+      "required": false,
+      "sensitive": true,
       "default": ""
     }
   },
