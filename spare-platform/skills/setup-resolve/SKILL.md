@@ -20,3 +20,8 @@ Resolve runs on the same Engage case infrastructure as eligibility, with `produc
 
 ## After
 Report counts (case types w/ prefixes, statuses, forms, cases by status/source, linked requests) with ids. Auto-execute in UAT test orgs; never prod, never destructive.
+
+
+## Spreading cases across statuses + cleanup (from real runs)
+- New cases land in the case type's DEFAULT status on creation (you cannot set the status in the create body). To spread filled cases realistically across the pipeline, after creating each case call `PATCH-engage-case` (`/engage/cases/{id}`) with `{ "statusId": "<target status id>" }`. Capture the status ids you created and distribute cases across them (some New/Received, some In Review, some Approved/Resolved).
+- Cleanup is archive, not delete: hard delete (`DELETE-engage-case`) requires the `DELETE_ANY_CASE` permission, which org keys usually lack (403). To tear down a demo non-destructively, `PATCH-engage-case` with `{ "isArchived": true }` per case, and `PATCH-engage-caseType` with `{ "status": "archived" }` to retire the demo case type (its statuses retire with it). Never rely on hard delete.
