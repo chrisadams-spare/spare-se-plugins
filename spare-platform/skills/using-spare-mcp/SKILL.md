@@ -143,3 +143,5 @@ Setting up demo content may proceed **automatically** ONLY when both hold: the t
 
 ### Dual credentials (master token + org key)
 The connector can hold two credentials at once: a per-org API key (`set_api_key` / `SPARE_API_KEY`) for org content, and a master/superAdmin token (`set_admin_token` / `SPARE_ADMIN_TOKEN`) used ONLY for admin-scoped specs (organization enumeration and simulations, marked `auth: "admin"` in specs.config.json). Each call automatically picks the right credential by spec, so a single session can enumerate orgs with the master token and read/write a chosen org's content with that org's key. If no master token is set, admin specs fall back to the org key.
+
+- Driver-app demos need a shift: if the flow shows the Driver app, ensure a duty (`POST-duty`) exists tied to the demo driver, with a vehicle (that has a vehicleType) + fleet, start/end times covering the demo window, and start/end duty locations INSIDE the service zone. No duty means nothing to log into or drive; a start/end outside the service area misbehaves on the live map and driver app.

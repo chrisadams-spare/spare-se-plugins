@@ -24,3 +24,11 @@ Read `using-spare-mcp` first (auth, org-scoping, UAT/isTestOnly auto-write polic
 
 ## After
 Verify counts (services/zones/fleets/vehicles/drivers/riders/requests) and report each created entity with its id, tied to the demo segment it serves. Auto-execute in UAT test orgs; never prod, never destructive.
+
+## Driver-app demos: the driver needs a shift (duty)
+If the flow will show the Driver app, the demo driver MUST have a shift or there is nothing to log into or drive. After fleet/vehicles/drivers exist, create at least one duty with `POST-duty` (inspect with `endpoint_getDoc POST-duty`):
+- `driverId` = the demo driver (persona "oskar"); `vehicleId` = a vehicle that has a `vehicleTypeId`; `fleetId` = the fleet. (vehicleId + fleetId are required.)
+- `startRequestedTs` / `endRequestedTs` covering the demo window (e.g. now to +8h), `status: "scheduled"`, `matchingLogic: "autoAccept"`.
+- `startLocation` AND `endLocation` are GeoJSON Points and MUST fall INSIDE the service zone polygon (set `startAddress`/`endAddress` to match). Derive an in-zone point - the service zone's centroid / a representative interior point, or the depot location used for the service. A duty whose start or end is OUTSIDE the service area will not behave on the live map or driver app; verify each point is within the zone before creating.
+- Seed a couple of `POST-request` trips in the same window so the driver has stops to run during the demo.
+- Verify with the showtime `audit-simulation` checks in mind (no vehicle conflicts, depot/duty inside zones) where applicable.
