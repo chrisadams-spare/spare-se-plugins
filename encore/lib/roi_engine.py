@@ -67,47 +67,89 @@ def calculate(
     """
     service_types = service_types or ["paratransit"]
 
+    # v1.1.2: per-lever enabled toggle. When `levers.<name>.enabled` is
+    # False (or `levers.<name>` is explicitly False), the lever is
+    # skipped entirely -- contribution = $0, applicable = False -- and
+    # downstream consumers (the Section 7 table, the lever-table prose)
+    # treat the lever as not in scope. Defaults to True (lever enabled)
+    # so v1.0/v1.1 profiles keep their existing behavior.
+    def _lever_enabled(name: str) -> bool:
+        v = levers.get(name)
+        if v is False:
+            return False
+        if isinstance(v, dict) and v.get("enabled") is False:
+            return False
+        return True
+
+    def _disabled_lever_result(reason_lever: str) -> Dict[str, Any]:
+        return {
+            "year1": 0,
+            "long_run": 0,
+            "applicable": False,
+            "breakdown": {"reason": f"{reason_lever} disabled via lever_overrides.{reason_lever}.enabled=false"},
+        }
+
     # Pass the agency's actual current BPVH so the engine projects from THAT,
     # not from a generic 2.0 baseline. Critical for SE credibility -- a CDTA-
     # style agency at 1.57 BPVH should project to ~1.73 at the midpoint, not 2.20.
     current_bpvh = (annual_ridership / annual_vehicle_hours) if annual_vehicle_hours else 0
-    opt = _compute_optimization(
-        current_vehicle_hours=annual_vehicle_hours,
-        cost_per_vehicle_hour=cost_per_vehicle_hour,
-        improvement_percent=levers["optimization"]["improvement_percent"],
-        current_bpvh=current_bpvh,
-    )
+    if _lever_enabled("optimization"):
+        opt = _compute_optimization(
+            current_vehicle_hours=annual_vehicle_hours,
+            cost_per_vehicle_hour=cost_per_vehicle_hour,
+            improvement_percent=levers["optimization"]["improvement_percent"],
+            current_bpvh=current_bpvh,
+        )
+    else:
+        opt = _disabled_lever_result("optimization")
 
     # self_serve operates on annual_call_volume; if not provided, treat as 0
-    # (all self-serve and ai_voice savings will be 0)
-    if annual_call_volume:
+    # (all self-serve and ai_voice savings will be 0). v1.1.2: also honors
+    # the per-lever enabled toggle.
+    if annual_call_volume and _lever_enabled("self_serve"):
         ss = _compute_self_serve(
             annual_call_volume=annual_call_volume,
             cost_per_call=cost_per_call,
-            **levers["self_serve"],
+            **{k: v for k, v in levers["self_serve"].items() if k != "enabled"},
         )
+    elif not annual_call_volume:
+        ss = _no_call_volume_lever()
+    else:
+        ss = _disabled_lever_result("self_serve")
+
+    if annual_call_volume and _lever_enabled("ai_voice"):
         ai = _compute_ai_voice(
-            remaining_call_volume_year1=ss["breakdown"]["year1"]["remaining_calls"],
-            remaining_call_volume_long_run=ss["breakdown"]["long_run"]["remaining_calls"],
+            remaining_call_volume_year1=(ss.get("breakdown", {}).get("year1", {}).get("remaining_calls")
+                                         or annual_call_volume),
+            remaining_call_volume_long_run=(ss.get("breakdown", {}).get("long_run", {}).get("remaining_calls")
+                                            or annual_call_volume),
             cost_per_call=cost_per_call,
-            **levers["ai_voice"],
+            **{k: v for k, v in levers["ai_voice"].items() if k != "enabled"},
+        )
+    elif not annual_call_volume:
+        ai = _no_call_volume_lever()
+    else:
+        ai = _disabled_lever_result("ai_voice")
+
+    if _lever_enabled("open_fleet"):
+        of = _compute_open_fleet(
+            improved_vehicle_hours=(opt.get("breakdown") or {}).get(
+                "improved_vehicle_hours", annual_vehicle_hours),
+            cost_per_vehicle_hour=cost_per_vehicle_hour,
+            annual_ridership=annual_ridership,
+            **{k: v for k, v in levers["open_fleet"].items() if k != "enabled"},
         )
     else:
-        ss = _no_call_volume_lever()
-        ai = _no_call_volume_lever()
+        of = _disabled_lever_result("open_fleet")
 
-    of = _compute_open_fleet(
-        improved_vehicle_hours=opt["breakdown"]["improved_vehicle_hours"],
-        cost_per_vehicle_hour=cost_per_vehicle_hour,
-        annual_ridership=annual_ridership,
-        **levers["open_fleet"],
-    )
-
-    cm = _compute_commingling(
-        service_types=service_types,
-        microtransit=microtransit,
-        paratransit_cost_per_vh=cost_per_vehicle_hour,
-    )
+    if _lever_enabled("commingling"):
+        cm = _compute_commingling(
+            service_types=service_types,
+            microtransit=microtransit,
+            paratransit_cost_per_vh=cost_per_vehicle_hour,
+        )
+    else:
+        cm = _disabled_lever_result("commingling")
 
     # v1.1.1 pillars: Fixed Route, EAM, Extras. Each contributes $0 when its
     # input block is absent so DR-only profiles render identically.

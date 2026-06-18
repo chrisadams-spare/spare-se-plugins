@@ -1,6 +1,6 @@
 {
   "name": "encore",
-  "version": "1.1.1",
+  "version": "1.1.2",
   "description": "End-to-end multi-modal ROI for transit prospects. Three calculation modules combined into one PDF deliverable: (1) Demand Response with five levers (optimization, self-serve, AI Voice, commingling, open fleet); (2) Fixed Route with supervisor/dispatch capacity recovery (FTE-equiv at 0.5/0.75/1.0 framed as capacity returned, not headcount reduction) + route-deviation automation; (3) EAM / fleet maintenance with annual_maintenance_spend x efficiency_pct + incumbent license retirement. Modules gated by modules.fixed_route / modules.eam flags so DR-only profiles render unchanged. extras.software_retiring + on_prem_server_annual_cost + dispatch_headcount_reduction + other_savings flow as verbatim line items. Pre-onsite vs post-onsite prose flex. Narrative-driven lever ordering. Render-time guards: hard severity gate with per-field actionable prompts, number-consistency audit, NTD code lint, acronym auto-insertion, commitment-language detection. build-what-we-learned renders the qualitative onsite companion PDF. Consulting-grade PDF rendering uses Chris Adams canonical template (Spare purple palette, Poppins typography). No DS-tool auth required.",
   "author": {
     "name": "Oskar Dunklee (SE)",

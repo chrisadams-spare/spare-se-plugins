@@ -133,7 +133,7 @@ _LEVER_PROSE_POST_ONSITE = {
 # MCP wire helpers
 # ---------------------------------------------------------------------------
 _PROTOCOL_VERSION = "2024-11-05"
-_SERVER_INFO = {"name": "encore-engine", "version": "1.1.1"}
+_SERVER_INFO = {"name": "encore-engine", "version": "1.1.2"}
 
 
 def _log(msg: str) -> None:
@@ -444,17 +444,41 @@ def _generate_roi_pdf(args: dict[str, Any]) -> dict[str, Any]:
             f"present on disk."
         )}
 
+    # v1.1.2: SE can disable a lever entirely via:
+    #   assumptions.disabled_levers: ["open_fleet", ...]    (preferred)
+    # or:
+    #   assumptions.lever_overrides.open_fleet.enabled: false
+    # or:
+    #   assumptions.lever_overrides.open_fleet: false
+    disabled_lever_set = set(asm.get("disabled_levers") or [])
+
     def _scenario_levers(name: str) -> dict:
         levers = scenarios_mod.get_scenario(name)
-        # Apply overrides where the user set scenario-specific values
+        # Apply overrides where the user set scenario-specific values.
+        # `enabled: false` is preserved verbatim into the lever dict so the
+        # engine's _lever_enabled() check picks it up.
         for lever, knobs in overrides.items():
             if lever not in levers:
                 continue
+            # Whole-lever disable: lever_overrides.<name> = false
+            if knobs is False:
+                levers[lever]["enabled"] = False
+                continue
+            if not isinstance(knobs, dict):
+                continue
             for key, by_scenario in knobs.items():
+                if key == "enabled":
+                    levers[lever]["enabled"] = bool(by_scenario)
+                    continue
                 if isinstance(by_scenario, dict) and name in by_scenario:
                     levers[lever][key] = by_scenario[name]
                 elif not isinstance(by_scenario, dict):
                     levers[lever][key] = by_scenario
+        # Apply the disabled_levers list AFTER per-lever overrides so it
+        # always wins.
+        for lever in disabled_lever_set:
+            if lever in levers:
+                levers[lever]["enabled"] = False
         return levers
 
     # v1.1.1 pillars: pull FR / EAM / extras blocks from the profile.
@@ -792,6 +816,24 @@ def _build_canonical_report(tmpl, out_path, agency_name, short_name, agency, op,
                        else "relevant to the agency's regulatory region")
 
     # ------------------------------------------------------------------
+    # v1.1.2: per-lever applicability flags. Used to suppress lever-
+    # specific copy (Section 3 "Where Spare Stands Apart" bullet, Section
+    # 11 assumptions rows, methodology references) when a lever has been
+    # disabled or is otherwise non-applicable across all scenarios. The
+    # engine already returns applicable=False in the lever results when
+    # the lever is off; this just surfaces that to the prose layer.
+    def _lever_active(lid: str) -> bool:
+        return any(
+            ((results[sc]["levers"] or {}).get(lid) or {}).get("applicable")
+            for sc in ("conservative", "midpoint", "optimistic")
+        )
+    _open_fleet_active   = _lever_active("open_fleet")
+    _commingling_active  = _lever_active("commingling")
+    _self_serve_active   = _lever_active("self_serve")
+    _ai_voice_active     = _lever_active("ai_voice")
+    _optimization_active = _lever_active("optimization")
+
+    # ------------------------------------------------------------------
     # Onsite-completion gating (v0.15.0, broadened in v1.0.1). When the
     # SE has run an onsite the prose can claim observations made on the
     # floor. Pre-onsite, the prose has to stay data-driven and never
@@ -1125,6 +1167,16 @@ def _build_canonical_report(tmpl, out_path, agency_name, short_name, agency, op,
         _narr = {"seed": "", "tags": []}
         _ordered = list(_lever_rows.keys())
 
+    # v1.1.2: drop lever rows where the lever is disabled / non-applicable
+    # in every scenario. open_fleet:false (or any other toggle) drops the
+    # row out of the table entirely, not just zeros it.
+    def _lever_applicable_any(lid: str) -> bool:
+        return any(
+            ((results[sc]["levers"] or {}).get(lid) or {}).get("applicable")
+            for sc in ("conservative", "midpoint", "optimistic")
+        )
+    _ordered = [lv for lv in _ordered if _lever_applicable_any(lv)]
+
     elements.extend(tmpl.build_data_table(
         headers=["Operational change", "What it removes from the day"],
         rows=[_lever_rows[lv] for lv in _ordered],
@@ -1188,8 +1240,13 @@ def _build_canonical_report(tmpl, out_path, agency_name, short_name, agency, op,
                 ["Optimistic",   fmt_usd(fr_opt["year1"]),  fmt_usd(fr_opt["long_run"])],
             ],
             col_widths=[2.0 * 72, 2.0 * 72, 2.0 * 72],
-            caption=(f"Fixed Route pillar. Annual VRH: {fmt_int(bd.get('annual_vrh', 0))}; "
-                     f"cost/VRH: {fmt_usd(bd.get('cost_per_vrh', 0), 2)}."),
+            caption=(
+                f"Fixed Route pillar. Annual revenue hours: "
+                f"{fmt_int(bd.get('annual_revenue_hours') or bd.get('annual_vrh') or 0)}; "
+                f"cost/RH: {fmt_usd(bd.get('cost_per_revenue_hour') or bd.get('cost_per_vrh') or 0, 2)}; "
+                f"FTE-equiv recovered: {bd.get('fte_equiv_recovered', 0)}; "
+                f"deviations/mo: {fmt_int(bd.get('route_deviations_per_month') or 0)}."
+            ),
             table_num=7,
             bold_first_col=True,
             highlight_rows=[1],
@@ -1405,7 +1462,12 @@ def _build_canonical_report(tmpl, out_path, agency_name, short_name, agency, op,
             ),
             "tags": {"rider_experience": 3, "compliance": 2, "cost_savings": 1},
         },
-        {
+    ]
+    # v1.1.2: only include lever-specific bullets when the lever is
+    # active. open_fleet and commingling bullets disappear when those
+    # levers are toggled off / non-applicable.
+    if _open_fleet_active:
+        _stand_apart_bullets.append({
             "text": (
                 f"<b>Open-fleet integration for demand spikes.</b> Spare's open-fleet capability absorbs "
                 f"peak-hour demand through partner networks, sized against the agency's actual demand "
@@ -1414,8 +1476,9 @@ def _build_canonical_report(tmpl, out_path, agency_name, short_name, agency, op,
                 f"current options and any contracting constraints {regional_phrase}."
             ),
             "tags": {"cost_savings": 3, "productivity": 2, "partnership": 1},
-        },
-        {
+        })
+    if _commingling_active:
+        _stand_apart_bullets.append({
             "text": (
                 "<b>Commingled paratransit and microtransit on one optimizer.</b> Spare's optimizer "
                 "makes real-time vehicle-assignment decisions across both modes against the same fleet. "
@@ -1423,8 +1486,7 @@ def _build_canonical_report(tmpl, out_path, agency_name, short_name, agency, op,
                 "agencies on those platforms still run separate dispatch teams per service."
             ),
             "tags": {"modernization": 3, "productivity": 2, "rider_experience": 1},
-        },
-    ]
+        })
     try:
         import narrative as _narrative                        # type: ignore
         _ordered_bullets = _narrative.pick_top_bullets(
@@ -1732,17 +1794,39 @@ def _build_canonical_report(tmpl, out_path, agency_name, short_name, agency, op,
          "delta": f"-{fmt_usd(current_cost_per_trip - proj_cost_per_trip, 2)}"},
     ], caption="Productivity and cost: Midpoint projection vs current operational baseline. Cost-per-VRH is held flat at $88.00 in both columns to keep the projection conservative.", table_num=7))
     elements.append(Spacer(1, 6))
-    elements.append(tmpl.body_text(
-        f"<i>The optimization-lever line above shows what the productivity gain alone "
-        f"contributes. Self-Serve, AI Voice, Service Commingling, and Open Fleet layer on top "
-        f"of that to reach the {fmt_usd(mid['year1'])} Year-1 total in the per-lever breakdown "
-        f"that follows.</i>"
-    ))
+    # v1.1.2: list only the levers / pillars that are actually active in
+    # this render so the prose doesn't mention Open Fleet (or any other
+    # disabled lever) by name.
+    _active_lever_phrases = []
+    if _self_serve_active:   _active_lever_phrases.append("Self-Serve")
+    if _ai_voice_active:     _active_lever_phrases.append("AI Voice")
+    if _commingling_active:  _active_lever_phrases.append("Service Commingling")
+    if _open_fleet_active:   _active_lever_phrases.append("Open Fleet")
+    if _fr_in_scope:         _active_lever_phrases.append("Fixed Route")
+    if _eam_in_scope:        _active_lever_phrases.append("EAM / Fleet Maintenance")
+    if extras_pillar.get("applicable"): _active_lever_phrases.append("Platform Consolidation")
+    if _active_lever_phrases:
+        if len(_active_lever_phrases) == 1:
+            _layer_phrase = _active_lever_phrases[0]
+        else:
+            _layer_phrase = (", ".join(_active_lever_phrases[:-1])
+                             + ", and " + _active_lever_phrases[-1])
+        elements.append(tmpl.body_text(
+            f"<i>The optimization-lever line above shows what the productivity gain alone "
+            f"contributes. {_layer_phrase} layer on top of that to reach the "
+            f"{fmt_usd(mid['year1'])} Year-1 total in the per-lever breakdown that follows.</i>"
+        ))
     elements.append(PageBreak())
 
     # ============================ SECTION 6: SCENARIO COMPARISON ============================
     elements.append(tmpl.section_heading("Scenario Comparison", section_num=7))
     elements.append(tmpl.section_divider())
+    # v1.1.2: the per-line items in this table MUST foot to the Total
+    # row in every scenario column. That means including the v1.1+
+    # multi-modal pillars (Fixed Route, EAM) and the Extras line items
+    # in addition to the five DR levers. Lines for non-applicable
+    # rows (open_fleet:false, FR not in scope, etc.) are dropped
+    # entirely rather than rendered as "$0" or "n/a".
     LEVER_LABELS = {
         "optimization":  "Optimization / Dispatching",
         "self_serve":    "Self-Serve Tools (Rider App)",
@@ -1750,23 +1834,65 @@ def _build_canonical_report(tmpl, out_path, agency_name, short_name, agency, op,
         "commingling":   "Commingling (Multi-Service)",
         "open_fleet":    "Open Fleet / TNC Utilization",
     }
-    rows = []
+    PILLAR_LABELS = {
+        "fixed_route":   "Fixed Route (multi-modal pillar)",
+        "eam":           "EAM / Fleet Maintenance (multi-modal pillar)",
+        "extras":        "Platform Consolidation + Extras",
+    }
+    rows: list[list[str]] = []
+    line_total = {"conservative": 0.0, "midpoint": 0.0, "optimistic": 0.0}
+
+    # DR levers — only render rows where the lever is applicable in at
+    # least one scenario. open_fleet:false (or any other toggle that
+    # zeros the lever in every scenario) drops the row entirely.
     for lid in ["optimization", "self_serve", "ai_voice", "commingling", "open_fleet"]:
+        applicable_any = any(
+            ((results[sc]["levers"] or {}).get(lid) or {}).get("applicable")
+            for sc in ("conservative", "midpoint", "optimistic")
+        )
+        if not applicable_any:
+            continue
         row = [LEVER_LABELS[lid]]
         for sc in ("conservative", "midpoint", "optimistic"):
             info = (results[sc]["levers"] or {}).get(lid) or {}
-            row.append("n/a" if not info.get("applicable") else fmt_usd(info.get("year1", 0)))
+            v = float(info.get("year1") or 0) if info.get("applicable") else 0.0
+            row.append(fmt_usd(v))
+            line_total[sc] += v
         rows.append(row)
-    rows.append(["Total Year-1",
-                 fmt_usd(cons['year1']), fmt_usd(mid['year1']), fmt_usd(opt['year1'])])
+
+    # Multi-modal pillars (FR / EAM / Extras) — same rule: skip when
+    # not applicable in any scenario.
+    for pid in ["fixed_route", "eam", "extras"]:
+        applicable_any = any(
+            ((results[sc].get("pillars") or {}).get(pid) or {}).get("applicable")
+            for sc in ("conservative", "midpoint", "optimistic")
+        )
+        if not applicable_any:
+            continue
+        row = [PILLAR_LABELS[pid]]
+        for sc in ("conservative", "midpoint", "optimistic"):
+            info = (results[sc].get("pillars") or {}).get(pid) or {}
+            v = float(info.get("year1") or 0) if info.get("applicable") else 0.0
+            row.append(fmt_usd(v))
+            line_total[sc] += v
+        rows.append(row)
+
+    rows.append([
+        "Total Year-1",
+        fmt_usd(line_total["conservative"]),
+        fmt_usd(line_total["midpoint"]),
+        fmt_usd(line_total["optimistic"]),
+    ])
     elements.extend(tmpl.build_data_table(
-        headers=["Lever", "Conservative", "Midpoint", "Optimistic"],
+        headers=["Lever / Pillar", "Conservative", "Midpoint", "Optimistic"],
         rows=rows,
-        col_widths=[2.5 * 72, 1.4 * 72, 1.4 * 72, 1.4 * 72],
-        caption="Year-1 contribution per lever across all three scenarios.",
+        col_widths=[2.7 * 72, 1.4 * 72, 1.4 * 72, 1.4 * 72],
+        caption=("Year-1 contribution per lever and per pillar across all three "
+                 "scenarios. Line items foot to the Total Year-1 row in every "
+                 "column. Non-applicable levers and pillars are omitted."),
         table_num=8,
         bold_first_col=True,
-        highlight_rows=[5],
+        highlight_rows=[len(rows) - 1],
     ))
     elements.append(PageBreak())
 
@@ -1777,20 +1903,32 @@ def _build_canonical_report(tmpl, out_path, agency_name, short_name, agency, op,
         f"Items below capture the most common deviations from projection seen across Spare "
         f"deployments and the mitigations built into {short_name}'s onboarding plan."
     ))
-    elements.extend(tmpl.build_data_table(
-        headers=["Risk", "Likelihood", "Impact", "Spare Mitigation"],
-        rows=[
-            ["OTP ramps slower than projected in early ops", "Medium", "Delays full lever-savings ramp",
-             "First 90 days: parallel-run with the incumbent, real-time OTP dashboard, weekly tuning calls. Live deployments tune up against the agency's own historical OTP baseline; specific targets workshopped during the deployment readiness review."],
-            ["Operator adoption friction during migration", "Medium", "Slows ramp",
-             "Phased rollout with parallel-run of the incumbent platform; in-vehicle training, driver-led champions, change-management built into onboarding."],
+    # v1.1.2: gate per-lever risk rows on lever activity. The AI Voice
+    # row only fires when AI Voice is active; the open-fleet "demand
+    # spikes" row only when open_fleet is active.
+    risk_rows = [
+        ["OTP ramps slower than projected in early ops", "Medium", "Delays full lever-savings ramp",
+         "First 90 days: parallel-run with the incumbent, real-time OTP dashboard, weekly tuning calls. Live deployments tune up against the agency's own historical OTP baseline; specific targets workshopped during the deployment readiness review."],
+        ["Operator adoption friction during migration", "Medium", "Slows ramp",
+         "Phased rollout with parallel-run of the incumbent platform; in-vehicle training, driver-led champions, change-management built into onboarding."],
+    ]
+    if _ai_voice_active:
+        risk_rows.append(
             ["AI Voice call mix below projection", "Low", "Reduces AI Voice lever",
-             "AI Voice is sized to the agency's eligible call mix; if smaller than projected, that lever scales down. Other four levers unaffected."],
+             "AI Voice is sized to the agency's eligible call mix; if smaller than projected, that lever scales down. Other levers unaffected."],
+        )
+    if _open_fleet_active:
+        risk_rows.append(
             ["Demand spikes beyond simulated volume", "Medium", "Capacity headroom needed",
              "Spare's open-fleet integration absorbs spikes via TNC overflow at marginal cost; existing contractor relationships continue."],
-            ["ADA compliance exception", "Low", "Reputational",
-             "Spare's optimizer enforces ADA negotiation windows as a hard constraint; no trips are denied or delayed beyond the mandate."],
-        ],
+        )
+    risk_rows.append(
+        ["ADA compliance exception", "Low", "Reputational",
+         "Spare's optimizer enforces ADA negotiation windows as a hard constraint; no trips are denied or delayed beyond the mandate."],
+    )
+    elements.extend(tmpl.build_data_table(
+        headers=["Risk", "Likelihood", "Impact", "Spare Mitigation"],
+        rows=risk_rows,
         col_widths=[2.0 * 72, 0.9 * 72, 1.1 * 72, 2.8 * 72],
         bold_first_col=True,
     ))
@@ -1895,13 +2033,24 @@ def _build_canonical_report(tmpl, out_path, agency_name, short_name, agency, op,
     # ============================ SECTION 9: BOTTOM LINE ============================
     elements.append(tmpl.section_heading("Bottom Line and Next Steps", section_num=10))
     elements.append(tmpl.section_divider())
+    # v1.1.2: list only the levers / pillars actually active in this
+    # render. With open_fleet disabled, the "ramp in months 6 to 18"
+    # sentence drops the Open Fleet reference.
+    _slow_ramp = []
+    if _ai_voice_active:    _slow_ramp.append("AI Voice")
+    if _open_fleet_active:  _slow_ramp.append("Open Fleet")
+    if _eam_in_scope:       _slow_ramp.append("EAM efficiency")
+    _slow_ramp_sentence = (
+        f"{' and '.join(_slow_ramp)} contributions ramp in months 6 to 18. "
+        if _slow_ramp else ""
+    )
     elements.append(tmpl.body_text(
         f"<b>Bottom line for {short_name}:</b> between {fmt_usd(cons['year1'])} and "
         f"{fmt_usd(opt['year1'])} in Year-1 savings, reaching {fmt_usd(cons['long_run'])} to "
         f"{fmt_usd(opt['long_run'])} per year once adoption has matured. The largest contributions "
         f"in Year 1 come from smarter scheduling and rider self-serve, both of which deploy in the "
-        f"first 90 days. AI Voice and Open Fleet contributions ramp in months 6 to 18. None of this "
-        f"requires new vehicles, new operators, or a service-area change."
+        f"first 90 days. {_slow_ramp_sentence}"
+        f"None of this requires new vehicles, new operators, or a service-area change."
     ))
     elements.append(Spacer(1, 10))
     # Reinvestment narrative: the freed capacity is reallocated, not cut.
@@ -1980,32 +2129,54 @@ def _build_canonical_report(tmpl, out_path, agency_name, short_name, agency, op,
 
     elements.append(Spacer(1, 14))
     elements.append(tmpl.section_heading("Per-Lever Scenario Presets", level=2))
-    LEVER_ASSUMPTIONS = [
-        ("Optimization", "Productivity improvement (%)",
-         results["conservative"]["levers"]["optimization"]["breakdown"].get("improvement_percent", "—"),
-         results["midpoint"]["levers"]["optimization"]["breakdown"].get("improvement_percent", "—"),
-         results["optimistic"]["levers"]["optimization"]["breakdown"].get("improvement_percent", "—")),
-        ("Self-Serve App", "Adoption % (Year-1)",
-         f"{(results['conservative']['levers']['self_serve']['breakdown'].get('year1', {}) or {}).get('app_adoption', 0)*100:.0f}%",
-         f"{(results['midpoint']['levers']['self_serve']['breakdown'].get('year1', {}) or {}).get('app_adoption', 0)*100:.0f}%",
-         f"{(results['optimistic']['levers']['self_serve']['breakdown'].get('year1', {}) or {}).get('app_adoption', 0)*100:.0f}%"),
-        ("Self-Serve App", "Adoption % (Long-run)",
-         f"{(results['conservative']['levers']['self_serve']['breakdown'].get('long_run', {}) or {}).get('app_adoption', 0)*100:.0f}%",
-         f"{(results['midpoint']['levers']['self_serve']['breakdown'].get('long_run', {}) or {}).get('app_adoption', 0)*100:.0f}%",
-         f"{(results['optimistic']['levers']['self_serve']['breakdown'].get('long_run', {}) or {}).get('app_adoption', 0)*100:.0f}%"),
-        ("AI Voice", "% calls eligible for AI",
-         f"{(results['conservative']['levers']['ai_voice']['breakdown'] or {}).get('ai_eligible_percent', 0)*100:.0f}%",
-         f"{(results['midpoint']['levers']['ai_voice']['breakdown'] or {}).get('ai_eligible_percent', 0)*100:.0f}%",
-         f"{(results['optimistic']['levers']['ai_voice']['breakdown'] or {}).get('ai_eligible_percent', 0)*100:.0f}%"),
-        ("Open Fleet / TNC", "Fleet reduction %",
-         f"{(results['conservative']['levers']['open_fleet']['breakdown'] or {}).get('fleet_reduction_percent', 0)*100:.0f}%" if results['conservative']['levers']['open_fleet'].get('applicable') else "n/a",
-         f"{(results['midpoint']['levers']['open_fleet']['breakdown'] or {}).get('fleet_reduction_percent', 0)*100:.0f}%" if results['midpoint']['levers']['open_fleet'].get('applicable') else "n/a",
-         f"{(results['optimistic']['levers']['open_fleet']['breakdown'] or {}).get('fleet_reduction_percent', 0)*100:.0f}%" if results['optimistic']['levers']['open_fleet'].get('applicable') else "n/a"),
-        ("Ramp factors", "Year-1 captures X% of long-run potential",
-         "Optimization 80%, Open Fleet 50%",
-         "Optimization 80%, Open Fleet 50%",
-         "Optimization 80%, Open Fleet 50%"),
-    ]
+    # v1.1.2: build the rows by lever activity. Disabled / non-applicable
+    # levers are dropped entirely; no "n/a" rows. Ramp-factor row only
+    # mentions levers that are active.
+    LEVER_ASSUMPTIONS: list[tuple] = []
+    if _optimization_active:
+        LEVER_ASSUMPTIONS.append((
+            "Optimization", "Productivity improvement (%)",
+            results["conservative"]["levers"]["optimization"]["breakdown"].get("improvement_percent", "—"),
+            results["midpoint"]["levers"]["optimization"]["breakdown"].get("improvement_percent", "—"),
+            results["optimistic"]["levers"]["optimization"]["breakdown"].get("improvement_percent", "—"),
+        ))
+    if _self_serve_active:
+        LEVER_ASSUMPTIONS.append((
+            "Self-Serve App", "Adoption % (Year-1)",
+            f"{(results['conservative']['levers']['self_serve']['breakdown'].get('year1', {}) or {}).get('app_adoption', 0)*100:.0f}%",
+            f"{(results['midpoint']['levers']['self_serve']['breakdown'].get('year1', {}) or {}).get('app_adoption', 0)*100:.0f}%",
+            f"{(results['optimistic']['levers']['self_serve']['breakdown'].get('year1', {}) or {}).get('app_adoption', 0)*100:.0f}%",
+        ))
+        LEVER_ASSUMPTIONS.append((
+            "Self-Serve App", "Adoption % (Long-run)",
+            f"{(results['conservative']['levers']['self_serve']['breakdown'].get('long_run', {}) or {}).get('app_adoption', 0)*100:.0f}%",
+            f"{(results['midpoint']['levers']['self_serve']['breakdown'].get('long_run', {}) or {}).get('app_adoption', 0)*100:.0f}%",
+            f"{(results['optimistic']['levers']['self_serve']['breakdown'].get('long_run', {}) or {}).get('app_adoption', 0)*100:.0f}%",
+        ))
+    if _ai_voice_active:
+        LEVER_ASSUMPTIONS.append((
+            "AI Voice", "% calls eligible for AI",
+            f"{(results['conservative']['levers']['ai_voice']['breakdown'] or {}).get('ai_eligible_percent', 0)*100:.0f}%",
+            f"{(results['midpoint']['levers']['ai_voice']['breakdown'] or {}).get('ai_eligible_percent', 0)*100:.0f}%",
+            f"{(results['optimistic']['levers']['ai_voice']['breakdown'] or {}).get('ai_eligible_percent', 0)*100:.0f}%",
+        ))
+    if _open_fleet_active:
+        LEVER_ASSUMPTIONS.append((
+            "Open Fleet / TNC", "Fleet reduction %",
+            f"{(results['conservative']['levers']['open_fleet']['breakdown'] or {}).get('fleet_reduction_percent', 0)*100:.0f}%",
+            f"{(results['midpoint']['levers']['open_fleet']['breakdown'] or {}).get('fleet_reduction_percent', 0)*100:.0f}%",
+            f"{(results['optimistic']['levers']['open_fleet']['breakdown'] or {}).get('fleet_reduction_percent', 0)*100:.0f}%",
+        ))
+    # Ramp factors row -- mention only active levers
+    _ramp_parts = []
+    if _optimization_active: _ramp_parts.append("Optimization 80%")
+    if _open_fleet_active:   _ramp_parts.append("Open Fleet 50%")
+    if _ramp_parts:
+        _ramp = ", ".join(_ramp_parts)
+        LEVER_ASSUMPTIONS.append((
+            "Ramp factors", "Year-1 captures X% of long-run potential",
+            _ramp, _ramp, _ramp,
+        ))
     elements.extend(tmpl.build_data_table(
         headers=["Lever", "Assumption", "Conservative", "Midpoint", "Optimistic"],
         rows=[list(r) for r in LEVER_ASSUMPTIONS],
@@ -2015,16 +2186,34 @@ def _build_canonical_report(tmpl, out_path, agency_name, short_name, agency, op,
         table_num=13,
     ))
     elements.append(Spacer(1, 8))
-    elements.append(tmpl.body_text(
-        "<i>About ramp factors.</i> Each lever takes time to reach its long-run "
-        "contribution. Optimization captures 80 percent of its long-run value in Year 1; "
-        "the remaining 20 percent comes in by Year 3 as the operations team adopts the new "
-        "scheduling and dispatching workflows. Open Fleet ramps more slowly (50 percent in "
-        "Year 1) because TNC partnerships and overflow integrations bed in over the first "
-        "year of deployment. Self-Serve, AI Voice, and Service Commingling are modeled "
-        "directly through their Year-1 / long-run adoption numbers in the rows above, so they "
-        "do not need a separate ramp factor."
-    ))
+    # v1.1.2: ramp-factor explanation flexes on which levers are active.
+    _ramp_lines = []
+    if _optimization_active:
+        _ramp_lines.append(
+            "Optimization captures 80 percent of its long-run value in Year 1; "
+            "the remaining 20 percent comes in by Year 3 as the operations team "
+            "adopts the new scheduling and dispatching workflows."
+        )
+    if _open_fleet_active:
+        _ramp_lines.append(
+            "Open Fleet ramps more slowly (50 percent in Year 1) because TNC "
+            "partnerships and overflow integrations bed in over the first year "
+            "of deployment."
+        )
+    _direct_levers = []
+    if _self_serve_active:   _direct_levers.append("Self-Serve")
+    if _ai_voice_active:     _direct_levers.append("AI Voice")
+    if _commingling_active:  _direct_levers.append("Service Commingling")
+    if _direct_levers:
+        _direct_phrase = (", ".join(_direct_levers[:-1]) + ", and " + _direct_levers[-1]
+                          if len(_direct_levers) > 1 else _direct_levers[0])
+        _ramp_lines.append(
+            f"{_direct_phrase} {'are' if len(_direct_levers) > 1 else 'is'} modeled "
+            "directly through Year-1 / long-run adoption numbers in the rows above, so "
+            "no separate ramp factor is needed."
+        )
+    if _ramp_lines:
+        elements.append(tmpl.body_text("<i>About ramp factors.</i> " + " ".join(_ramp_lines)))
 
     if sourcing_notes:
         elements.append(Spacer(1, 14))
