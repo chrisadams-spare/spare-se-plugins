@@ -21,3 +21,7 @@ Read `using-spare-mcp` and `engage-eligibility` first (Engage three-tier form fi
 
 ## After
 Report counts per object (statuses, case types, forms, cases by status, riders, memberships) with ids. Auto-execute in UAT test orgs; never prod, never destructive.
+
+## Field gotchas (from real runs)
+- `displayIdPrefix` is REJECTED on `product: "engage"` case types ("Display ID prefix can only be set for Resolve case types"). Only set it for Resolve. For eligibility (engage) case types, omit it.
+- Case statuses require a `caseTypeId` (statuses belong to a case type) plus `label`, `key`, `order` (lexicographic string e.g. "a","b","c"), `theme`, and `stage` (create accepts only `inProgress` or `done`). Create the case type first, then its statuses.
