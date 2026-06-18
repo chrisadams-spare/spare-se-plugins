@@ -149,3 +149,9 @@ The connector can hold two credentials at once: a per-org API key (`set_api_key`
 - Driver shift timing: schedule the duty to START at the demo time, never backdated. A start in the past auto-starts and locks the duty, so the driver can't start it live - and the driver starting the shift live during the demo is what triggers the pre-trip (and post-trip) inspection.
 
 - Account for AE intros: the product demo starts ~15-20 min after the calendar time (intros/recaps), so schedule the driver shift to start ~15-20 min after the calendar start - not at the calendar time.
+
+## Platform demo URLs (per-agency tab set)
+The admin console is `platform.sparelabs.com` (production console; it loads UAT test orgs too). The org ROUTE TOKEN is the FIRST 5 CHARACTERS of the org id (find the id via LIST-organizations with the master token; e.g. org `25db04d8-...` -> token `25db0`). Page conventions:
+- Under `/launch/`: `/<token>/launch/liveMap`, `/launch/services`, `/launch/riders`, `/launch/requests/new` (book a ride), `/launch/duties`, `/launch/vehicles`, `/launch/zones`, `/launch/fleets`.
+- Top-level: `/<token>/eam`, `/<token>/analytics/home`, `/<token>/engage/cases`.
+Build a per-agency "demo tabs" set by mapping the flow's segments to these routes (Service config -> /launch/services, Book a ride -> /launch/requests/new, Live Map -> /launch/liveMap, Maintenance -> /eam, Reporting -> /analytics/home, Eligibility/Resolve -> /engage/cases). Put the list in the demo note (labelled with the agency) so it can be opened any time, and/or open them before the demo with `open -a 'Google Chrome' <url1> <url2> ...` via osascript. The SE is already logged into the prod console, so the tabs load authenticated.
