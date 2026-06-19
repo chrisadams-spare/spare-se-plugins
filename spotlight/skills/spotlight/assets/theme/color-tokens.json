@@ -1,0 +1,42 @@
+{
+  "brand": {
+    "purple": { "hex": "#5D1B69", "role": "Primary — card titles, big stats, emphasis", "cssVar": "--sl-theme-accent" },
+    "yellow": { "hex": "#FFC01F", "role": "Accent — dark-slide headlines, eyebrow ticks (never on white)", "cssVar": "--sl-theme-warm" },
+    "coral":  { "hex": "#FFA070", "role": "Icon tiles, accent bars", "cssVar": "--sl-theme-coral" },
+    "blue":   { "hex": "#2D7DD2", "role": "Icon tiles, chips", "cssVar": "--sl-theme-info" }
+  },
+  "ui": {
+    "bg":        { "light": "220 30% 99%", "dark": "224 71% 4%" },
+    "fg":        { "light": "222 47% 9%",  "dark": "210 20% 98%" },
+    "primary":   { "light": "222 84% 56%", "dark": "222 95% 70%" },
+    "accent":    { "light": "252 74% 60%", "dark": "252 84% 75%" },
+    "success":   { "value": "158 64% 42%" },
+    "warning":   { "value": "32 95% 50%" },
+    "danger":    { "value": "0 72% 51%" }
+  },
+  "chart": {
+    "1": "222 84% 56%",
+    "2": "252 74% 60%",
+    "3": "158 64% 42%",
+    "4": "32 95% 50%",
+    "5": "339 82% 56%",
+    "6": "188 84% 42%",
+    "7": "280 65% 60%",
+    "8": "18 87% 56%"
+  },
+  "iconTileRotation": ["purple", "blue", "coral", "green", "yellow"],
+  "fonts": {
+    "display": "Bricolage Grotesque",
+    "body": "Inter",
+    "mono": "ui-monospace (RETIRED for numbers/stats/labels)"
+  },
+  "spacingScalePx": [4, 8, 12, 16, 20, 24, 32, 40, 48, 64],
+  "radiusPx": { "sm": 8, "base": 14, "lg": 20, "xl": 28 },
+  "rules": [
+    "Cards are always white — color comes from the icon tile and the bold purple title, never from tinting the whole card.",
+    "Maximum ONE tinted panel per layout section.",
+    "Yellow text only on dark/purple backgrounds.",
+    "Numbers always use Bricolage Grotesque — never monospace.",
+    "Never hardcode brand hex — reference the CSS variables."
+  ]
+}
