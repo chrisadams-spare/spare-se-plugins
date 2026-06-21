@@ -16,6 +16,8 @@ import { initEngine } from "./src/engine.js";
 import { searchEndpoints, getDoc, getRecord } from "./src/operationIndex.js";
 import { executeOperation } from "./src/httpExecutor.js";
 import { expandItems, runBatch } from "./src/batch.js";
+import { bulkByQuery } from "./src/query.js";
+import { readFileSync } from "node:fs";
 
 const log = (...a) => console.error("[spare-platform]", ...a);
 
@@ -103,13 +105,37 @@ const TOOLS = [
           items: { type: "object" },
         },
         count: { type: "number", description: "Repeat the `body`/`params` template this many times (alternative to items)." },
-        body: { type: "object", description: "Body template used with count, or shared body. Supports {{i}}/{{n}}/{{uuid}}/{{randInt:a:b}}/{{pick:a|b|c}} tokens in string values." },
-        params: { type: "object", description: "Params template ({query,path}) used with count." },
+        body: { type: "object", description: "Shared body: used as the template with `count`, AND merged into every `items` entry as a per-item default (item wins). Supports {{i}}/{{n}}/{{uuid}}/{{randInt:a:b}}/{{pick:a|b|c}} tokens in string values." },
+        params: { type: "object", description: "Shared params ({query,path}); template with `count`, and merged into every `items` entry as a default." },
+        itemsFile: { type: "string", description: "Path to a JSON file containing the `items` array (avoids huge inline payloads). Resolved against the working directory. Overridden by an inline `items`." },
         concurrency: { type: "number", description: "Parallel requests (default 10, max 25)." },
         continueOnError: { type: "boolean", description: "Keep going after failures (default true)." },
         returnBodies: { type: "boolean", description: "Return full per-record bodies instead of just ids (default false)." },
       },
       required: ["operationId"],
+    },
+  },
+  {
+    name: "endpoint_bulkByQuery",
+    description:
+      "Filter-based bulk mutation: 'cancel/archive/delete/update all X matching filters' in ONE call, without ever handling raw ids. The server pages a LIST operation past its row cap, optionally matches records client-side, extracts their ids, and (only when confirm:true) runs a mutation operation across every match. DEFAULTS TO DRY-RUN: returns the match count + a sample and changes nothing until confirm:true. Ideal for 'cancel all requests for serviceId X on date D with status Y', or bulk-archiving duties/riders. Carries org-scoping (__organizationId) through automatically.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        listOperationId: { type: "string", description: "LIST op to enumerate candidates, e.g. LIST-requests, LIST-duties, LIST-riders." },
+        mutateOperationId: { type: "string", description: "Op applied to each match, e.g. DELETE-request, CANCEL-request, PATCH-duty. Required to execute (confirm:true)." },
+        query: { type: "object", description: "Server-side filters passed to the LIST op's query (e.g. serviceId, date range, status). Include __organizationId here when using an admin token." },
+        match: { type: "object", description: "Client-side equality filters applied to each listed record; keys are dot-paths (e.g. {\"status\":\"cancelled\"} or {\"status\":[\"pending\",\"scheduled\"]})." },
+        idField: { type: "string", description: "Field on each listed record holding its id (dot-path, default \"id\")." },
+        idParam: { type: "string", description: "Path-parameter name the mutation op expects for the id (default \"id\")." },
+        body: { type: "object", description: "Shared body sent with each mutation (e.g. a cancellation reason or PATCH fields). Optional." },
+        confirm: { type: "boolean", description: "Must be true to actually mutate. Default false = dry-run preview only." },
+        pageSize: { type: "number", description: "LIST page size (default 200, max 200)." },
+        maxRecords: { type: "number", description: "Safety cap on records scanned (default 5000)." },
+        concurrency: { type: "number", description: "Parallel mutations (default 10, max 25)." },
+        continueOnError: { type: "boolean", description: "Keep going after failures (default true)." },
+      },
+      required: ["listOperationId"],
     },
   },
 ];
@@ -129,14 +155,14 @@ async function main() {
   );
 
   const server = new Server(
-    { name: "spare-platform", version: "1.9.0" },
+    { name: "spare-platform", version: "1.10.0" },
     {
       capabilities: { tools: {} },
       instructions: [
         "USE THIS MCP SERVER FOR ALL INTERACTIONS WITH SPARE.",
         "This is the unified Spare connector and SUPERSEDES the legacy spare-api plugin. If spare-api tools (e.g. mcp__spare-api__endpoint_search) are ALSO available in this session, use spare-platform's tools exclusively and tell the user once that they can uninstall the old spare-api plugin to avoid duplicate Spare toolsets.",
         "Discover endpoints with endpoint_search, inspect with endpoint_getDoc, execute with endpoint_callByOperationId.",
-        "For bulk work (creating/updating/deleting/archiving many riders, requests, vehicles, duties, assets, cases, etc.), use endpoint_batchCall ONCE per operationId — never loop endpoint_callByOperationId. Pass `count`+`body` (with {{i}}/{{uuid}}/{{randInt:a:b}}/{{pick:a|b|c}} tokens) or an explicit `items` array; chunk jobs over ~1000.",
+        "For bulk work (creating/updating/deleting/archiving many riders, requests, vehicles, duties, assets, cases, etc.), use endpoint_batchCall ONCE per operationId — never loop endpoint_callByOperationId. Pass `count`+`body` (with {{i}}/{{uuid}}/{{randInt:a:b}}/{{pick:a|b|c}} tokens), an explicit `items` array, or `itemsFile`; a shared `body` merges into every item. To cancel/delete/archive records that MATCH FILTERS (e.g. all requests for a service on a date), use endpoint_bulkByQuery — it pages the LIST op, extracts ids itself, and is dry-run until confirm:true. Never hand-extract ids.",
         "If the user pastes or provides a Spare API key (spk_...) in chat, call set_api_key with it before making any endpoint_callByOperationId calls.",
         "WHEN CALLING A TOOL USE PROPER JSON OBJECTS. DO NOT PASS PARAMS AS AN ESCAPED JSON STRING. DO NOT SERIALIZE OBJECTS.",
         "Respect parameter types: numbers as numbers, booleans as booleans, arrays as arrays.",
@@ -215,9 +241,20 @@ async function main() {
               "No Spare credential set for this batch. For org content provide an spk_... org key via set_api_key; for master-org actions provide a superAdmin token via set_admin_token.",
           });
         }
-        const items = expandItems(args);
+        let batchArgs = args;
+        if (!Array.isArray(args.items) && typeof args.itemsFile === "string" && args.itemsFile.trim()) {
+          try {
+            const parsed = JSON.parse(readFileSync(args.itemsFile, "utf-8"));
+            const arr = Array.isArray(parsed) ? parsed : Array.isArray(parsed?.items) ? parsed.items : null;
+            if (!arr) return textResult({ success: false, error: `itemsFile must be a JSON array or { "items": [...] }: ${args.itemsFile}` });
+            batchArgs = { ...args, items: arr };
+          } catch (e) {
+            return textResult({ success: false, error: `Failed to read itemsFile "${args.itemsFile}": ${e.message}` });
+          }
+        }
+        const items = expandItems(batchArgs);
         if (!items.length) {
-          return textResult({ success: false, error: "Provide either `items` (non-empty array) or `count` (>0) with a `body`/`params` template." });
+          return textResult({ success: false, error: "Provide `items` (non-empty array), `itemsFile`, or `count` (>0) with a `body`/`params` template." });
         }
         const summary = await runBatch(record, items, engine.ctx, {
           concurrency: args.concurrency,
@@ -225,6 +262,27 @@ async function main() {
           returnBodies: args.returnBodies,
         });
         return textResult({ success: summary.failed === 0, ...summary });
+      }
+      if (name === "endpoint_bulkByQuery") {
+        if (!args.listOperationId) throw new Error('"listOperationId" is required');
+        const listRecord = getRecord(engine.index, args.listOperationId);
+        if (!listRecord) {
+          return textResult({ success: false, error: `Operation not found: ${args.listOperationId}`, hint: "Use endpoint_search to find valid operationIds." });
+        }
+        const cred = (listRecord.auth === "admin" && engine.ctx.adminToken) ? engine.ctx.adminToken : engine.ctx.apiKey;
+        if (!cred) {
+          return textResult({ success: false, error: "No Spare credential set. Provide an spk_... org key via set_api_key (or a superAdmin token via set_admin_token for admin-scoped specs)." });
+        }
+        if (args.confirm && !args.mutateOperationId) {
+          return textResult({ success: false, error: '"mutateOperationId" is required to execute (confirm:true). Omit confirm for a dry-run preview.' });
+        }
+        const result = await bulkByQuery(
+          listRecord,
+          () => (args.mutateOperationId ? getRecord(engine.index, args.mutateOperationId) : null),
+          engine.ctx,
+          args,
+        );
+        return textResult(result);
       }
       throw new Error(`Unknown tool: ${name}`);
     } catch (e) {

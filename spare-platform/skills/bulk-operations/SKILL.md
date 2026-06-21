@@ -28,11 +28,29 @@ endpoint_batchCall  operationId: "DELETE-rider"
 items: [ { "params": { "path": { "id": "r_1" } } }, { "params": { "path": { "id": "r_2" } } }, ... ]
 ```
 
+A top-level **`body` (and `params`) merges into every item as a default** (the item wins), so common fields go once — no need to repeat an identical body on all items. For large explicit lists, pass **`itemsFile`** (a path to a JSON array) instead of inlining tens of KB.
+
+## Filter-based bulk — don't hand-extract ids
+
+To cancel / delete / archive / update records that **match filters** (e.g. "all requests for serviceId X on date D with status Y"), use **`endpoint_bulkByQuery`** — never LIST + copy ids + paste them back. It pages the LIST op past the 200-row cap, matches, extracts ids itself, and applies the mutation across them.
+
+```
+endpoint_bulkByQuery
+  listOperationId:   "LIST-requests"
+  query:             { "serviceId": "...", "after": "...", "before": "...", "__organizationId": "..." }   // server-side filters
+  match:             { "status": ["scheduled","pending"] }            // optional client-side filter (dot-paths)
+  mutateOperationId: "DELETE-request"     // or CANCEL-/PATCH-
+  idParam:           "id"
+  body:              { ... }              // optional shared mutation body (e.g. cancel reason)
+```
+
+It **defaults to dry-run**: returns `matched`, a `sample`, and changes nothing. Re-run with `confirm: true` to apply. Org-scoping (`__organizationId`) carries through to the mutation automatically.
+
 ## Workflow
 
 1. **Find the operationId** with `endpoint_search`, and **read its body schema** with `endpoint_getDoc` once before batching. Build the template from the real schema.
 2. **Dependencies → sequence batches.** Create parents first, collect their `ids` from the summary, then batch the children. e.g. batch `POST-riders` → take `ids` → batch `POST-requests` referencing them. Don't try to do dependent resources in one batch.
-3. **Delete / archive in bulk:** get the target ids first (`endpoint_search` for the LIST op, page through with `limit`/`skip`), then `endpoint_batchCall` the `DELETE-*` / archive `PATCH-*` op with an `items` array of path ids.
+3. **Delete / archive / cancel by filter:** use `endpoint_bulkByQuery` (above) — give it the LIST op + filters + the mutation op. Don't LIST, dump ids to a file, and paste them back. Preview first (dry-run), then `confirm:true`.
 4. **Chunk large jobs.** For more than ~1000 records, call `endpoint_batchCall` in chunks (e.g. 500 each) so a single request doesn't run too long. A 5000-record job = ~10 batch calls, not 5000.
 5. **Report the summary**, not every record: total, succeeded, failed, and the first few `sampleErrors`. Set `returnBodies: true` only if the caller needs the full payloads.
 

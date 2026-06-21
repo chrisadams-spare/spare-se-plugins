@@ -20,8 +20,9 @@ Every Spare operation — listing data, creating resources, updating configurati
 | `endpoint_getDoc` | Get full documentation for a specific endpoint |
 | `endpoint_callByOperationId` | Execute an API call against a specific endpoint |
 | `endpoint_batchCall` | Bulk-run one operationId across many records in a single call (see the `bulk-operations` skill) |
+| `endpoint_bulkByQuery` | Cancel/delete/archive/update all records MATCHING FILTERS — pages the LIST op, extracts ids itself, dry-run by default |
 
-> **Bulk work:** never loop `endpoint_callByOperationId`. For many records (create/update/delete/archive) use `endpoint_batchCall` — load the `bulk-operations` skill.
+> **Bulk work:** never loop `endpoint_callByOperationId`. For many records use `endpoint_batchCall`; to mutate everything matching a filter (e.g. "cancel all requests for a service on a date") use `endpoint_bulkByQuery` instead of hand-extracting ids. Load the `bulk-operations` skill.
 
 > **If you also see `spare-api` tools** (`mcp__spare-api__*`): that's the legacy Core-only connector. Prefer `spare-platform` — it's the superset — and tell the user once that they can uninstall `spare-api` so there aren't two near-identical Spare toolsets.
 

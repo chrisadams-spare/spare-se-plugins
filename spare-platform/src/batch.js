@@ -31,13 +31,40 @@ function applyTokens(val, i) {
   return val;
 }
 
+export function isPlainObject(v) {
+  return v != null && typeof v === "object" && !Array.isArray(v);
+}
+
+/** Deep-merge `override` onto `base` (override wins). Returns a new object. */
+export function deepMerge(base, override) {
+  if (!isPlainObject(base)) return override === undefined ? base : override;
+  if (!isPlainObject(override)) return override === undefined ? base : override;
+  const out = { ...base };
+  for (const [k, v] of Object.entries(override)) {
+    out[k] = isPlainObject(v) && isPlainObject(out[k]) ? deepMerge(out[k], v) : v;
+  }
+  return out;
+}
+
 /**
  * Build the list of per-record { params, body } to execute.
  * Either `items` (explicit) wins, or `count` + `body`/`params` template repeat.
+ *
+ * Shared `body`/`params` act as per-item DEFAULTS: each item is merged on top
+ * (item wins). So a single shared body applies to every item without repeating it
+ * — passing `body` alongside `items` is supported, not ignored.
  */
 export function expandItems({ items, count, body, params }) {
   if (Array.isArray(items) && items.length) {
-    return items.map((it) => ({ params: it.params || {}, body: it.body }));
+    return items.map((it) => ({
+      params: deepMerge(params || {}, it.params || {}),
+      body:
+        it.body === undefined
+          ? body // no per-item body → use the shared body (may be undefined)
+          : isPlainObject(body) && isPlainObject(it.body)
+            ? deepMerge(body, it.body) // both objects → shared defaults, item overrides
+            : it.body,
+    }));
   }
   if (Number.isInteger(count) && count > 0) {
     const out = [];
