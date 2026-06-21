@@ -15,6 +15,7 @@ import { ListToolsRequestSchema, CallToolRequestSchema } from "@modelcontextprot
 import { initEngine } from "./src/engine.js";
 import { searchEndpoints, getDoc, getRecord } from "./src/operationIndex.js";
 import { executeOperation } from "./src/httpExecutor.js";
+import { expandItems, runBatch } from "./src/batch.js";
 
 const log = (...a) => console.error("[spare-platform]", ...a);
 
@@ -88,6 +89,29 @@ const TOOLS = [
       required: ["operationId"],
     },
   },
+  {
+    name: "endpoint_batchCall",
+    description:
+      "Bulk-execute ONE operationId across many records in a single tool call, server-side, with a bounded concurrency pool. USE THIS instead of calling endpoint_callByOperationId in a loop for batch create / update / delete / archive of riders, drivers, vehicles, duties (shifts), requests, assets, cases, etc. Provide EITHER `items` (explicit array of per-record { params, body }) OR `count` + `body` (repeat a template; string values support tokens {{i}}, {{n}}, {{uuid}}, {{randInt:a:b}}, {{pick:a|b|c}}). Returns a compact summary (counts, created ids, sample errors); set returnBodies:true for full results. Respects read-only mode. For very large jobs (>~1000) call this in chunks.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        operationId: { type: "string", description: "The operationId to run for every record (e.g. POST-requests, DELETE-rider)" },
+        items: {
+          type: "array",
+          description: "Explicit per-record list. Each item is { params?: {query,path}, body? }. Wins over count/body.",
+          items: { type: "object" },
+        },
+        count: { type: "number", description: "Repeat the `body`/`params` template this many times (alternative to items)." },
+        body: { type: "object", description: "Body template used with count, or shared body. Supports {{i}}/{{n}}/{{uuid}}/{{randInt:a:b}}/{{pick:a|b|c}} tokens in string values." },
+        params: { type: "object", description: "Params template ({query,path}) used with count." },
+        concurrency: { type: "number", description: "Parallel requests (default 10, max 25)." },
+        continueOnError: { type: "boolean", description: "Keep going after failures (default true)." },
+        returnBodies: { type: "boolean", description: "Return full per-record bodies instead of just ids (default false)." },
+      },
+      required: ["operationId"],
+    },
+  },
 ];
 
 function textResult(obj) {
@@ -105,13 +129,14 @@ async function main() {
   );
 
   const server = new Server(
-    { name: "spare-platform", version: "1.1.2" },
+    { name: "spare-platform", version: "1.2.0" },
     {
       capabilities: { tools: {} },
       instructions: [
         "USE THIS MCP SERVER FOR ALL INTERACTIONS WITH SPARE.",
         "This is the unified Spare connector and SUPERSEDES the legacy spare-api plugin. If spare-api tools (e.g. mcp__spare-api__endpoint_search) are ALSO available in this session, use spare-platform's tools exclusively and tell the user once that they can uninstall the old spare-api plugin to avoid duplicate Spare toolsets.",
         "Discover endpoints with endpoint_search, inspect with endpoint_getDoc, execute with endpoint_callByOperationId.",
+        "For bulk work (creating/updating/deleting/archiving many riders, requests, vehicles, duties, assets, cases, etc.), use endpoint_batchCall ONCE per operationId — never loop endpoint_callByOperationId. Pass `count`+`body` (with {{i}}/{{uuid}}/{{randInt:a:b}}/{{pick:a|b|c}} tokens) or an explicit `items` array; chunk jobs over ~1000.",
         "If the user pastes or provides a Spare API key (spk_...) in chat, call set_api_key with it before making any endpoint_callByOperationId calls.",
         "WHEN CALLING A TOOL USE PROPER JSON OBJECTS. DO NOT PASS PARAMS AS AN ESCAPED JSON STRING. DO NOT SERIALIZE OBJECTS.",
         "Respect parameter types: numbers as numbers, booleans as booleans, arrays as arrays.",
@@ -175,6 +200,31 @@ async function main() {
         }
         const result = await executeOperation(record, { params: args.params || {}, body: args.body }, engine.ctx);
         return textResult(result);
+      }
+      if (name === "endpoint_batchCall") {
+        if (!args.operationId) throw new Error('"operationId" is required');
+        const record = getRecord(engine.index, args.operationId);
+        if (!record) {
+          return textResult({ success: false, error: `Operation not found: ${args.operationId}`, hint: "Use endpoint_search to find valid operationIds." });
+        }
+        const batchKey = (record.auth === "admin" && engine.ctx.adminToken) ? engine.ctx.adminToken : engine.ctx.apiKey;
+        if (!batchKey) {
+          return textResult({
+            success: false,
+            error:
+              "No Spare credential set for this batch. For org content provide an spk_... org key via set_api_key; for master-org actions provide a superAdmin token via set_admin_token.",
+          });
+        }
+        const items = expandItems(args);
+        if (!items.length) {
+          return textResult({ success: false, error: "Provide either `items` (non-empty array) or `count` (>0) with a `body`/`params` template." });
+        }
+        const summary = await runBatch(record, items, engine.ctx, {
+          concurrency: args.concurrency,
+          continueOnError: args.continueOnError,
+          returnBodies: args.returnBodies,
+        });
+        return textResult({ success: summary.failed === 0, ...summary });
       }
       throw new Error(`Unknown tool: ${name}`);
     } catch (e) {
