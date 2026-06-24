@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spare — One-Pager / ROI Brief</title>
+<link rel="stylesheet" href="../theme/sl-theme.css">
+</head>
+<body>
+<div data-sl-root>
+
+  <span data-sl-eyebrow>Proof Point · Paratransit</span>
+  <h1>One platform, <em>measurable</em> savings.</h1>
+  <p data-sl-lead>How a mid-size transit agency cut cost-per-trip and lifted on-time
+  performance in two quarters on Spare — without adding vehicles.</p>
+
+  <!-- Hero KPI row: rotate data-accent across tiles -->
+  <div data-sl-grid data-cols="3" style="margin-bottom:32px;">
+    <div data-sl-kpi data-accent="2">
+      <div data-sl-kpi-label>Annual Savings</div>
+      <div data-sl-kpi-value>$2.4M</div>
+      <div data-sl-kpi-delta data-trend="up">vs. prior dispatch model</div>
+    </div>
+    <div data-sl-kpi data-accent="3">
+      <div data-sl-kpi-label>On-Time Performance</div>
+      <div data-sl-kpi-value>91.4%</div>
+      <div data-sl-kpi-delta data-trend="up">+2.1 pts</div>
+    </div>
+    <div data-sl-kpi data-accent="4">
+      <div data-sl-kpi-label>Calls Deflected</div>
+      <div data-sl-kpi-value>74%</div>
+      <div data-sl-kpi-delta data-trend="up">+8 pts to self-serve</div>
+    </div>
+  </div>
+
+  <!-- Context + quote -->
+  <section data-sl-section style="display:grid;grid-template-columns:1.15fr 1fr;gap:24px;margin:0;">
+    <div data-sl-card data-tone="primary">
+      <h3 style="margin-top:0;">What changed</h3>
+      <p style="color:hsl(var(--sl-fg-subtle));">Spare's optimization engine rebuilt
+      runs against live demand. Self-serve booking absorbed routine trips, and AI Voice
+      handled overflow. The agency reallocated dispatch time to service quality —
+      OTP climbed while the fleet stayed the same size.</p>
+      <div class="row" style="margin-top:16px;">
+        <span data-sl-badge data-tone="primary">Optimization</span>
+        <span data-sl-badge data-tone="primary">Self-Serve</span>
+        <span data-sl-badge data-tone="primary">AI Voice</span>
+      </div>
+    </div>
+    <div data-sl-card>
+      <p class="quote" style="font-size:24px;color:hsl(var(--sl-fg));margin:0 0 12px;">
+      “We carried more riders, on time, with the vehicles we already had.”</p>
+      <p data-sl-lead style="font-size:0.95rem;margin:0;">Director of Operations</p>
+    </div>
+  </section>
+
+  <!-- Monthly savings stat row -->
+  <section data-sl-section style="margin-top:24px;">
+    <h2 style="margin-top:0;">Where the savings come from</h2>
+    <div data-sl-stat><span>Optimization — fewer vehicle-hours</span><strong>$118,000 / mo</strong></div>
+    <div data-sl-stat><span>Self-serve — deflected calls</span><strong>$8,500 / mo</strong></div>
+    <div data-sl-stat><span>AI Voice — after-hours containment</span><strong>$11,200 / mo</strong></div>
+    <div data-sl-stat style="border-bottom:none;"><span><strong>Total</strong></span><strong style="color:hsl(var(--sl-accent));">$137,700 / mo</strong></div>
+  </section>
+
+</div>
+</body>
+</html>

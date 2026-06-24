@@ -1,0 +1,390 @@
+/* ============================================================================
+   Spare Brand Theme  ·  sl-theme.css
+   Portable reconstruction of the Sightline design system, faithful to the
+   Spare Brand System reference (presentation-prompts.ts + artifact-runtime.ts).
+
+   Two contexts share this file:
+     • Presentations  — slide fragments inside `<div data-sl-unstyled ...>`
+                        using .pnl / .ico / .head / .stat-* / .chip classes.
+     • Reports        — `<div data-sl-root>` using data-sl-* component attrs.
+
+   Color rule #1: cards are WHITE. Color comes from the icon tile + title,
+   never from tinting the whole card. Never hardcode hex — use the tokens.
+   ============================================================================ */
+
+@import url('https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Inter:wght@400;500;600;700&display=swap');
+
+/* ---------------------------------------------------------------------------
+   1. Design tokens (report / artifact UI)  — HSL triples, used via hsl(var())
+   --------------------------------------------------------------------------- */
+:root {
+  /* Surface + text */
+  --sl-bg: 220 30% 99%;
+  --sl-fg: 222 47% 9%;
+  --sl-fg-subtle: 222 16% 40%;
+  --sl-muted: 220 20% 96%;
+  --sl-muted-fg: 222 12% 46%;
+  --sl-card: 0 0% 100%;
+  --sl-border: 220 18% 90%;
+
+  /* Brand accents */
+  --sl-primary: 222 84% 56%;   /* brand blue  */
+  --sl-accent: 252 74% 60%;    /* brand violet */
+  --sl-success: 158 64% 42%;
+  --sl-warning: 32 95% 50%;
+  --sl-danger: 0 72% 51%;
+
+  /* Canonical Spare brand colors (hex, for native/Office mapping reference) */
+  --spare-purple: #5D1B69;
+  --spare-yellow: #FFC01F;
+  --spare-coral: #FFA070;
+  --spare-blue: #2D7DD2;
+
+  /* Chart palette (8-color, in order of use) */
+  --sl-chart-1: 222 84% 56%;   /* blue   */
+  --sl-chart-2: 252 74% 60%;   /* violet */
+  --sl-chart-3: 158 64% 42%;   /* green  */
+  --sl-chart-4: 32 95% 50%;    /* amber  */
+  --sl-chart-5: 339 82% 56%;   /* rose   */
+  --sl-chart-6: 188 84% 42%;   /* teal   */
+  --sl-chart-7: 280 65% 60%;   /* purple */
+  --sl-chart-8: 18 87% 56%;    /* orange */
+
+  /* Typography */
+  --sl-font-display: 'Bricolage Grotesque', 'Inter', ui-sans-serif, system-ui, sans-serif;
+  --sl-font-sans: 'Inter', ui-sans-serif, system-ui, sans-serif;
+  --sl-font-mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+
+  /* Spacing scale (4 + 8 rhythm) */
+  --sl-space-1: 4px;   --sl-space-2: 8px;   --sl-space-3: 12px;  --sl-space-4: 16px;
+  --sl-space-5: 20px;  --sl-space-6: 24px;  --sl-space-8: 32px;  --sl-space-10: 40px;
+  --sl-space-12: 48px; --sl-space-16: 64px;
+
+  /* Radius */
+  --sl-radius-sm: 8px;  --sl-radius: 14px;  --sl-radius-lg: 20px;  --sl-radius-xl: 28px;
+
+  /* Shadow */
+  --sl-shadow-sm: 0 1px 2px hsl(222 47% 9% / 0.06), 0 1px 3px hsl(222 47% 9% / 0.05);
+  --sl-shadow: 0 4px 12px hsl(222 47% 9% / 0.08), 0 2px 4px hsl(222 47% 9% / 0.06);
+  --sl-shadow-lg: 0 18px 48px hsl(222 47% 9% / 0.16), 0 8px 16px hsl(222 47% 9% / 0.08);
+}
+
+/* ---------------------------------------------------------------------------
+   2. Presentation theme tokens (--sl-theme-*)
+   Light is the default; add data-sl-theme="dark" to the slide shell for dark.
+   --------------------------------------------------------------------------- */
+:root {
+  --sl-theme-bg: 0 0% 100%;
+  --sl-theme-surface: 220 30% 98%;
+  --sl-theme-card: 0 0% 100%;
+  --sl-theme-fg: 268 42% 12%;
+  --sl-theme-fg-secondary: 268 12% 32%;
+  --sl-theme-fg-muted: 268 8% 50%;
+
+  --sl-theme-accent: 290 59% 26%;          /* Spare Purple #5D1B69 */
+  --sl-theme-accent-surface: 290 50% 96%;
+  --sl-theme-warm: 42 100% 56%;            /* Spare Yellow #FFC01F */
+  --sl-theme-warm-surface: 42 100% 95%;
+  --sl-theme-coral: 22 100% 72%;           /* Spare Coral  #FFA070 */
+  --sl-theme-coral-surface: 22 100% 95%;
+  --sl-theme-info: 211 65% 50%;            /* Spare Blue   #2D7DD2 */
+  --sl-theme-info-surface: 211 70% 95%;
+  --sl-theme-success: 158 64% 42%;
+  --sl-theme-success-surface: 158 50% 94%;
+  --sl-theme-danger: 0 72% 51%;
+  --sl-theme-danger-surface: 0 80% 96%;
+
+  --sl-theme-surface-border: 268 20% 90%;
+  --sl-theme-ivory: 40 40% 97%;
+  --sl-theme-obsidian: 270 30% 8%;
+  --sl-theme-display: var(--sl-font-display);
+  --sl-theme-body: var(--sl-font-sans);
+  --sl-theme-gradient-dark: linear-gradient(135deg, hsl(290 59% 14%) 0%, hsl(285 55% 9%) 55%, hsl(270 40% 6%) 100%);
+  --sl-theme-gradient-wash: radial-gradient(120% 120% at 80% 0%, hsl(290 50% 97%) 0%, hsl(0 0% 100%) 60%);
+}
+
+[data-sl-theme="dark"] {
+  --sl-theme-bg: 285 55% 9%;
+  --sl-theme-surface: 285 40% 13%;
+  --sl-theme-card: 285 35% 14%;
+  --sl-theme-fg: 0 0% 100%;
+  --sl-theme-fg-secondary: 280 20% 82%;
+  --sl-theme-fg-muted: 280 14% 64%;
+  --sl-theme-accent: 280 60% 72%;          /* lifted purple — readable on dark */
+  --sl-theme-accent-surface: 285 40% 18%;
+  --sl-theme-surface-border: 285 30% 24%;
+}
+
+/* ---------------------------------------------------------------------------
+   3. Slide shell + report root
+   --------------------------------------------------------------------------- */
+[data-sl-unstyled] {
+  box-sizing: border-box;
+  font-family: var(--sl-theme-body);
+  color: hsl(var(--sl-theme-fg));
+  -webkit-font-smoothing: antialiased;
+}
+[data-sl-unstyled] *,
+[data-sl-root] * { box-sizing: border-box; }
+
+/* Dark slide gets the purple gradient automatically */
+[data-sl-unstyled][data-sl-theme="dark"] {
+  background: var(--sl-theme-gradient-dark) !important;
+  color: #fff;
+}
+
+[data-sl-root] {
+  box-sizing: border-box;
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: var(--sl-space-12) var(--sl-space-8);
+  font-family: var(--sl-font-sans);
+  font-size: 15px;
+  line-height: 1.6;
+  color: hsl(var(--sl-fg));
+  background: hsl(var(--sl-bg));
+}
+
+/* ---------------------------------------------------------------------------
+   4. Typography
+   --------------------------------------------------------------------------- */
+.display {
+  font-family: var(--sl-theme-display);
+  font-weight: 700;
+  font-size: clamp(84px, 7vw, 104px);
+  line-height: 0.98;
+  letter-spacing: -0.03em;
+  text-wrap: balance;
+  margin: 0;
+}
+.head {
+  font-family: var(--sl-theme-display);
+  font-weight: 700;
+  font-size: 56px;
+  line-height: 1.04;
+  letter-spacing: -0.025em;
+  text-wrap: balance;
+  margin: 0;
+}
+.head.warm { color: hsl(var(--sl-theme-warm)); }
+.eyebrow {
+  font-family: var(--sl-font-sans);
+  font-weight: 600;
+  font-size: 14px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: hsl(var(--sl-theme-fg-muted));
+  display: inline-block;
+}
+[data-sl-theme="dark"] .eyebrow { color: hsl(var(--sl-theme-warm)); }
+.body-l { font-size: 26px; line-height: 1.5; color: hsl(var(--sl-theme-fg-secondary)); }
+.body   { font-size: 22px; line-height: 1.55; color: hsl(var(--sl-theme-fg-secondary)); }
+.body-s { font-size: 16px; line-height: 1.5; color: hsl(var(--sl-theme-fg-muted)); }
+.quote  { font-family: var(--sl-theme-display); font-weight: 600; font-size: 44px; line-height: 1.15; letter-spacing: -0.02em; }
+
+/* One accent word per headline */
+.accent { color: hsl(var(--sl-theme-accent)); }
+.warm   { color: hsl(var(--sl-theme-warm)); }
+
+/* Stats — always Bricolage Grotesque, never monospace */
+.stat-num, .stat-lg, .stat-xl {
+  font-family: var(--sl-theme-display);
+  font-weight: 700;
+  line-height: 0.9;
+  letter-spacing: -0.03em;
+  color: hsl(var(--sl-theme-accent));
+  font-variant-numeric: tabular-nums;
+}
+.stat-num { font-size: 60px; }
+.stat-lg  { font-size: 132px; }
+.stat-xl  { font-size: 200px; }
+
+/* Report headings */
+[data-sl-root] h1 { font-family: var(--sl-font-display); font-weight: 600; font-size: 3rem; font-size: clamp(2.25rem, 4vw, 3.5rem); letter-spacing: -0.035em; line-height: 1.05; margin: 0 0 var(--sl-space-3); }
+[data-sl-root] h1 em { font-style: normal; color: hsl(var(--sl-accent)); }
+[data-sl-root] h2 { font-family: var(--sl-font-display); font-weight: 600; font-size: 1.75rem; font-size: clamp(1.5rem, 2.4vw, 1.875rem); letter-spacing: -0.025em; margin: var(--sl-space-10) 0 var(--sl-space-4); }
+[data-sl-root] h3 { font-size: 1.25rem; letter-spacing: -0.02em; margin: var(--sl-space-8) 0 var(--sl-space-3); }
+[data-sl-root] h4 { font-size: 1.0625rem; margin: var(--sl-space-6) 0 var(--sl-space-2); }
+[data-sl-root] small, [data-sl-root] .small { font-size: 0.85em; color: hsl(var(--sl-muted-fg)); }
+
+/* ---------------------------------------------------------------------------
+   5. Layout (presentation)
+   --------------------------------------------------------------------------- */
+.wrap { width: 100%; max-width: 1640px; margin: 0 auto; }
+.split { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sl-space-12); align-items: center; }
+.split.lopsided { grid-template-columns: 1fr 1.15fr; }
+.g2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: var(--sl-space-6); }
+.g3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--sl-space-6); }
+.g4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--sl-space-5); }
+.row { display: flex; flex-direction: row; gap: var(--sl-space-4); align-items: center; flex-wrap: wrap; }
+.col-stack { display: flex; flex-direction: column; gap: var(--sl-space-4); }
+.head-block { display: flex; flex-direction: column; gap: var(--sl-space-4); }
+.head-block.center { align-items: center; text-align: center; }
+.flex-c { display: flex; align-items: center; justify-content: center; }
+
+/* ---------------------------------------------------------------------------
+   6. The White Card (.pnl) — primary building block
+   --------------------------------------------------------------------------- */
+.pnl {
+  background: hsl(var(--sl-theme-card));
+  border: 1px solid hsl(var(--sl-theme-surface-border));
+  border-radius: var(--sl-radius-lg);
+  padding: var(--sl-space-8);
+  box-shadow: var(--sl-shadow-sm);
+  /* never set flex:1 / height:100% / min-height on a card */
+}
+.pnl-label { font-size: 13px; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; color: hsl(var(--sl-theme-fg-muted)); }
+.pnl-t { font-family: var(--sl-theme-display); font-weight: 700; font-size: 26px; line-height: 1.15; letter-spacing: -0.02em; color: hsl(var(--sl-theme-accent)); margin: 0; }
+.pnl-body { font-size: 18px; line-height: 1.5; color: hsl(var(--sl-theme-fg-secondary)); margin-top: var(--sl-space-3); }
+
+/* Left accent bars */
+.bar-l-accent  { border-left: 4px solid hsl(var(--sl-theme-accent)); }
+.bar-l-coral   { border-left: 4px solid hsl(var(--sl-theme-coral)); }
+.bar-l-info    { border-left: 4px solid hsl(var(--sl-theme-info)); }
+.bar-l-success { border-left: 4px solid hsl(var(--sl-theme-success)); }
+.bar-l-warm    { border-left: 4px solid hsl(var(--sl-theme-warm)); }
+.bar-l-danger  { border-left: 4px solid hsl(var(--sl-theme-danger)); }
+
+/* Tinted panels — ONE per layout maximum (the "bottom line" callout) */
+.pnl.ac { background: hsl(var(--sl-theme-accent-surface));  border-color: hsl(var(--sl-theme-accent) / 0.25); }
+.pnl.wm { background: hsl(var(--sl-theme-warm-surface));    border-color: hsl(var(--sl-theme-warm) / 0.3); }
+.pnl.co { background: hsl(var(--sl-theme-coral-surface));   border-color: hsl(var(--sl-theme-coral) / 0.3); }
+.pnl.in { background: hsl(var(--sl-theme-info-surface));    border-color: hsl(var(--sl-theme-info) / 0.3); }
+.pnl.su { background: hsl(var(--sl-theme-success-surface)); border-color: hsl(var(--sl-theme-success) / 0.3); }
+.pnl.al { background: hsl(var(--sl-theme-danger-surface));  border-color: hsl(var(--sl-theme-danger) / 0.3); }
+
+.pnl-hero {
+  background: linear-gradient(140deg, hsl(var(--sl-theme-accent)) 0%, hsl(290 59% 18%) 100%);
+  color: #fff; border: none;
+}
+.pnl-hero .pnl-t, .pnl-hero .stat-lg, .pnl-hero .stat-num { color: #fff; }
+
+/* ---------------------------------------------------------------------------
+   7. Icon tiles (.ico) — rotate purple → blue → coral → green → yellow
+   --------------------------------------------------------------------------- */
+.ico {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 52px; height: 52px; border-radius: var(--sl-radius-sm);
+}
+.ico svg { width: 26px; height: 26px; }
+.ico.purple { background: hsl(var(--sl-theme-accent) / 0.12);  color: hsl(var(--sl-theme-accent)); }
+.ico.blue   { background: hsl(var(--sl-theme-info) / 0.12);    color: hsl(var(--sl-theme-info)); }
+.ico.coral  { background: hsl(var(--sl-theme-coral) / 0.18);   color: hsl(22 90% 52%); }
+.ico.green  { background: hsl(var(--sl-theme-success) / 0.12); color: hsl(var(--sl-theme-success)); }
+.ico.yellow { background: hsl(var(--sl-theme-warm) / 0.18);    color: hsl(38 90% 42%); }
+
+/* ---------------------------------------------------------------------------
+   8. Chips, pills, dots
+   --------------------------------------------------------------------------- */
+.chip {
+  display: inline-flex; align-items: center; gap: var(--sl-space-2);
+  padding: 6px 14px; border-radius: 999px; font-size: 14px; font-weight: 600;
+  background: hsl(var(--sl-theme-surface)); color: hsl(var(--sl-theme-fg-secondary));
+  border: 1px solid hsl(var(--sl-theme-surface-border));
+}
+.chip.lg { padding: 8px 18px; font-size: 16px; }
+.chip.purple { background: hsl(var(--sl-theme-accent) / 0.1);  color: hsl(var(--sl-theme-accent)); border-color: transparent; }
+.chip.yellow { background: hsl(var(--sl-theme-warm) / 0.18);   color: hsl(38 90% 36%); border-color: transparent; }
+.chip.coral  { background: hsl(var(--sl-theme-coral) / 0.18);  color: hsl(22 90% 46%); border-color: transparent; }
+.chip.blue   { background: hsl(var(--sl-theme-info) / 0.12);   color: hsl(var(--sl-theme-info)); border-color: transparent; }
+.chip.green  { background: hsl(var(--sl-theme-success) / 0.12);color: hsl(var(--sl-theme-success)); border-color: transparent; }
+.chip.on     { background: rgba(255,255,255,0.1); color: #fff; border-color: rgba(255,255,255,0.22); }
+
+.dot { width: 8px; height: 8px; border-radius: 999px; background: currentColor; display: inline-block; }
+.dot.accent { background: hsl(var(--sl-theme-accent)); }
+.dot.warm   { background: hsl(var(--sl-theme-warm)); }
+.dot.coral  { background: hsl(var(--sl-theme-coral)); }
+.dot.blue   { background: hsl(var(--sl-theme-info)); }
+.dot.danger { background: hsl(var(--sl-theme-danger)); }
+
+/* ---------------------------------------------------------------------------
+   9. Premium accents (export-safe only)
+   --------------------------------------------------------------------------- */
+.numeral-bg {
+  position: absolute; font-family: var(--sl-theme-display); font-weight: 800;
+  font-size: 460px; line-height: 1; color: hsl(var(--sl-theme-accent) / 0.06);
+  z-index: 0; pointer-events: none; user-select: none;
+}
+.glow {
+  position: absolute; width: 620px; height: 620px; border-radius: 999px;
+  background: radial-gradient(circle, hsl(var(--sl-theme-warm) / 0.18) 0%, transparent 70%);
+  filter: blur(8px); z-index: 0; pointer-events: none;
+}
+.rule-grad { height: 2px; width: 64px; border: 0; background: linear-gradient(90deg, hsl(var(--sl-theme-accent)), transparent); }
+.layer { background: hsl(var(--sl-theme-obsidian)); color: #fff; border-radius: var(--sl-radius); padding: var(--sl-space-4) var(--sl-space-6); }
+
+/* ---------------------------------------------------------------------------
+   10. Slide counter + logo clear zone
+   --------------------------------------------------------------------------- */
+.scount { position: absolute; top: 48px; right: 96px; font-size: 14px; font-weight: 600; letter-spacing: 0.1em; color: hsl(var(--sl-theme-fg-muted)); }
+[data-sl-theme="dark"] .scount { color: rgba(255,255,255,0.6); }
+
+/* ---------------------------------------------------------------------------
+   11. Report components (data-sl-*)
+   --------------------------------------------------------------------------- */
+[data-sl-eyebrow] { display: inline-block; font-weight: 600; font-size: 13px; letter-spacing: 0.12em; text-transform: uppercase; color: hsl(var(--sl-accent)); margin-bottom: var(--sl-space-3); }
+[data-sl-eyebrow]::after { content: ""; display: block; width: 40px; height: 2px; margin-top: var(--sl-space-2); background: linear-gradient(90deg, hsl(var(--sl-accent)), transparent); }
+[data-sl-lead] { font-size: 1.2rem; line-height: 1.55; color: hsl(var(--sl-fg-subtle)); max-width: 70ch; margin: 0 0 var(--sl-space-8); }
+[data-sl-section] { margin: var(--sl-space-12) 0; }
+
+[data-sl-card] {
+  background: hsl(var(--sl-card)); border: 1px solid hsl(var(--sl-border));
+  border-radius: var(--sl-radius); padding: var(--sl-space-6); box-shadow: var(--sl-shadow-sm);
+  position: relative;
+}
+[data-sl-card][data-tone]::before {
+  content: ""; position: absolute; left: 0; top: 16px; bottom: 16px; width: 4px; border-radius: 999px;
+}
+[data-sl-card][data-tone="primary"]::before { background: hsl(var(--sl-primary)); }
+[data-sl-card][data-tone="success"]::before { background: hsl(var(--sl-success)); }
+[data-sl-card][data-tone="warning"]::before { background: hsl(var(--sl-warning)); }
+[data-sl-card][data-tone="danger"]::before  { background: hsl(var(--sl-danger)); }
+[data-sl-card][data-interactive] { transition: transform .18s ease, box-shadow .18s ease; }
+[data-sl-card][data-interactive]:hover { transform: translateY(-3px); box-shadow: var(--sl-shadow); }
+
+[data-sl-grid] { display: grid; gap: var(--sl-space-5); grid-template-columns: 1fr; }
+[data-sl-grid][data-cols="2"] { grid-template-columns: repeat(2, 1fr); }
+[data-sl-grid][data-cols="3"] { grid-template-columns: repeat(3, 1fr); }
+[data-sl-grid][data-cols="4"] { grid-template-columns: repeat(4, 1fr); }
+
+[data-sl-kpi] {
+  background: hsl(var(--sl-card)); border: 1px solid hsl(var(--sl-border));
+  border-radius: var(--sl-radius); padding: var(--sl-space-6);
+  background-image: radial-gradient(120% 120% at 100% 0%, hsl(var(--sl-chart-1) / 0.08) 0%, transparent 55%);
+}
+[data-sl-kpi][data-accent="2"] { background-image: radial-gradient(120% 120% at 100% 0%, hsl(var(--sl-chart-2) / 0.1) 0%, transparent 55%); }
+[data-sl-kpi][data-accent="3"] { background-image: radial-gradient(120% 120% at 100% 0%, hsl(var(--sl-chart-3) / 0.1) 0%, transparent 55%); }
+[data-sl-kpi][data-accent="4"] { background-image: radial-gradient(120% 120% at 100% 0%, hsl(var(--sl-chart-4) / 0.12) 0%, transparent 55%); }
+[data-sl-kpi][data-accent="5"] { background-image: radial-gradient(120% 120% at 100% 0%, hsl(var(--sl-chart-5) / 0.1) 0%, transparent 55%); }
+[data-sl-kpi-label] { font-size: 12px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: hsl(var(--sl-muted-fg)); }
+[data-sl-kpi-value] { font-family: var(--sl-font-display); font-weight: 700; font-size: 2.75rem; line-height: 1; letter-spacing: -0.03em; margin: var(--sl-space-3) 0 var(--sl-space-2); font-variant-numeric: tabular-nums; }
+[data-sl-kpi-delta] { font-size: 0.85rem; font-weight: 600; display: inline-flex; align-items: center; gap: 4px; }
+[data-sl-kpi-delta][data-trend="up"]   { color: hsl(var(--sl-success)); }
+[data-sl-kpi-delta][data-trend="down"] { color: hsl(var(--sl-danger)); }
+[data-sl-kpi-delta][data-trend="flat"] { color: hsl(var(--sl-muted-fg)); }
+
+[data-sl-stat] { display: flex; justify-content: space-between; gap: var(--sl-space-4); padding: var(--sl-space-3) 0; border-bottom: 1px solid hsl(var(--sl-border)); }
+[data-sl-badge] { display: inline-flex; align-items: center; padding: 3px 10px; border-radius: 999px; font-size: 0.78rem; font-weight: 600; background: hsl(var(--sl-muted)); color: hsl(var(--sl-fg-subtle)); }
+[data-sl-badge][data-tone="success"] { background: hsl(var(--sl-success) / 0.14); color: hsl(var(--sl-success)); }
+[data-sl-badge][data-tone="warning"] { background: hsl(var(--sl-warning) / 0.16); color: hsl(32 80% 38%); }
+[data-sl-badge][data-tone="danger"]  { background: hsl(var(--sl-danger) / 0.14);  color: hsl(var(--sl-danger)); }
+[data-sl-badge][data-tone="primary"] { background: hsl(var(--sl-primary) / 0.12);  color: hsl(var(--sl-primary)); }
+
+[data-sl-button] { font: inherit; font-weight: 600; padding: 10px 20px; border-radius: var(--sl-radius-sm); border: 0; background: hsl(var(--sl-accent)); color: #fff; cursor: pointer; }
+[data-sl-button][data-variant="ghost"] { background: transparent; color: hsl(var(--sl-accent)); border: 1px solid hsl(var(--sl-border)); }
+
+/* ---------------------------------------------------------------------------
+   12. Entry animations — .ai + .ad0..ad6 (CSS only; no JS)
+   --------------------------------------------------------------------------- */
+@keyframes sl-rise { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: translateY(0); } }
+.ai { opacity: 0; animation: sl-rise 0.6s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+.ad0 { animation-delay: 0.00s; } .ad1 { animation-delay: 0.10s; } .ad2 { animation-delay: 0.20s; }
+.ad3 { animation-delay: 0.32s; } .ad4 { animation-delay: 0.44s; } .ad5 { animation-delay: 0.56s; } .ad6 { animation-delay: 0.68s; }
+@media print { .ai { opacity: 1 !important; animation: none !important; } }
+@media (prefers-reduced-motion: reduce) { .ai { opacity: 1 !important; animation: none !important; } }
+
+/* Responsive collapse for narrow report rendering */
+@media (max-width: 760px) {
+  [data-sl-grid][data-cols] { grid-template-columns: 1fr; }
+  .g2, .g3, .g4, .split, .split.lopsided { grid-template-columns: 1fr; }
+}
