@@ -7,6 +7,43 @@ description: The unified entry point for building an agency ROI from any combina
 
 This is the canonical entry point for building an agency ROI. One skill, one PDF.
 
+## Step 0 (v1.2.1+): Interview the SE BEFORE ingesting anything
+
+The WTA Whatcom rework was driven by the skill assuming the framing.
+Stop assuming. Before any ingest, classify_severity, or render call,
+open with `AskUserQuestion` covering the intake questions below. Wait
+for answers; persist them into the in-progress profile; THEN move to
+Step 1.
+
+Use `AskUserQuestion` with 4 questions per call (the tool's max), so
+this typically takes 2-3 batches. Skip questions whose answer is
+already obvious from the user's first message (e.g., "build me a deck
+for BRTA" implies deliverable=deck).
+
+**Required questions (the 9):**
+
+1. **Deliverable.** ROI/capacity report · "What We Learned" companion · slide deck · combination?
+2. **How to measure improvement.** Dollar savings · operational capacity (trips / vehicles / FTEs) · growth runway (years of demand absorbed) · blend. Default for public agencies: operational capacity + growth, dollars notional only. Maps to the profile's `value_mode` field (`operational | dollar | growth | blend`).
+3. **Primary theme.** Cost reduction · efficiency · growth-accommodation (maintain + absorb demand) · modernization/reliability · headcount-neutral reinvestment.
+4. **Audience.** Agency executives · board · procurement · operations.
+5. **Levers in scope** (multi-select). optimization/dispatch · self-serve · AI Voice · eligibility · Scout/analytics · EAM · fixed route · open-fleet/TNC · commingling. Ask explicitly which to **exclude** — open-fleet/TNC and commingling are commonly out of scope for small public agencies.
+6. **Cost basis.** Avoidable/marginal $/VRH available · use fully-allocated as a value-of-capacity proxy. Maps to `assumptions.cost_basis` (`avoidable | fully_allocated`).
+7. **Data on hand.** NTD baseline · trip manifest (single day vs full year) · call-center export · eligibility volumes · run-cut/schedule · fleet counts. Multi-select.
+8. **Simulation prominence.** Live engine replay (writes to a UAT org) · offline full-year analysis (no org writes) · neither. Maps to `metadata.sim_weight` (`primary | corroborating | none`). Default for v1.2.1: corroborating.
+9. **Onsite completed?** Yes · no. If yes, also collect the cover quote + per-lever observations later for the *What We Learned* injection (`metadata.onsite_completed: true` and `observations.by_lever.*`).
+
+**Write the answers into the profile** (top-level + `assumptions` + `metadata` + `levers` blocks as appropriate) before any other step. Disabled levers go into `levers.<name>: false` so the engine drops them everywhere (see v1.1.4 / v1.1.6 / v1.1.7).
+
+### When the SE supplies a trip manifest
+
+Call `mcp__encore-engine__ingest_data` against the manifest path AND, if the manifest is full-year (>= 60 distinct days), the new `lib/ingest/manifest_baseline.py::ingest_manifest()` helper. The latter computes:
+
+- `operational.annual_ridership` (counted from completed trips)
+- `operational.demand_growth_q1_q4_pct` (derived: ((Q4 - Q1) / Q1) × 100)
+- A `sources` block tagged correctly (`agency_provided` for the counted figures, `derived` for the growth-rate).
+
+The growth-rate flows into the cover RUNWAY tile and the Demand-vs-Capacity table (v1.2.0) automatically. Single-day manifests are flagged with an `error` and not accepted as a full-year baseline — the SE has to use the live replay or ask for a longer export.
+
 ## What the flow does
 
 The SE drops any combination of:

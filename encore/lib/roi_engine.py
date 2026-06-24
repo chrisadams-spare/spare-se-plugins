@@ -180,11 +180,38 @@ def calculate(
     )
     extras_result = _compute_extras(extras)
 
+    # v1.2.0 Scout + Eligibility levers. Both honor the per-lever enabled
+    # toggle. Inputs come from levers.scout.* / levers.eligibility.* in
+    # the profile (or scenarios kwargs); when absent, applicable=False.
+    _scout_in = (levers.get("scout") if isinstance(levers.get("scout"), dict) else {}) or {}
+    if _lever_enabled("scout") and _scout_in.get("reporting_hours_per_week"):
+        scout_result = _compute_scout(
+            reporting_hours_per_week=float(_scout_in.get("reporting_hours_per_week") or 0),
+            productive_fte_hours=float(_scout_in.get("productive_fte_hours") or DEFAULT_PRODUCTIVE_FTE_HOURS),
+            loaded_cost_per_fte=float(_scout_in.get("loaded_cost_per_fte") or DEFAULT_FTE_LOADED_COST),
+            replaces_unstaffed_analyst=bool(_scout_in.get("replaces_unstaffed_analyst", False)),
+        )
+    else:
+        scout_result = _compute_scout(reporting_hours_per_week=0)
+
+    _elig_in = (levers.get("eligibility") if isinstance(levers.get("eligibility"), dict) else {}) or {}
+    if _lever_enabled("eligibility") and _elig_in.get("determinations_per_year"):
+        eligibility_result = _compute_eligibility(
+            determinations_per_year=int(_elig_in.get("determinations_per_year") or 0),
+            minutes_per_determination=float(_elig_in.get("minutes_per_determination") or 12.0),
+            productive_fte_hours=float(_elig_in.get("productive_fte_hours") or DEFAULT_PRODUCTIVE_FTE_HOURS),
+            loaded_cost_per_fte=float(_elig_in.get("loaded_cost_per_fte") or DEFAULT_FTE_LOADED_COST),
+        )
+    else:
+        eligibility_result = _compute_eligibility(determinations_per_year=0)
+
     total_year1 = (opt["year1"] + ss["year1"] + ai["year1"] + cm["year1"] + of["year1"]
-                   + fr_result["year1"] + eam_result["year1"] + extras_result["year1"])
+                   + fr_result["year1"] + eam_result["year1"] + extras_result["year1"]
+                   + scout_result["year1"] + eligibility_result["year1"])
     total_long_run = (
         opt["long_run"] + ss["long_run"] + ai["long_run"] + cm["long_run"] + of["long_run"]
         + fr_result["long_run"] + eam_result["long_run"] + extras_result["long_run"]
+        + scout_result["long_run"] + eligibility_result["long_run"]
     )
 
     return {
@@ -199,6 +226,8 @@ def calculate(
             "fixed_route": fr_result,
             "eam":         eam_result,
             "extras":      extras_result,
+            "scout":       scout_result,
+            "eligibility": eligibility_result,
         },
         "total": {"year1": total_year1, "long_run": total_long_run},
     }
@@ -524,6 +553,157 @@ def _compute_commingling(
             ),
         },
     }
+
+
+# ===========================================================================
+# v1.2.0: Scout (analytics) + Eligibility levers, plus growth-runway helper
+# ===========================================================================
+#
+# Both levers fit the "operational-value" framing the WTA engagement asked
+# for: capacity returned to operations expressed as FTE-equivalents, not
+# dollar savings. Each computes a `fte_equivalent` field in addition to
+# the standard {year1, long_run, applicable, breakdown} shape, so the
+# value_mode=operational renderer can lead with FTE-equiv and demote the
+# dollar conversion to "notional value (opportunity cost)."
+
+DEFAULT_PRODUCTIVE_FTE_HOURS = 1750     # net of holidays, training, leave
+DEFAULT_FTE_LOADED_COST      = 95000    # for the dollar back-conversion
+
+
+def _compute_scout(
+    *,
+    reporting_hours_per_week: float = 0,
+    productive_fte_hours: float = DEFAULT_PRODUCTIVE_FTE_HOURS,
+    loaded_cost_per_fte: float = DEFAULT_FTE_LOADED_COST,
+    replaces_unstaffed_analyst: bool = False,
+) -> Dict[str, Any]:
+    """Scout (analytics / reporting) lever (v1.2.0). Computes the
+    analyst-FTE-equivalent freed when Spare automates the agency's
+    routine reporting work (NTD reconciliation, triannual prep,
+    determination counts, SSRS upkeep).
+
+    Framed as the data-analyst FTE the agency typically doesn't staff:
+    the work is being done today by whoever has bandwidth, often at the
+    cost of work they would otherwise do. When
+    replaces_unstaffed_analyst=True, the value is the unstaffed-role's
+    cost of NOT doing the work, not a headcount reduction.
+
+    Returns a 50% Y1 ramp + full LR, matching the headcount-reduction
+    pattern in _compute_extras.
+    """
+    if not reporting_hours_per_week:
+        return {
+            "year1": 0, "long_run": 0, "applicable": False,
+            "fte_equivalent": 0,
+            "breakdown": {"reason": (
+                "Scout requires reporting_hours_per_week. Set levers."
+                "scout.reporting_hours_per_week to enable."
+            )},
+        }
+    annual_hours = float(reporting_hours_per_week) * 52.0
+    fte_equiv = annual_hours / float(productive_fte_hours or DEFAULT_PRODUCTIVE_FTE_HOURS)
+    full_dollar_value = fte_equiv * float(loaded_cost_per_fte or DEFAULT_FTE_LOADED_COST)
+    return {
+        "year1":           full_dollar_value * 0.5,
+        "long_run":        full_dollar_value,
+        "applicable":      True,
+        "fte_equivalent":  fte_equiv,
+        "breakdown": {
+            "reporting_hours_per_week": reporting_hours_per_week,
+            "annual_hours":             annual_hours,
+            "productive_fte_hours":     productive_fte_hours,
+            "fte_equivalent":           fte_equiv,
+            "loaded_cost_per_fte":      loaded_cost_per_fte,
+            "replaces_unstaffed_analyst": replaces_unstaffed_analyst,
+            "note": (
+                "FTE-equiv = (reporting_hours_per_week * 52) / "
+                "productive_fte_hours. Dollar value = FTE-equiv * "
+                "loaded_cost_per_fte. Y1 = 50% ramp; LR = full. "
+                "Framing: capacity returned to operations, not a "
+                "headcount reduction. When replaces_unstaffed_analyst "
+                "is true, the value is the unstaffed-role's cost of "
+                "not doing the work."
+            ),
+        },
+    }
+
+
+def _compute_eligibility(
+    *,
+    determinations_per_year: int = 0,
+    minutes_per_determination: float = 12.0,
+    productive_fte_hours: float = DEFAULT_PRODUCTIVE_FTE_HOURS,
+    loaded_cost_per_fte: float = DEFAULT_FTE_LOADED_COST,
+) -> Dict[str, Any]:
+    """Eligibility lever (v1.2.0). Admin FTE freed when Spare's Engage
+    module digitizes the eligibility-determination workflow. Computed
+    from `determinations_per_year * minutes_per_determination`,
+    converted to FTE-equivalent at the agency's productive_fte_hours.
+
+    Default minutes_per_determination = 12 (industry estimate). When
+    the agency hasn't measured this, the field's source_kind should be
+    'assumption', not 'agency_provided' -- the sourcing lint flags it.
+    """
+    if not determinations_per_year:
+        return {
+            "year1": 0, "long_run": 0, "applicable": False,
+            "fte_equivalent": 0,
+            "breakdown": {"reason": (
+                "Eligibility requires determinations_per_year. Set "
+                "levers.eligibility.determinations_per_year to enable."
+            )},
+        }
+    annual_minutes = float(determinations_per_year) * float(minutes_per_determination)
+    annual_hours = annual_minutes / 60.0
+    fte_equiv = annual_hours / float(productive_fte_hours or DEFAULT_PRODUCTIVE_FTE_HOURS)
+    full_dollar_value = fte_equiv * float(loaded_cost_per_fte or DEFAULT_FTE_LOADED_COST)
+    return {
+        "year1":           full_dollar_value * 0.6,        # 60% Y1 ramp (faster than scout)
+        "long_run":        full_dollar_value,
+        "applicable":      True,
+        "fte_equivalent":  fte_equiv,
+        "breakdown": {
+            "determinations_per_year":  determinations_per_year,
+            "minutes_per_determination": minutes_per_determination,
+            "annual_minutes":            annual_minutes,
+            "annual_hours":              annual_hours,
+            "productive_fte_hours":      productive_fte_hours,
+            "fte_equivalent":            fte_equiv,
+            "loaded_cost_per_fte":       loaded_cost_per_fte,
+            "note": (
+                "FTE-equiv = (determinations_per_year * minutes_each) "
+                "/ 60 / productive_fte_hours. minutes_each defaults "
+                "to 12 minutes (an estimate, NOT a measured baseline) "
+                "until the agency provides a measured value."
+            ),
+        },
+    }
+
+
+def compute_growth_runway(
+    *,
+    headroom_pct: float,
+    growth_rate_pct: float,
+) -> float:
+    """v1.2.0 growth-accommodation runway.
+
+    runway_years = ln(1 + headroom%) / ln(1 + growth%)
+
+    Reframes a +9% capacity gain at a +3% annual demand growth rate as
+    'roughly 3 years of demand absorbed on today's fleet.' This is the
+    operational-value framing the WTA engagement asked for: leadership
+    can plan headcount and capital around runway, not dollar 'savings.'
+
+    headroom_pct and growth_rate_pct are expressed as percentages
+    (e.g. 9.0 for +9%, 3.0 for +3%); returns years as a float.
+    Both inputs are clamped to nonnegative; returns 0 when growth is 0.
+    """
+    import math
+    headroom = max(0.0, float(headroom_pct or 0)) / 100.0
+    growth   = max(0.0, float(growth_rate_pct or 0)) / 100.0
+    if growth <= 0:
+        return 0.0
+    return math.log(1.0 + headroom) / math.log(1.0 + growth)
 
 
 def _no_call_volume_lever() -> Dict[str, Any]:

@@ -133,7 +133,7 @@ _LEVER_PROSE_POST_ONSITE = {
 # MCP wire helpers
 # ---------------------------------------------------------------------------
 _PROTOCOL_VERSION = "2024-11-05"
-_SERVER_INFO = {"name": "encore-engine", "version": "1.1.6"}
+_SERVER_INFO = {"name": "encore-engine", "version": "1.3.0"}
 
 
 def _log(msg: str) -> None:
@@ -424,6 +424,43 @@ def _generate_roi_pdf(args: dict[str, Any]) -> dict[str, Any]:
                                   "as commas, periods, or parens:")
             voice_warnings.extend(v["em_dashes"])
     except ImportError:                      # pragma: no cover
+        pass
+
+    # ----- v1.1.7: sourcing-tag lint -----
+    # Catches the failure mode the WTA reviewer called out: an industry-
+    # default value (e.g. cost_per_call = $5) marked source_kind =
+    # "agency_provided" in profile.sources. That mislabels an assumption
+    # as agency data, which is the worst case for the Data Sources table's
+    # credibility. We compare every "agency_provided" source against the
+    # field's fallback_default; if they match, flag it.
+    sources_block = profile.get("sources") or {}
+    try:
+        import field_schema as _fs              # type: ignore
+        for fname, src in sources_block.items():
+            if not isinstance(src, dict):
+                continue
+            kind = (src.get("source_kind") or "").lower()
+            if kind not in ("agency_provided", "agency-provided", "agency"):
+                continue
+            spec = _fs.get(fname)
+            if not spec or spec.fallback_default is None:
+                continue
+            try:
+                src_value = float(src.get("value"))
+                default_v = float(spec.fallback_default)
+                if abs(src_value - default_v) < 0.01:
+                    voice_warnings.append(
+                        f"Sourcing lint: '{fname}' is marked source_kind="
+                        f"'agency_provided' but the value ({src_value}) "
+                        f"matches the field's industry-default fallback "
+                        f"({default_v}). Retag as source_kind='assumption' "
+                        f"or 'industry_default' OR confirm with the agency "
+                        f"that this is their actual figure (not a default "
+                        f"someone slipped in)."
+                    )
+            except (TypeError, ValueError):
+                continue
+    except ImportError:                          # pragma: no cover
         pass
 
     # Lever overrides — flatten {lever: {key: {scenario: value}}} to per-scenario
@@ -775,7 +812,13 @@ def _build_canonical_report(tmpl, out_path, agency_name, short_name, agency, op,
     current_bpvh = (annual_ridership / annual_vh) if annual_vh else 0
     current_cost_per_trip = (annual_vh * cost_per_vh / annual_ridership) if annual_ridership else 0
     proj_cost_per_trip = (proj_vh * cost_per_vh / annual_ridership) if annual_ridership and proj_vh else 0
+    # v1.1.7: normalize current_otp_pct units. Fractions (0.945) become
+    # percents (94.5). Profiles that mistakenly stored OTP as a fraction
+    # used to render as "0% / 1%" because of the {current_otp:.0f}%
+    # formatting. Values > 1 are passed through unchanged.
     current_otp = op.get("current_otp_pct")
+    if isinstance(current_otp, (int, float)) and 0 < current_otp <= 1:
+        current_otp = current_otp * 100
 
     competitor = strategic.get("competitor") or "incumbent paratransit platform"
     competitor_notes = strategic.get("competitor_notes") or ""
@@ -843,6 +886,63 @@ def _build_canonical_report(tmpl, out_path, agency_name, short_name, agency, op,
     regional_phrase = (f"relevant to {regional_descriptor} operators"
                        if regional_descriptor
                        else "relevant to the agency's regulatory region")
+
+    # ------------------------------------------------------------------
+    # v1.2.0: value_mode switch. Four modes:
+    #   operational  (default for public agencies) -- lead with trips,
+    #                vehicles, FTEs, runway. Dollars demoted to a single
+    #                line labeled "notional value (opportunity cost)."
+    #   dollar       -- lead with $ savings (historical behavior).
+    #   growth       -- lead with growth-runway: years of demand the
+    #                fleet absorbs at the agency's own measured growth.
+    #   blend        -- mix of operational + dollar tiles on the cover.
+    # The mode is read from `value_mode` at the top level OR from
+    # `assumptions.value_mode` OR `strategic.value_mode`. Default
+    # "operational" because most prospects are public agencies.
+    _vm_raw = (profile.get("value_mode")
+               or (profile.get("assumptions") or {}).get("value_mode")
+               or (profile.get("strategic") or {}).get("value_mode")
+               or "operational")
+    value_mode = str(_vm_raw).strip().lower()
+    if value_mode not in ("operational", "dollar", "growth", "blend"):
+        value_mode = "operational"
+
+    # Growth runway computation (v1.2.0). When the profile or the agency
+    # data supplies an annual demand-growth rate, the renderer can show
+    # the years-of-runway figure on the cover and in the exec summary.
+    # Sources, in priority order:
+    #   1. operational.annual_demand_growth_rate_pct (explicit)
+    #   2. operational.demand_growth_q1_q4_pct      (derived from trip
+    #                                                manifest first/last
+    #                                                quarter -- the
+    #                                                trip-manifest ingester
+    #                                                writes this in v1.2.1)
+    #   3. assumptions.default_demand_growth_pct    (industry default;
+    #                                                3% paratransit-typical)
+    growth_rate_pct = (op.get("annual_demand_growth_rate_pct")
+                       or op.get("demand_growth_q1_q4_pct")
+                       or asm.get("default_demand_growth_pct")
+                       or 3.0)
+    try:
+        growth_rate_pct = float(growth_rate_pct)
+    except (TypeError, ValueError):
+        growth_rate_pct = 3.0
+
+    # Compute headroom % at midpoint: vehicle hours saved / current VRH.
+    _headroom_pct = ((mid_opt_bd.get("vehicle_hours_saved") or 0)
+                     / max(1.0, float(annual_vh)) * 100.0) if annual_vh else 0.0
+
+    try:
+        import roi_engine as _re
+        runway_years = _re.compute_growth_runway(
+            headroom_pct=_headroom_pct,
+            growth_rate_pct=growth_rate_pct,
+        )
+    except Exception:                                  # noqa: BLE001
+        import math
+        runway_years = (math.log(1 + _headroom_pct/100) /
+                        math.log(1 + growth_rate_pct/100)
+                        if growth_rate_pct > 0 and _headroom_pct > 0 else 0.0)
 
     # ------------------------------------------------------------------
     # v1.1.2: per-lever applicability flags. Used to suppress lever-
@@ -1028,14 +1128,59 @@ def _build_canonical_report(tmpl, out_path, agency_name, short_name, agency, op,
         # (Long-Run + 5-Year per scenario) lives in the Section 1 Scenario
         # Summary table on page 2 where readers can absorb it as a single
         # consistent grid rather than four mixed tiles on the cover.
-        # v1.1.6 defect 6: add MIDPOINT tile. The recommended figure was
-        # missing from the cover; readers anchor on midpoint so it has
-        # to be visible without flipping the page.
-        target_kpis=[
-            {"tag": "FLOOR",   "value": fmt_usd(cons['year1']), "sublabel": "Year-1 (Conservative)"},
-            {"tag": "MIDPOINT","value": fmt_usd(mid['year1']),  "sublabel": "Year-1 (Recommended)"},
-            {"tag": "CEILING", "value": fmt_usd(opt['year1']),  "sublabel": "Year-1 (Optimistic)"},
-        ],
+        # v1.2.0: cover tiles flex on value_mode. Operational mode leads
+        # with the operational headline (trips of headroom, runway, FTE);
+        # dollar mode keeps the historical $-savings tiles; growth mode
+        # leads with runway; blend mode shows both.
+        target_kpis=(
+            [
+                {"tag": "HEADROOM",
+                 "value": fmt_int(int(round((mid_opt_bd.get('vehicle_hours_saved') or 0)
+                                            * current_bpvh))),
+                 "sublabel": "Trips of Annual Headroom"},
+                {"tag": "RUNWAY",
+                 "value": (f"{runway_years:.1f} yrs" if runway_years > 0 else "—"),
+                 "sublabel": f"Demand Absorbed at {growth_rate_pct:.1f}% Growth"},
+                {"tag": "NOTIONAL",
+                 "value": fmt_usd(mid['year1']),
+                 "sublabel": "Year-1 Notional Value (opportunity cost)"},
+            ]
+            if value_mode == "operational" else
+            [
+                {"tag": "RUNWAY",
+                 "value": (f"{runway_years:.1f} yrs" if runway_years > 0 else "—"),
+                 "sublabel": f"Demand Absorbed at {growth_rate_pct:.1f}% Growth"},
+                {"tag": "HEADROOM",
+                 "value": fmt_int(int(round((mid_opt_bd.get('vehicle_hours_saved') or 0)
+                                            * current_bpvh))),
+                 "sublabel": "Trips of Annual Headroom"},
+                {"tag": "NOTIONAL",
+                 "value": fmt_usd(mid['year1']),
+                 "sublabel": "Year-1 Notional Value"},
+            ]
+            if value_mode == "growth" else
+            [
+                {"tag": "HEADROOM",
+                 "value": fmt_int(int(round((mid_opt_bd.get('vehicle_hours_saved') or 0)
+                                            * current_bpvh))),
+                 "sublabel": "Trips of Annual Headroom"},
+                {"tag": "MIDPOINT","value": fmt_usd(mid['year1']),
+                 "sublabel": "Year-1 Savings (Recommended)"},
+                {"tag": "CEILING", "value": fmt_usd(opt['year1']),
+                 "sublabel": "Year-1 Savings (Optimistic)"},
+            ]
+            if value_mode == "blend" else
+            # dollar mode -- historical behavior with the v1.1.6 MIDPOINT
+            # tile already added.
+            [
+                {"tag": "FLOOR",   "value": fmt_usd(cons['year1']),
+                 "sublabel": "Year-1 (Conservative)"},
+                {"tag": "MIDPOINT","value": fmt_usd(mid['year1']),
+                 "sublabel": "Year-1 (Recommended)"},
+                {"tag": "CEILING", "value": fmt_usd(opt['year1']),
+                 "sublabel": "Year-1 (Optimistic)"},
+            ]
+        ),
         stat_boxes=None,
         partnership_text={
             "title": "PROVEN AT PEER AGENCIES",
@@ -1901,6 +2046,18 @@ def _build_canonical_report(tmpl, out_path, agency_name, short_name, agency, op,
     elements.append(PageBreak())
 
     # ============================ SECTION 6: SCENARIO COMPARISON ============================
+    # v1.1.7: optional sections. Profile can drop the Scenario Comparison
+    # block via `sections.scenario_comparison: false`. The WTA SE called
+    # this section redundant with the per-lever value table + 5-year
+    # projection. Default behavior unchanged.
+    _sections_toggle = (profile.get("sections") or {})
+    _render_scenario_comparison = (_sections_toggle.get("scenario_comparison", True) is not False)
+    # When the toggle disables this section, redirect appends/extends into
+    # a throwaway buffer so the existing Section 7 code can run unmodified
+    # without polluting the document. Restored at the section's PageBreak.
+    _real_elements = elements
+    if not _render_scenario_comparison:
+        elements = []
     elements.append(tmpl.section_heading("Scenario Comparison", section_num=7))
     elements.append(tmpl.section_divider())
     # v1.1.2: the per-line items in this table MUST foot to the Total
@@ -2022,6 +2179,8 @@ def _build_canonical_report(tmpl, out_path, agency_name, short_name, agency, op,
         highlight_rows=[len(rows) - 1],
     ))
     elements.append(PageBreak())
+    # v1.1.7: restore the real elements list if Section 7 was buffered.
+    elements = _real_elements
 
     # ============================ SECTION 7: RISK ASSESSMENT ============================
     elements.append(tmpl.section_heading("Risk Assessment", section_num=8))
@@ -2134,33 +2293,111 @@ def _build_canonical_report(tmpl, out_path, agency_name, short_name, agency, op,
         table_num=10,
     ))
 
-    # Force a page break so the Five-Year table starts fresh and doesn't split.
+    # Force a page break so the next table starts fresh.
     elements.append(PageBreak())
-    elements.append(tmpl.section_heading("Five-Year Financial Projection", level=2))
-    yc = project_yearly(cons['year1'], cons['long_run'])
-    ym = project_yearly(mid['year1'],  mid['long_run'])
-    yo = project_yearly(opt['year1'],  opt['long_run'])
-    cum = [0.0, 0.0, 0.0]
-    proj_rows = []
-    for i in range(5):
-        cum[0] += yc[i]; cum[1] += ym[i]; cum[2] += yo[i]
-        proj_rows.append([f"Year {i+1}", fmt_usd(yc[i]), fmt_usd(ym[i]), fmt_usd(yo[i])])
-    proj_rows.append(["5-Year Cumulative", fmt_usd(cum[0]), fmt_usd(cum[1]), fmt_usd(cum[2])])
-    elements.extend(tmpl.build_data_table(
-        headers=["Year", "Conservative", "Midpoint", "Optimistic"],
-        rows=proj_rows,
-        col_widths=[1.7 * 72, 1.7 * 72, 1.7 * 72, 1.7 * 72],
-        caption=(
-            "Year-1 ramps to long-run by Year 3, then escalates 4%/yr. Excludes demand growth, "
-            "deferred fleet replacement, contractor internalization."
-            if has_do_tx else
-            "Year-1 ramps to long-run by Year 3, then escalates 4%/yr. Excludes demand growth "
-            "and deferred fleet replacement."
-        ),
-        table_num=11,
-        highlight_rows=[5],
-        bold_first_col=True,
-    ))
+    # v1.2.0: in operational/growth modes, replace the dollar 5-year ramp
+    # with a Demand-vs-Capacity table. The columns are projected demand
+    # at the agency's own growth rate / today's capacity ceiling /
+    # capacity-with-Spare / over-ceiling year. Far more compelling for
+    # public agencies than dollar ramps.
+    if value_mode in ("operational", "growth"):
+        elements.append(tmpl.section_heading(
+            "Demand vs. Capacity (5-Year View)", level=2))
+        elements.append(tmpl.body_text(
+            f"Demand-side: {short_name}'s annual ridership today is "
+            f"{fmt_int(annual_ridership)} trips, growing at "
+            f"{growth_rate_pct:.1f}% per year (the rate computed from the "
+            f"agency's own data or the industry default if not measured). "
+            f"Capacity-side: today's fleet delivers {fmt_int(annual_ridership)} "
+            f"trips at the current {current_bpvh:.2f} BPVH; with Spare's "
+            f"midpoint productivity lift, the same fleet delivers "
+            f"{fmt_int(int(round(proj_vh * current_bpvh * (proj_bpvh / max(current_bpvh, 0.001)))))} "
+            f"trips before going over capacity. The 'Over Ceiling Without "
+            f"Spare?' column shows the year demand exceeds today's "
+            f"capacity if nothing changes."
+        ))
+        dvc_rows = []
+        # Today's ceiling = current trips (current_bpvh assumes ridership
+        # already maxes out today's productivity).
+        today_ceiling = float(annual_ridership)
+        # With-Spare ceiling = annual_vh * proj_bpvh (midpoint).
+        spare_ceiling = float(annual_vh) * float(proj_bpvh)
+        over_ceiling_year = None
+        for yr in range(1, 6):
+            demand = today_ceiling * ((1.0 + growth_rate_pct / 100.0) ** (yr - 1))
+            over_today = demand > today_ceiling
+            if over_today and over_ceiling_year is None:
+                over_ceiling_year = yr
+            dvc_rows.append([
+                f"Year {yr}",
+                fmt_int(int(round(demand))),
+                fmt_int(int(round(today_ceiling))),
+                fmt_int(int(round(spare_ceiling))),
+                ("Yes" if over_today else "No"),
+            ])
+        elements.extend(tmpl.build_data_table(
+            headers=["Year", "Projected Demand",
+                     "Today's Ceiling", "Spare Ceiling (Midpoint)",
+                     "Over Ceiling Without Spare?"],
+            rows=dvc_rows,
+            col_widths=[1.0*72, 1.4*72, 1.3*72, 1.5*72, 1.5*72],
+            caption=(
+                f"Demand projected at {growth_rate_pct:.1f}% annual growth. "
+                f"Today's ceiling holds; Spare's midpoint productivity lift "
+                f"adds "
+                f"{fmt_int(int(round(spare_ceiling - today_ceiling)))} "
+                f"trips of annual capacity. "
+                + (f"Without Spare, demand crosses today's ceiling in Year "
+                   f"{over_ceiling_year}."
+                   if over_ceiling_year else
+                   "Demand stays within today's ceiling across the 5-year "
+                   "horizon at the projected growth rate.")
+            ),
+            table_num=11,
+            highlight_rows=[over_ceiling_year - 1] if over_ceiling_year else [],
+            bold_first_col=True,
+        ))
+        # In operational mode, also emit a single-line "notional value"
+        # demoted figure so dollars appear once in the doc as the SE
+        # asked. In growth mode skip even that.
+        if value_mode == "operational":
+            elements.append(Spacer(1, 10))
+            elements.append(tmpl.body_text(
+                f"<i>Notional dollar value (opportunity cost, not a cash "
+                f"budget cut): Year-1 midpoint = {fmt_usd(mid['year1'])}; "
+                f"long-run = {fmt_usd(mid['long_run'])}. Computed at the "
+                f"fully-allocated cost per vehicle hour ("
+                f"{fmt_usd(cost_per_vh, 2)}/VRH). These figures represent "
+                f"the value of the capacity recovered; they are not a "
+                f"line-item budget reduction.</i>"
+            ))
+    else:
+        # value_mode in ("dollar", "blend") -- historical 5-year $-ramp table
+        elements.append(tmpl.section_heading("Five-Year Financial Projection", level=2))
+        yc = project_yearly(cons['year1'], cons['long_run'])
+        ym = project_yearly(mid['year1'],  mid['long_run'])
+        yo = project_yearly(opt['year1'],  opt['long_run'])
+        cum = [0.0, 0.0, 0.0]
+        proj_rows = []
+        for i in range(5):
+            cum[0] += yc[i]; cum[1] += ym[i]; cum[2] += yo[i]
+            proj_rows.append([f"Year {i+1}", fmt_usd(yc[i]), fmt_usd(ym[i]), fmt_usd(yo[i])])
+        proj_rows.append(["5-Year Cumulative", fmt_usd(cum[0]), fmt_usd(cum[1]), fmt_usd(cum[2])])
+        elements.extend(tmpl.build_data_table(
+            headers=["Year", "Conservative", "Midpoint", "Optimistic"],
+            rows=proj_rows,
+            col_widths=[1.7 * 72, 1.7 * 72, 1.7 * 72, 1.7 * 72],
+            caption=(
+                "Year-1 ramps to long-run by Year 3, then escalates 4%/yr. Excludes demand growth, "
+                "deferred fleet replacement, contractor internalization."
+                if has_do_tx else
+                "Year-1 ramps to long-run by Year 3, then escalates 4%/yr. Excludes demand growth "
+                "and deferred fleet replacement."
+            ),
+            table_num=11,
+            highlight_rows=[5],
+            bold_first_col=True,
+        ))
     elements.append(PageBreak())
 
     # ============================ SECTION 9: BOTTOM LINE ============================
@@ -2234,6 +2471,24 @@ def _build_canonical_report(tmpl, out_path, agency_name, short_name, agency, op,
 
     elements.append(Spacer(1, 8))
     elements.append(tmpl.section_heading("Cost and Operational Inputs", level=2))
+    # v1.1.7: cost_basis switch. When the SE marks the cost-per-VRH as
+    # fully_allocated and uses it as a value-of-capacity proxy (because
+    # the agency's avoidable/marginal rate isn't available), auto-insert
+    # the caveat so readers know the dollar figures represent opportunity
+    # cost rather than a cash budget cut. Default: fully_allocated.
+    cost_basis = (asm.get("cost_basis") or "fully_allocated").lower()
+    if cost_basis not in ("avoidable", "fully_allocated"):
+        cost_basis = "fully_allocated"
+    if cost_basis == "fully_allocated":
+        elements.append(tmpl.body_text(
+            f"<i>Cost basis: fully-allocated $/VRH used as a value-of-"
+            f"capacity proxy. {short_name}'s avoidable / marginal per-"
+            f"hour rate was not available, so the fully-allocated rate "
+            f"is used as a stand-in. Dollar figures therefore represent "
+            f"opportunity cost (the value of the capacity the agency "
+            f"recovers), not a cash budget cut.</i>"
+        ))
+        elements.append(Spacer(1, 6))
     elements.extend(tmpl.build_data_table(
         headers=["Assumption", "Value", "Notes"],
         rows=[
