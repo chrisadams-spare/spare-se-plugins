@@ -88,10 +88,14 @@ never raw `<img>` for icons.
 
 ```
 python3 scripts/html_to_pdf.py path/to/file.html path/to/out.pdf
+
+# deck slides (1920×1080) — add --slide:
+python3 scripts/html_to_pdf.py slide.html slide.pdf --slide
 ```
 
-The script renders with headless Chrome at the right dimensions (slides print one
-1920×1080 page; reports print A-series/letter flow). Run `brand_lint.py` first.
+The script tries Playwright, then a local Chrome/Chromium, then WeasyPrint
+(pure-Python, no browser) — the first available wins. Slides print one 1920×1080
+page (`--slide`); reports print Letter flow. Run `brand_lint.py` first.
 
 ## 7. Pre-flight
 

@@ -45,7 +45,8 @@ def lint(path):
     for hexval, name in BRAND_HEX.items():
         for m in re.finditer(re.escape(hexval), nocom):
             line_start = nocom.rfind("\n", 0, m.start()) + 1
-            line = nocom[line_start: nocom.find("\n", m.start())]
+            line_end = nocom.find("\n", m.start())
+            line = nocom[line_start:] if line_end == -1 else nocom[line_start:line_end]
             if re.search(r"--[\w-]+\s*:\s*" + re.escape(hexval), line):
                 continue  # token definition — fine
             errors.append(f"Hardcoded {name} ({hexval}) — use a CSS variable instead.")

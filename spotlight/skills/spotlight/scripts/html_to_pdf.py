@@ -74,6 +74,8 @@ def render_with_chrome(html_path, pdf_path, slide):
     try:
         url = "file://" + os.path.abspath(html_path)
         with tempfile.TemporaryDirectory() as profile:
+            # --no-sandbox is needed for headless Chrome under many container/CI
+            # users; safe here as we only render local, trusted HTML we generated.
             cmd = [
                 chrome, "--headless=new", "--disable-gpu", "--no-sandbox",
                 f"--user-data-dir={profile}",
@@ -92,10 +94,13 @@ def render_with_chrome(html_path, pdf_path, slide):
 
 def render_with_weasyprint(html_path, pdf_path, slide):
     try:
-        from weasyprint import HTML
+        from weasyprint import HTML, CSS
     except Exception:
         return False
-    HTML(filename=os.path.abspath(html_path)).write_pdf(pdf_path)
+    # Honor --slide by forcing a single 1920x1080 landscape page; otherwise let
+    # the document's own @page rules (or WeasyPrint's Letter default) apply.
+    stylesheets = [CSS(string="@page { size: 1920px 1080px; margin: 0; }")] if slide else []
+    HTML(filename=os.path.abspath(html_path)).write_pdf(pdf_path, stylesheets=stylesheets)
     return os.path.exists(pdf_path)
 
 

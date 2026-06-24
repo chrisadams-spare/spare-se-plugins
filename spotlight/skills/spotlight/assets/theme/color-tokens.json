@@ -37,6 +37,7 @@
     "Maximum ONE tinted panel per layout section.",
     "Yellow text only on dark/purple backgrounds.",
     "Numbers always use Bricolage Grotesque — never monospace.",
-    "Never hardcode brand hex — reference the CSS variables."
+    "Never hardcode brand hex — reference the CSS variables.",
+    "Icon-tile rotation is purple → blue → coral → green → yellow; the green tile is sourced from the UI success token (--sl-theme-success, 158 64% 42%), not a separate brand color."
   ]
 }
