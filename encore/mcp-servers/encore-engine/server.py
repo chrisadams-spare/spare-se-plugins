@@ -133,7 +133,7 @@ _LEVER_PROSE_POST_ONSITE = {
 # MCP wire helpers
 # ---------------------------------------------------------------------------
 _PROTOCOL_VERSION = "2024-11-05"
-_SERVER_INFO = {"name": "encore-engine", "version": "1.1.5"}
+_SERVER_INFO = {"name": "encore-engine", "version": "1.1.6"}
 
 
 def _log(msg: str) -> None:
@@ -957,7 +957,11 @@ def _build_canonical_report(tmpl, out_path, agency_name, short_name, agency, op,
         return f"${n:,.{decimals}f}"
 
     def fmt_int(n):
-        return f"{int(n or 0):,}"
+        # v1.1.6 defect 5: round-half-up to match `:,.0f` rendering used
+        # elsewhere. int(5877.6) was producing 5,877 while elsewhere
+        # 5877.6 formatted as 5,878 -- an inconsistency the WTA reviewer
+        # caught. Round once, format once, never disagree.
+        return f"{int(round(float(n or 0))):,}"
 
     def project_yearly(y1, lr, escalation=0.04):
         out = []
@@ -989,12 +993,17 @@ def _build_canonical_report(tmpl, out_path, agency_name, short_name, agency, op,
     _modes_in_scope = ["Paratransit"]
     if _fr_in_scope:  _modes_in_scope.append("Fixed Route")
     if _eam_in_scope: _modes_in_scope.append("Fleet Maintenance")
+    # v1.1.6 defect 8: doc title is now profile-configurable. Default
+    # drops "Simulation" (the WTA SE called it out as wrong for a live
+    # projection) in favor of "Operations + ROI Analysis." Override via
+    # metadata.doc_title.
+    _doc_title_override = (profile_meta.get("doc_title") or "").strip()
     if len(_modes_in_scope) == 1:
         _modes_phrase = "paratransit operations"
-        _doc_title    = "Paratransit Software Simulation"
+        _doc_title    = _doc_title_override or "Paratransit Operations + ROI Analysis"
     else:
         _modes_phrase = " + ".join([m.lower() for m in _modes_in_scope])
-        _doc_title    = "Multi-Modal Software Simulation"
+        _doc_title    = _doc_title_override or "Multi-Modal Operations + ROI Analysis"
 
     doc, elements = tmpl.create_document(
         out_path,
@@ -1010,7 +1019,8 @@ def _build_canonical_report(tmpl, out_path, agency_name, short_name, agency, op,
     # baseline (trips, VRH, BPVH).
     elements.extend(tmpl.build_cover_page(
         agency_name=agency_name,
-        title="Simulation &\nROI Analysis",
+        title=(profile_meta.get("cover_title")
+               or "Operations &\nROI Analysis"),
         response_tag=f"Multi-Scenario ROI Analysis  |  Scope: {' + '.join(_modes_in_scope)}",
         subtitle=f"How Spare modernizes {_modes_phrase} at {short_name}",
         date_str=doc_date,
@@ -1018,9 +1028,13 @@ def _build_canonical_report(tmpl, out_path, agency_name, short_name, agency, op,
         # (Long-Run + 5-Year per scenario) lives in the Section 1 Scenario
         # Summary table on page 2 where readers can absorb it as a single
         # consistent grid rather than four mixed tiles on the cover.
+        # v1.1.6 defect 6: add MIDPOINT tile. The recommended figure was
+        # missing from the cover; readers anchor on midpoint so it has
+        # to be visible without flipping the page.
         target_kpis=[
-            {"tag": "FLOOR",   "value": fmt_usd(cons['year1']), "sublabel": "Year-1 Savings (Conservative)"},
-            {"tag": "CEILING", "value": fmt_usd(opt['year1']),  "sublabel": "Year-1 Savings (Optimistic)"},
+            {"tag": "FLOOR",   "value": fmt_usd(cons['year1']), "sublabel": "Year-1 (Conservative)"},
+            {"tag": "MIDPOINT","value": fmt_usd(mid['year1']),  "sublabel": "Year-1 (Recommended)"},
+            {"tag": "CEILING", "value": fmt_usd(opt['year1']),  "sublabel": "Year-1 (Optimistic)"},
         ],
         stat_boxes=None,
         partnership_text={
@@ -1606,9 +1620,15 @@ def _build_canonical_report(tmpl, out_path, agency_name, short_name, agency, op,
             "Cost Per VRH":              fmt_usd(combined_cost_vh, 2),
             "Boardings Per Vehicle Hr":  f"{combined_bpvh:.2f}",
         },
-        caption=(f"{short_name} Demand Response operations, blended FY-current. "
-                 f"DO = directly-operated, PT (Contracted) = purchased transportation. "
-                 f"DO opex is computed from VRH x cost/VRH when not supplied explicitly."),
+        caption=(
+            (f"{short_name} Demand Response operations, blended FY-current. "
+             f"DO = directly-operated, PT (Contracted) = purchased transportation. "
+             f"DO opex is computed from VRH x cost/VRH when not supplied explicitly.")
+            if has_do_tx else
+            (f"{short_name} Demand Response operations, current fiscal year. "
+             f"Single-fleet (directly-operated), no contracted service. "
+             f"Annual opex computed from VRH x cost/VRH when not supplied explicitly.")
+        ),
         table_num=2,
     ))
 
@@ -1697,12 +1717,18 @@ def _build_canonical_report(tmpl, out_path, agency_name, short_name, agency, op,
             f"agencies target for paratransit service quality. Specific OTP performance is workshopped "
             f"during the deployment readiness review against {short_name}'s historical baseline."
         )
-    observations.append(
-        f"<b>The on-time-performance target leadership cares about is 70% at a 10-minute window</b>, "
-        f"consistently. The published 25-minute number runs above 90%, but it masks the tighter "
-        f"customer-experience window the operations team actually measures and the riders actually "
-        f"feel. Closing that gap is the operational outcome Spare is asked to deliver."
-    )
+    # v1.1.6 defect 2: this CDTA-shaped OTP observation used to fire
+    # unconditionally even when operational.notes_on_otp was supplied.
+    # Gate on absence of agency-specific notes; otherwise the agency's
+    # own framing already covers the OTP narrative.
+    if not otp_notes:
+        observations.append(
+            f"<b>OTP target context.</b> Many agencies publish OTP against a wide window "
+            f"(15-25 minutes) while leadership and riders feel a much tighter window. If "
+            f"{short_name}'s operational definition is tighter than the published number, "
+            f"the gap between the two is the OTP outcome Spare is engaged to close. "
+            f"Specific targets workshopped during the deployment readiness review."
+        )
     elements.extend(tmpl.bullet_list(observations))
 
     # Recent strategic initiatives (when provided)
@@ -1713,14 +1739,22 @@ def _build_canonical_report(tmpl, out_path, agency_name, short_name, agency, op,
         elements.extend(tmpl.bullet_list(recent))
 
     elements.append(Spacer(1, 12))
+    # v1.1.6 defect 4 + 7: state the productivity gain AND the derived
+    # hours-reduction percent together (they are different: productivity
+    # x1.10 = 9.1% hours, not 10%) AND include the lever-LR / Y1-total
+    # reconciliation so the cross-basis figures stack honestly.
+    _hours_pct = (vh_saved / annual_vh * 100) if annual_vh else 0
+    _prod_gain = ((proj_bpvh - current_bpvh) / current_bpvh * 100) if current_bpvh else 0
     elements.append(tmpl.build_opportunity_callout(
-        f"Today {short_name} averages <b>{current_bpvh:.2f} trips per vehicle hour</b>. Lifting that "
-        f"to <b>{proj_bpvh:.2f}</b> (a +"
-        f"{((proj_bpvh - current_bpvh) / current_bpvh * 100) if current_bpvh else 0:.0f}% gain) "
-        f"means serving the same {annual_ridership:,} riders with <b>{vh_saved:,.0f} fewer vehicle "
-        f"hours each year</b>. At {fmt_usd(cost_per_vh, 2)} per vehicle hour, that is "
-        f"<b>{fmt_usd(mid['year1'])} in Year-1 savings</b> with no change to the fleet, the "
-        f"operator roster, or the service area."
+        f"Today {short_name} averages <b>{current_bpvh:.2f} trips per vehicle hour</b>. "
+        f"Lifting that to <b>{proj_bpvh:.2f}</b> (a +{_prod_gain:.0f}% productivity gain, which "
+        f"equals a {_hours_pct:.1f}% reduction in vehicle hours) means serving the same "
+        f"{fmt_int(annual_ridership)} riders with <b>{fmt_int(vh_saved)} fewer vehicle hours each "
+        f"year</b>. At {fmt_usd(cost_per_vh, 2)} per vehicle hour, the optimization lever alone "
+        f"unlocks {fmt_usd(mid_opt_bd.get('full_potential_savings') or 0)} long-run; ramped at "
+        f"Year-1 and combined with self-serve, AI Voice, and the multi-modal pillars, the total "
+        f"is <b>{fmt_usd(mid['year1'])} in Year-1 savings</b> (long-run {fmt_usd(mid['long_run'])}). "
+        f"No change to the fleet, the operator roster, or the service area."
     ))
     elements.append(PageBreak())
 
@@ -1824,8 +1858,8 @@ def _build_canonical_report(tmpl, out_path, agency_name, short_name, agency, op,
          "delta": f"+{((proj_bpvh - current_bpvh) / current_bpvh * 100) if current_bpvh else 0:.0f}%"},
         {"metric": "Vehicle hours required / yr",
          "current": fmt_int(annual_vh),
-         "simulated": f"{proj_vh:,.0f}",
-         "delta": f"-{vh_saved:,.0f} VRH"},
+         "simulated": fmt_int(proj_vh),
+         "delta": f"-{fmt_int(vh_saved)} VRH"},
         {"metric": "Annual operating expense (Optimization lever only)",
          "current": fmt_usd(annual_vh * cost_per_vh),
          "simulated": fmt_usd(proj_vh * cost_per_vh),
@@ -1834,7 +1868,13 @@ def _build_canonical_report(tmpl, out_path, agency_name, short_name, agency, op,
          "current": fmt_usd(current_cost_per_trip, 2),
          "simulated": fmt_usd(proj_cost_per_trip, 2),
          "delta": f"-{fmt_usd(current_cost_per_trip - proj_cost_per_trip, 2)}"},
-    ], caption="Productivity and cost: Midpoint projection vs current operational baseline. Cost-per-VRH is held flat at $88.00 in both columns to keep the projection conservative.", table_num=7))
+    ], caption=(f"Productivity and cost: Midpoint projection vs current operational baseline. "
+                f"Cost-per-VRH is held flat at {fmt_usd(cost_per_vh, 2)} in both columns to keep "
+                f"the projection conservative."), table_num=7,
+                # v1.1.6 defect 8: override the default "Spare Simulation"
+                # column header. This is a projection, not a simulation.
+                headers=["Performance Metric", "Agency Current (NTD)",
+                         "Spare (Projected)", "Delta"]))
     elements.append(Spacer(1, 6))
     # v1.1.2: list only the levers / pillars that are actually active in
     # this render so the prose doesn't mention Open Fleet (or any other
@@ -2110,7 +2150,13 @@ def _build_canonical_report(tmpl, out_path, agency_name, short_name, agency, op,
         headers=["Year", "Conservative", "Midpoint", "Optimistic"],
         rows=proj_rows,
         col_widths=[1.7 * 72, 1.7 * 72, 1.7 * 72, 1.7 * 72],
-        caption="Year-1 ramps to long-run by Year 3, then escalates 4%/yr. Excludes demand growth, deferred fleet replacement, contractor internalization.",
+        caption=(
+            "Year-1 ramps to long-run by Year 3, then escalates 4%/yr. Excludes demand growth, "
+            "deferred fleet replacement, contractor internalization."
+            if has_do_tx else
+            "Year-1 ramps to long-run by Year 3, then escalates 4%/yr. Excludes demand growth "
+            "and deferred fleet replacement."
+        ),
         table_num=11,
         highlight_rows=[5],
         bold_first_col=True,
@@ -2192,7 +2238,9 @@ def _build_canonical_report(tmpl, out_path, agency_name, short_name, agency, op,
         headers=["Assumption", "Value", "Notes"],
         rows=[
             ["Cost per vehicle hour", fmt_usd(cost_per_vh, 2),
-             "Blended across DO + contractor; held flat across all scenarios."],
+             ("Blended across DO + contractor; held flat across all scenarios."
+              if has_do_tx else
+              "Directly-operated; held flat across all scenarios.")],
             ["Cost per call", fmt_usd(cost_per_call, 2) + star("cost_per_call"),
              "Held flat; reductions come from lever-driven volume drop."],
             ["OTP window", f"{otp_window} min",
@@ -2221,11 +2269,25 @@ def _build_canonical_report(tmpl, out_path, agency_name, short_name, agency, op,
     # mentions levers that are active.
     LEVER_ASSUMPTIONS: list[tuple] = []
     if _optimization_active:
+        # v1.1.6 defect 4: label the knob as "productivity improvement
+        # knob" (the BPVH multiplier the SE tunes) not as "hours
+        # reduction %". Productivity x1.10 is a 9.1% hours reduction,
+        # not 10% -- always show one OR the other, never mix.
         LEVER_ASSUMPTIONS.append((
-            "Optimization", "Productivity improvement (%)",
-            results["conservative"]["levers"]["optimization"]["breakdown"].get("improvement_percent", "—"),
-            results["midpoint"]["levers"]["optimization"]["breakdown"].get("improvement_percent", "—"),
-            results["optimistic"]["levers"]["optimization"]["breakdown"].get("improvement_percent", "—"),
+            "Optimization", "Productivity knob (BPVH x (1+x))",
+            f"{results['conservative']['levers']['optimization']['breakdown'].get('improvement_percent', 0)}%",
+            f"{results['midpoint']['levers']['optimization']['breakdown'].get('improvement_percent', 0)}%",
+            f"{results['optimistic']['levers']['optimization']['breakdown'].get('improvement_percent', 0)}%",
+        ))
+        # Companion row: the actual hours-reduction % each scenario produces.
+        def _hours_pct(sc):
+            bd = results[sc]["levers"]["optimization"]["breakdown"] or {}
+            saved = bd.get("vehicle_hours_saved") or 0
+            base  = bd.get("current_vehicle_hours") or annual_vh or 1
+            return f"{(saved / base * 100):.1f}%" if base else "—"
+        LEVER_ASSUMPTIONS.append((
+            "Optimization", "Hours-reduction % (derived)",
+            _hours_pct("conservative"), _hours_pct("midpoint"), _hours_pct("optimistic"),
         ))
     if _self_serve_active:
         LEVER_ASSUMPTIONS.append((
@@ -2335,7 +2397,9 @@ def _build_canonical_report(tmpl, out_path, agency_name, short_name, agency, op,
          f"FY-current paratransit trips; cross-validated against FTA NTD by-Mode dataset 4fir-qbim for NTD ID {agency.get('ntd_id', '—')}"],
         ["Annual vehicle revenue hours", fmt_int(annual_vh),
          "Agency-provided / NTD",
-         "Same source as ridership; in-house plus contracted (PT) combined"],
+         ("Same source as ridership; in-house plus contracted (PT) combined"
+          if has_do_tx else
+          "Same source as ridership; directly-operated only (no contracted service)")],
         ["Directly-operated ridership / VRH",
          f"{fmt_int(do.get('annual_ridership', 0))} / {fmt_int(do.get('annual_vehicle_hours', 0))}" if has_do_tx else "n/a",
          "Agency-provided" if has_do_tx else "—",
@@ -2352,9 +2416,12 @@ def _build_canonical_report(tmpl, out_path, agency_name, short_name, agency, op,
          fmt_usd(tx.get('blended_cost_per_vh', tx.get('cost_per_vh', 0)), 2) if has_do_tx else "n/a",
          "Derived" if has_do_tx else "—",
          f"Total contractor spend ÷ contractor VRH = {fmt_usd(tx.get('annual_opex', 0))} / {fmt_int(tx.get('annual_vehicle_hours', 0))}" if has_do_tx else ""],
-        ["Combined blended cost per VRH", fmt_usd(cost_per_vh, 2),
-         "Derived",
-         "Weighted average across in-house and contracted (purchased-transportation) fleets"],
+        [("Combined blended cost per VRH" if has_do_tx else "Cost per VRH"),
+         fmt_usd(cost_per_vh, 2),
+         "Derived" if has_do_tx else "Agency-provided",
+         ("Weighted average across in-house and contracted (purchased-transportation) fleets"
+          if has_do_tx else
+          "Directly-operated fully-allocated cost per vehicle revenue hour")],
         ["Current BPVH", f"{current_bpvh:.2f}",
          "Derived",
          "Annual ridership ÷ annual VRH"],
@@ -2412,21 +2479,38 @@ def _build_canonical_report(tmpl, out_path, agency_name, short_name, agency, op,
     # ============================ SECTION 11: SOURCES & DISCLAIMER ============================
     elements.append(tmpl.section_heading("Where These Numbers Come From", section_num=12))
     elements.append(tmpl.section_divider())
-    elements.extend(tmpl.bullet_list([
+    _ntd_bullet = (
         f"<b>Federal NTD reporting</b> for {agency_name} (NTD ID {agency.get('ntd_id', '—')}). "
-        f"Annual ridership, vehicle revenue hours, and the DO/TX breakdown source from "
-        f"{short_name}'s NTD annual filing.",
+        + (f"Annual ridership, vehicle revenue hours, and the DO/TX breakdown source from "
+           f"{short_name}'s NTD annual filing." if has_do_tx else
+           f"Annual ridership and vehicle revenue hours source from {short_name}'s NTD "
+           f"annual filing.")
+    )
+    _fta_bullet = (
         "<b>FTA National Transit Database</b>. Standard definitions for Demand Response mode, "
-        "directly-operated versus purchased-transportation classification, and Vehicles Operated "
-        "in Maximum Service.",
-        "<b>APTA Public Transportation Fact Book</b>. Industry benchmarks used to contextualize "
-        f"where {short_name} sits relative to national paratransit averages on cost-per-trip, "
-        "productivity, and fleet age.",
-        f"<b>{short_name} discovery</b>. Operational figures, contractor mix, incumbent stack, and "
-        f"stated priorities provided in the discovery conversation that produced this analysis.",
-        "<b>Spare deployment data</b>. Per-lever assumptions are anchored to results Spare has "
-        "measured at in-production paratransit deployments at peer agencies. Specific deployment "
-        "references available under NDA on request.",
+        + ("directly-operated versus purchased-transportation classification, and Vehicles "
+           "Operated in Maximum Service."
+           if has_do_tx else
+           "service-mode classification, and Vehicles Operated in Maximum Service.")
+    )
+    _discovery_bullet = (
+        f"<b>{short_name} discovery</b>. "
+        + ("Operational figures, contractor mix, incumbent stack, and stated priorities provided "
+           f"in the discovery conversation that produced this analysis."
+           if has_do_tx else
+           "Operational figures, incumbent stack, and stated priorities provided in the discovery "
+           "conversation that produced this analysis.")
+    )
+    elements.extend(tmpl.bullet_list([
+        _ntd_bullet,
+        _fta_bullet,
+        ("<b>APTA Public Transportation Fact Book</b>. Industry benchmarks used to contextualize "
+         f"where {short_name} sits relative to national paratransit averages on cost-per-trip, "
+         "productivity, and fleet age."),
+        _discovery_bullet,
+        ("<b>Spare deployment data</b>. Per-lever assumptions are anchored to results Spare has "
+         "measured at in-production paratransit deployments at peer agencies. Specific deployment "
+         "references available under NDA on request."),
     ]))
     elements.append(Spacer(1, 18))
     elements.append(tmpl.section_heading("Disclaimer", level=3))

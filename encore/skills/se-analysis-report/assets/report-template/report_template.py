@@ -1062,7 +1062,7 @@ def build_data_table(headers, rows, col_widths=None, caption=None,
     return result
 
 
-def build_comparison_table(metrics, caption=None, table_num=None):
+def build_comparison_table(metrics, caption=None, table_num=None, headers=None):
     """
     Build the HART-style "Current vs. Simulated" comparison table.
     Last column (Delta/Assessment) renders in green.
@@ -1071,11 +1071,16 @@ def build_comparison_table(metrics, caption=None, table_num=None):
         metrics: List of dicts with keys: metric, current, simulated, delta, assessment
         caption: Optional source attribution
         table_num: Optional table number
+        headers: Optional 4-element list overriding the default column headers.
+            Default is ["Performance Metric", "Agency Current (NTD)",
+            "Spare Simulation", "Delta"]. Callers that don't want
+            "Simulation" framing should pass an override.
 
     Returns:
         List of flowables
     """
-    headers = ["Performance Metric", "Agency Current (NTD)", "Spare Simulation", "Delta"]
+    if headers is None:
+        headers = ["Performance Metric", "Agency Current (NTD)", "Spare Simulation", "Delta"]
     rows = []
     for m in metrics:
         rows.append([
