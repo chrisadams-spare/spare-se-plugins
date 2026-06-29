@@ -4,17 +4,21 @@ A self-contained **OpenAPI → MCP** server that unifies every Spare public API 
 behind the same three meta-tools Spare's official gateway exposes — so it's a drop-in
 replacement for the `spare-api` plugin, but it surfaces **everything**, not just Core.
 
-Out of the box this bundles all five public specs — **605 operations, 0 operationId conflicts**:
+Out of the box this bundles every spec below — **619 operations, 0 operationId conflicts**:
 
 | Product | Status | Ops | Spec source |
 |---------|--------|-----|-------------|
 | Core operations (riders, requests, duties, fleets, services, zones, denials, …) | ✅ bundled | 302 | `specs/Open.oas.json` |
 | EAM (Enterprise Asset Management: assets, work orders, …) | ✅ bundled | 241 | `specs/Eam.oas.json` |
 | Engage (eligibility: cases, case types, assessments, certifications, appointments) | ✅ bundled | 59 | `specs/Engage.oas.json` |
+| Custom Schemas — **Engage form fields** (`/customSchemas/fields`) | ✅ bundled | 5 | `specs/CustomSchemas.oas.json` (hand-authored; not in the public OAS) |
 | Analytics | ✅ bundled | 3 | `specs/Analytics.oas.json` |
 | Recurring Jobs | ✅ bundled | 0 | `specs/RecurringJob.oas.json` (public spec currently exposes no operations) |
+| Organizations + Simulations (UAT-only) | ✅ bundled | 9 | `specs/Admin.oas.json`, `specs/Simulations.oas.json` (hand-authored, pinned to UAT) |
 | Fixed Route | ⏸ placeholder | — | no public endpoints yet |
 | Resolve (customer complaints) | ⏸ placeholder | — | no public endpoints yet |
+
+> **Engage form fields are creatable via the API.** A form's input fields are Core custom-schema fields on the form's `fieldGroupId`. `POST-customSchemas-field` creates them; `LIST-customSchemas-fields` reads them. See the `engage-eligibility` skill for the build order and gotchas (the `order` "no trailing `a`" rule, list `limit ≤ 50`, no field-group filter).
 
 ## Why this exists
 
@@ -29,21 +33,20 @@ are enabled server-side, and adding a new product is a one-line config change.
 
 ## Troubleshooting
 
-**`Failed to parse URL from ${SPARE_API_BASE_URL}/v1/...`** — the MCP env vars weren't set,
-so the harness passed the literal `${SPARE_API_BASE_URL}` placeholder. Fixed in v1.0.1: the
-server now ignores blank/placeholder values and defaults the base URL to UAT. The only var you
-must provide is `SPARE_API_KEY`, read from the host environment:
+**Connector won't connect / "can't find the connector" (Cowork).** As of **v1.11.0** the MCP
+server runs **inside the Cowork environment** (which ships Node), exactly like the checkmate and
+encore plugins run their Python servers. You do **not** need Node installed on your Mac. If a
+brand-new install still won't connect, fully quit and reopen Cowork, start a new chat, and test
+`endpoint_search q: "rider"`. (Earlier 1.10.x builds shipped a desktop-extension `manifest.json`
+that could launch the server on the host and require host Node — that's gone in 1.11.0.)
 
-```bash
-export SPARE_API_KEY=spk_your_key_here
-# optional: export SPARE_API_BASE_URL=https://api.sparelabs.com   # prod; defaults to UAT
-```
+**No key needed to explore.** `endpoint_search` and `endpoint_getDoc` work with no key. For live
+calls (`endpoint_callByOperationId`), just paste your `spk_...` key into chat — Claude registers
+it with `set_api_key` for the session (held in memory, never written to disk). You can also set
+`SPARE_API_KEY` in the connector env for unattended/scheduled runs.
 
-Then restart your client (Claude Code / Cowork). In Claude Code the key is read from the shell
-that launched it — add the export to your shell profile to persist it. (The Cowork desktop
-installer prompts for the key via the MCPB manifest instead.)
-
-**`SPARE_API_KEY is not set`** — same fix: export the key and restart.
+**`SPARE_API_KEY is not set` / "No Spare API key set"** — paste your key in chat (→ `set_api_key`)
+or set the `SPARE_API_KEY` env var, then retry the call.
 
 ## Naming convention (avoiding confusion with `spare-api`)
 
@@ -86,15 +89,15 @@ The three tools are identical to Spare's gateway, so existing skills work unchan
 |-------|---------|
 | `using-spare-mcp` | How to call the three tools correctly (objects not strings, types, discovery flow). Applies to every product. |
 | `list-data` | Pagination conventions for `LIST-*` / list endpoints. |
-| `engage-eligibility` | Engage workflows — cases, case types, assessments, certifications, appointments. |
+| `engage-eligibility` | Engage workflows — cases, case types, assessments, certifications, appointments, and **creating/listing form fields** via custom schemas. |
 | `eam-assets` | EAM workflows — assets, asset conditions, inspections, work orders (dot-notation operationIds). |
 | `analytics-exports` | Analytics export reports — driver metric report, driver report, ridership. |
 
 ## Install
 
-**Marketplace / `.plugin` (recommended).** Install `spare-platform.plugin` from your
-marketplace (or via the file's install button). All five specs are bundled, so there's
-no fetch step. A marketplace entry looks like:
+**Marketplace (recommended).** Install **spare-platform** from the SE marketplace. Every spec is
+bundled (and `node_modules` is committed), so there's **no fetch step and no Node install** — the
+server runs inside Cowork's own environment. A marketplace entry looks like:
 
 ```json
 {
@@ -104,8 +107,10 @@ no fetch step. A marketplace entry looks like:
 }
 ```
 
-You'll be asked for `SPARE_API_KEY` on install. Set `SPARE_API_BASE_URL` to switch
-environments (defaults to UAT).
+**Providing your key.** There's no install-time form. Discovery works with no key; for live calls,
+**paste your `spk_...` key into chat** and Claude registers it (`set_api_key`) for the session. To
+run unattended (e.g. scheduled), set `SPARE_API_KEY` in the connector env instead. Set
+`SPARE_API_BASE_URL` to switch environments (defaults to UAT).
 
 **Manual / from source.**
 
@@ -114,17 +119,17 @@ npm install
 npm run selftest   # boots the engine and exercises the tools offline
 ```
 
-Then configure the MCP: rename `mcp.json` → `.mcp.json` (it ships as `mcp.json` only
-because the build environment blocks writing dotfiles). The packaged `.plugin` already
-contains the correct `.mcp.json`, so this step is only for running the raw folder.
+The folder already contains a correct `.mcp.json` (standard `mcpServers` shape, `command: node`,
+runs in the VM). No dotfile rename needed.
 
 ### Environment variables
 
 | Var | Required | Default | Purpose |
 |-----|----------|---------|---------|
-| `SPARE_API_KEY` | yes | — | Org API key (Settings → Advanced → Create API Key). `Bearer ` prefix optional. |
+| `SPARE_API_KEY` | no | — | Org API key (Settings → Advanced → Create API Key). Optional: discovery is keyless and you can paste the key in chat (`set_api_key`). Set it in env for unattended runs. `Bearer ` prefix optional. |
 | `SPARE_API_BASE_URL` | no | `https://api.uat.sparelabs.com` | Origin to call. Set to `https://api.sparelabs.com` for production, or a regional host. |
 | `SPARE_MCP_READONLY` | no | (off) | Set to `true` to block all non-GET operations — safe exploration. |
+| `SPARE_ADMIN_TOKEN` | no | — | superAdmin/master token for admin-scoped specs (org enumeration, simulations). Optional. |
 
 The origin you set is used for **all** products; each spec contributes only its path prefix
 (e.g. `/v1`). A product on a different host (EAM) can override with a per-entry `baseUrl`.

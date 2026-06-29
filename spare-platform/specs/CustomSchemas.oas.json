@@ -1,0 +1,551 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Custom Schemas - Fields (community-added)",
+    "version": "1.0.0",
+    "description": "Hand-authored spec slice for Core custom-schema FIELDS, which are how Engage form fields are actually created. POST /engage/forms returns a fieldGroupId; each input field on that form is a custom-schema field created via POST /v1/customSchemas/fields with that fieldGroupId. These endpoints are NOT in the public Open.oas.json, so without this slice the connector can only build display-only formContents and wrongly concludes fields are UI-only. Follows Core conventions: server '.../v1' so basePath resolves to /v1; normal per-org spk_ key auth (NOT admin); honors SPARE_API_BASE_URL (works against prod or UAT, not pinned). Only the /customSchemas/fields sub-collection exists on the live API - GET /customSchemas, GET /customSchemas/{id}, and GET /customSchemas/{id}/fields return 404/not-found and are intentionally omitted. Response schemas are permissive; the connector returns the raw API payload."
+  },
+  "servers": [
+    {
+      "url": "https://api.uat.sparelabs.com/v1",
+      "description": "Host is replaced at call time by SPARE_API_BASE_URL (default UAT). This entry exists so basePath resolves to /v1, matching Core."
+    }
+  ],
+  "tags": [
+    {
+      "name": "CustomSchemas",
+      "description": "Custom-schema fields. These ARE Engage form fields: create them on the fieldGroupId returned by POST /engage/forms."
+    }
+  ],
+  "paths": {
+    "/customSchemas/fields": {
+      "post": {
+        "operationId": "POST-customSchemas-field",
+        "summary": "Create a custom-schema field (an Engage form field)",
+        "description": "Creates one input field on a form's field group. The Engage build order is: POST /engage/forms (get fieldGroupId) -> POST /customSchemas/fields for each field (this endpoint) -> POST /engage/formContents for layout/section dividers -> POST /engage/caseForms to fill. The field `key` is camelCase and immutable; it is the metadata key used when filling a caseForm. VERIFIED 201 on UAT.",
+        "tags": [
+          "CustomSchemas"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CustomSchemaFieldCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The created field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomSchemaField"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "operationId": "LIST-customSchemas-fields",
+        "summary": "List custom-schema fields (returns the GLOBAL list; filter client-side by fieldGroupId)",
+        "description": "Returns all custom-schema fields for the org. IMPORTANT QUIRKS (verified): limit MAX is 50 (limit>50 returns 400 'request/query/limit must be <= 50'); page with limit=50 + skip. There is NO working field-group filter - fieldGroupId / customSchemaId / customSchemaIds / schemaId are all ignored and the server returns the global list regardless. To get one form's fields, page everything and filter client-side on fieldGroupId. The `status` filter ('active' | 'archived') DOES work. VERIFIED 200 on UAT.",
+        "tags": [
+          "CustomSchemas"
+        ],
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Max records to return. MAX 50 (a value > 50 returns HTTP 400). Default 50.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 50
+            }
+          },
+          {
+            "name": "skip",
+            "in": "query",
+            "required": false,
+            "description": "Records to skip (pagination offset). Page with limit=50 + skip.",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "description": "Filter by lifecycle status. This filter works.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "active",
+                "archived"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Paged list of fields.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "properties": {
+                    "total": {
+                      "type": "integer"
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/CustomSchemaField"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/customSchemas/fields/{id}": {
+      "get": {
+        "operationId": "GET-customSchemas-field",
+        "summary": "Get one custom-schema field by id",
+        "description": "Fetches a single field. VERIFIED 200 on UAT.",
+        "tags": [
+          "CustomSchemas"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Field id.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomSchemaField"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "PATCH-customSchemas-field",
+        "summary": "Update a custom-schema field (also used to archive: status='archived')",
+        "description": "Partial update of a field. `key` and `type` are immutable. To remove a field for demo cleanup, archive it with body {\"status\": \"archived\"} (verified working) rather than deleting. VERIFIED 200 on UAT.",
+        "tags": [
+          "CustomSchemas"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Field id.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CustomSchemaFieldUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The updated field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomSchemaField"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "DELETE-customSchemas-field",
+        "summary": "Delete a custom-schema field (NOT TESTED - prefer archive via PATCH status='archived')",
+        "description": "Existence and exact behavior NOT TESTED against the live API. For demo cleanup, prefer PATCH {\"status\": \"archived\"} which is verified working. Confirm this endpoint's shape from the source OAS before relying on it.",
+        "tags": [
+          "CustomSchemas"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Field id.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Deleted."
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "FieldType": {
+        "type": "string",
+        "description": "Field type. Enum is EXACT - note multipleChoice (NOT multiSelect), datetime (NOT dateTime), files (NOT multipleFiles).",
+        "enum": [
+          "text",
+          "number",
+          "toggle",
+          "singleChoice",
+          "multipleChoice",
+          "date",
+          "datetime",
+          "address",
+          "location",
+          "file",
+          "files",
+          "npsScore",
+          "drawing",
+          "phoneNumber",
+          "passFail"
+        ]
+      },
+      "Choice": {
+        "type": "object",
+        "description": "An option for singleChoice / multipleChoice fields.",
+        "properties": {
+          "label": {
+            "type": "string",
+            "description": "Display label."
+          },
+          "value": {
+            "type": "string",
+            "description": "Stored value (camelCase). This is what a filled caseForm metadata array contains for multipleChoice, or the single string for singleChoice."
+          }
+        },
+        "required": [
+          "label",
+          "value"
+        ]
+      },
+      "CustomSchemaFieldCreate": {
+        "type": "object",
+        "additionalProperties": true,
+        "required": [
+          "fieldGroupId",
+          "key",
+          "label",
+          "type"
+        ],
+        "properties": {
+          "fieldGroupId": {
+            "type": "string",
+            "description": "REQUIRED. The fieldGroupId returned by POST /engage/forms - this is the form the field attaches to."
+          },
+          "key": {
+            "type": "string",
+            "description": "REQUIRED, IMMUTABLE. camelCase. This is the field's API name and the metadata key used when filling a caseForm."
+          },
+          "label": {
+            "type": "string",
+            "description": "REQUIRED. Human-readable field label."
+          },
+          "type": {
+            "$ref": "#/components/schemas/FieldType"
+          },
+          "textType": {
+            "type": "string",
+            "description": "For type=text only: single-line vs multi-line.",
+            "enum": [
+              "singleLine",
+              "multiLine"
+            ]
+          },
+          "isRequired": {
+            "type": "boolean",
+            "description": "Whether the field is required on the form."
+          },
+          "hint": {
+            "type": "string",
+            "nullable": true,
+            "description": "Helper text shown under the field."
+          },
+          "choices": {
+            "type": "array",
+            "description": "For singleChoice / multipleChoice: the selectable options.",
+            "items": {
+              "$ref": "#/components/schemas/Choice"
+            }
+          },
+          "additionalConfiguration": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "Type-specific config. For singleChoice, {\"displayType\": \"dropdown\"} is typical.",
+            "properties": {
+              "displayType": {
+                "type": "string",
+                "description": "e.g. 'dropdown' for singleChoice."
+              }
+            }
+          },
+          "riderInterfaceVisibility": {
+            "type": "string",
+            "description": "Visibility on the rider interface.",
+            "enum": [
+              "edit",
+              "view",
+              "hidden"
+            ]
+          },
+          "driverInterfaceVisibility": {
+            "type": "string",
+            "description": "Visibility on the driver interface.",
+            "enum": [
+              "edit",
+              "view",
+              "hidden"
+            ]
+          },
+          "order": {
+            "type": "string",
+            "description": "LEXORANK ordering key (string). CRITICAL: must NOT end in the character 'a' - the API rejects with IntegrationError 'Invalid order supplied'. Use trailing chars b-z. Shorter prefixes sort before longer ('b' < 'bb' < 'c'), so two-char keys slot fields under single-letter section dividers."
+          }
+        }
+      },
+      "CustomSchemaFieldUpdate": {
+        "type": "object",
+        "additionalProperties": true,
+        "description": "Partial update. key and type are immutable. Set status='archived' to retire a field.",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "archived"
+            ]
+          },
+          "label": {
+            "type": "string"
+          },
+          "isRequired": {
+            "type": "boolean"
+          },
+          "hint": {
+            "type": "string",
+            "nullable": true
+          },
+          "choices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Choice"
+            }
+          },
+          "additionalConfiguration": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "riderInterfaceVisibility": {
+            "type": "string",
+            "enum": [
+              "edit",
+              "view",
+              "hidden"
+            ]
+          },
+          "driverInterfaceVisibility": {
+            "type": "string",
+            "enum": [
+              "edit",
+              "view",
+              "hidden"
+            ]
+          },
+          "order": {
+            "type": "string",
+            "description": "LEXORANK key; must NOT end in 'a'."
+          }
+        }
+      },
+      "CustomSchemaField": {
+        "type": "object",
+        "additionalProperties": true,
+        "description": "Shape returned by GET/POST (verified). Permissive - extra fields pass through.",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "fieldGroupId": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "archived"
+            ]
+          },
+          "key": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "type": {
+            "$ref": "#/components/schemas/FieldType"
+          },
+          "isRequired": {
+            "type": "boolean"
+          },
+          "hint": {
+            "type": "string",
+            "nullable": true
+          },
+          "choices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Choice"
+            }
+          },
+          "textType": {
+            "type": "string"
+          },
+          "allowMediaUploads": {
+            "type": "boolean"
+          },
+          "order": {
+            "type": "string"
+          },
+          "riderInterfaceVisibility": {
+            "type": "string"
+          },
+          "driverInterfaceVisibility": {
+            "type": "string"
+          },
+          "isSearchable": {
+            "type": "boolean"
+          },
+          "isSensitive": {
+            "type": "boolean"
+          },
+          "isAvailableToRiderInterface": {
+            "type": "boolean"
+          },
+          "isAvailableToDriverInterface": {
+            "type": "boolean"
+          },
+          "additionalConfiguration": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string"
+          }
+        }
+      },
+      "Error": {
+        "type": "object",
+        "additionalProperties": true,
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "metadata": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        },
+        "required": [
+          "name"
+        ]
+      }
+    }
+  }
+}

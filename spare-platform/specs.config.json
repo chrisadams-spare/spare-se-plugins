@@ -65,6 +65,17 @@
       }
     },
     {
+      "name": "custom-schemas",
+      "title": "Custom Schemas - Fields (Engage form fields; create on a form's fieldGroupId)",
+      "enabled": true,
+      "file": "specs/CustomSchemas.oas.json",
+      "note": "Hand-authored slice for POST/GET/PATCH/DELETE /customSchemas/fields. These ARE Engage form fields and are NOT in the public Open.oas.json. No baseUrl pin and no admin auth: behaves like core (per-org spk_ key, honors SPARE_API_BASE_URL).",
+      "source": {
+        "type": "manual",
+        "note": "Not in the public OAS. Endpoints live in an admin/internal OAS in sparelabs/spare (search 'customSchemas'); if a fetchable path is found, switch this to a github source and `npm run fetch-specs custom-schemas`. Until then this file is hand-authored from a verified live-UAT inventory."
+      }
+    },
+    {
       "name": "fixed-route",
       "title": "Fixed Route",
       "enabled": false,
