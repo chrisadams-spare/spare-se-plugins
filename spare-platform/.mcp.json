@@ -1,15 +1,16 @@
 {
-  "spare-platform": {
-    "type": "stdio",
-    "command": "/bin/sh",
-    "args": [
-      "${CLAUDE_PLUGIN_ROOT}/launch.sh"
-    ],
-    "env": {
-      "SPARE_API_KEY": "${SPARE_API_KEY}",
-      "SPARE_API_BASE_URL": "${SPARE_API_BASE_URL:-https://api.uat.sparelabs.com}",
-      "SPARE_MCP_READONLY": "${SPARE_MCP_READONLY:-}",
-      "SPARE_ADMIN_TOKEN": "${SPARE_ADMIN_TOKEN:-}"
+  "mcpServers": {
+    "spare-platform": {
+      "command": "node",
+      "args": [
+        "${CLAUDE_PLUGIN_ROOT}/index.js"
+      ],
+      "env": {
+        "SPARE_API_KEY": "${SPARE_API_KEY:-}",
+        "SPARE_API_BASE_URL": "${SPARE_API_BASE_URL:-https://api.uat.sparelabs.com}",
+        "SPARE_MCP_READONLY": "${SPARE_MCP_READONLY:-}",
+        "SPARE_ADMIN_TOKEN": "${SPARE_ADMIN_TOKEN:-}"
+      }
     }
   }
 }

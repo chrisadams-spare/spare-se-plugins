@@ -155,7 +155,7 @@ async function main() {
   );
 
   const server = new Server(
-    { name: "spare-platform", version: "1.10.1" },
+    { name: "spare-platform", version: "1.11.0" },
     {
       capabilities: { tools: {} },
       instructions: [
