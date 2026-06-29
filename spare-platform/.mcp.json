@@ -1,9 +1,9 @@
 {
   "spare-platform": {
     "type": "stdio",
-    "command": "node",
+    "command": "/bin/sh",
     "args": [
-      "${CLAUDE_PLUGIN_ROOT}/index.js"
+      "${CLAUDE_PLUGIN_ROOT}/launch.sh"
     ],
     "env": {
       "SPARE_API_KEY": "${SPARE_API_KEY}",
