@@ -10,12 +10,12 @@ Key design elements:
   - Cover page: dark blue background, SPARE wordmark + agency name in gold, KPI achievement
     boxes (TARGET gray / ACHIEVED green), stat boxes, exclusive partnership callout
   - Interior header bar: 3-part layout (SPARE x AGENCY | doc title | Confidential | Date)
-  - Section headings: "Section N — Title" in dark steel blue, thin rule below
+  - Section headings: "Section N — Title" in dark purple, thin rule below
   - Sub-headings: teal-blue, smaller bold
-  - Tables: steel blue header row, white data rows, thin gray borders, italic caption
-  - Callout boxes: light blue-gray bg (#F3E8FF) with left steel blue border
+  - Tables: purple header row, white data rows, thin gray borders, italic caption
+  - Callout boxes: light blue-gray bg (#F3E8FF) with left purple border
   - Math walkthrough: light green bg (#EDE9FE) with left green border
-  - KPI stat rows: bordered boxes, large steel blue numbers, gray labels, green/italic sub-text
+  - KPI stat rows: bordered boxes, large purple numbers, gray labels, green/italic sub-text
   - Footer: thin rule, "spare.com | Intelligent Transit Operations" left, "Page N of N" right
   - Body text: dark gray #333, Helvetica, justified appearance, professional spacing
   - Positive deltas: green text (#7C3AED)
@@ -120,7 +120,7 @@ FONT_ITALIC   = _BRAND_FONTS["italic"]
 # See spare-brand-guide.md for the canonical color usage table.
 # =============================================================================
 
-# Primary palette (steel blue / navy family — the dominant HART color)
+# Primary palette (Spare purple / deep navy family — per spare-brand-guide.md)
 SPARE_BLUE_DARK = HexColor('#4A154B')        # Header bar bg, table headers, section headings
 SPARE_BLUE_MEDIUM = HexColor('#6B2D6B')       # Sub-headings, accent elements
 SPARE_NAVY = HexColor('#1A1A2E')              # Cover page background, deepest navy
@@ -924,7 +924,7 @@ def section_heading(text, level=1, section_num=None):
 
 
 def section_divider():
-    """Thin steel blue horizontal rule below section headings (HART style)."""
+    """Thin purple horizontal rule below section headings (HART style)."""
     return HRFlowable(
         width="100%", thickness=1.5, color=SPARE_BLUE_DARK,
         spaceBefore=2, spaceAfter=12
@@ -963,7 +963,7 @@ def bullet_list(items):
 
 
 # =============================================================================
-# DATA TABLES — HART-style: steel blue header, clean white rows, gray borders
+# DATA TABLES — HART-style: purple header, clean white rows, gray borders
 # =============================================================================
 
 def build_data_table(headers, rows, col_widths=None, caption=None,
@@ -973,7 +973,7 @@ def build_data_table(headers, rows, col_widths=None, caption=None,
     Build a HART-style data table.
 
     Visual specs (from HART report):
-    - Steel blue header row with white bold text, center-aligned
+    - Purple header row with white bold text, center-aligned
     - Clean white data rows (no alternating shading)
     - Thin gray borders (#D0D5DD)
     - First column: left-aligned, bold labels
@@ -1183,7 +1183,7 @@ def build_callout_box(title, body_content, box_type="insight"):
     Build a HART-style callout/insight box.
 
     HART uses two callout styles:
-    - "insight" (default): Light blue-gray bg (#F3E8FF) with steel blue left border
+    - "insight" (default): Light blue-gray bg (#F3E8FF) with purple left border
       Used for: "Required Operational Changes:", "The Opportunity:", "The result:",
       "Demand Pattern Context:"
     - "math": Light green bg (#EDE9FE) with green left border
@@ -1283,7 +1283,7 @@ def build_kpi_row(kpi_items, box_width=None):
     """
     Build a row of KPI stat boxes (HART Executive Summary / ROI Summary style).
 
-    HART style: bordered boxes with large steel blue numbers, gray labels below,
+    HART style: bordered boxes with large purple numbers, gray labels below,
     and optional green/italic sub-text for context (e.g., "+25-65% above current 1.39").
 
     Args:

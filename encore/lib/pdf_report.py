@@ -37,9 +37,9 @@ from __future__ import annotations
 def render_report(*args, **kwargs):
     """DEPRECATED. Raises a clear error pointing to se-analysis-report."""
     raise RuntimeError(
-        "encore.lib.pdf_report.render_report is deprecated. The "
-        "download-report skill now hands off to se-analysis-report "
-        "(Chris Adams' canonical skill) for all PDF rendering. Invoke "
+        "encore.lib.pdf_report.render_report is deprecated. All PDF "
+        "rendering goes through se-analysis-report "
+        "(Chris Adams' canonical skill). Invoke "
         "the se-analysis-report skill instead, or import the building "
         "blocks from the bundled report_template.py directly."
     )

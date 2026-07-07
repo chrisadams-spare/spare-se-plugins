@@ -1,71 +1,15 @@
 ---
 name: edit-simulation
-description: Modify an existing Spare simulation. Use when the SE says "edit sim", "change my simulation", "update the sim config", "tweak the demo settings", "increase fleet size on sim X", or similar. Pulls the current simulation by ID, applies the SE's described changes (NL or structured), validates, and PUTs the full updated object back. Handles both top-level field changes (status, enabledUntil, simulationType) and nested service/fleet adjustments.
+description: Modify an existing Spare simulation — status, expiry window, sim type, fleet or service configuration, trip volumes, distributions. Pulls the current simulation by ID, applies the SE's described changes (natural language or structured), validates, and PUTs the full updated object back with a freshness guard against concurrent edits. Handles both top-level field changes and nested service/fleet adjustments.
 ---
 
 # Edit Simulation
 
-Modify an existing simulation in place. The simcity API uses PUT semantics (full-object replacement, not PATCH), so the skill always reads the current sim, applies the SE's changes to the in-memory object, validates, then writes the whole thing back.
+Modify an existing simulation in place. The simcity API uses PUT semantics (full-object replacement, not PATCH), so the skill always reads the current sim, applies the SE's changes to the in-memory object, validates, then writes the whole thing back. The client re-GETs the simulation immediately before the PUT and compares `updatedAt` against the copy the edits were computed from — on mismatch it aborts with a "simulation changed since read — re-read and re-apply" error instead of clobbering a concurrent edit.
 
-## Step 0 — Ensure auth (transparent precondition)
+## Step 0 — Auth check
 
-Before doing anything else: check whether the plugin has the tokens it needs
-to talk to Spare. If they're missing or expired, run the auth flow **inline,
-without asking the user to invoke it explicitly**. The user said *"do this
-thing"* — they didn't say *"first authenticate, then do this thing."* Auth is
-infrastructure, not a step the user needs to think about.
-
-Concretely:
-
-```python
-import sys
-sys.path.insert(0, '<plugin_root>/lib')
-from token_provider import default_provider, TokenProviderError
-
-provider = default_provider()
-
-# Probe — does a quick token lookup work, or do we need to acquire?
-try:
-    provider.get_superadmin_token()
-    # If you already know the target org, also probe its user token:
-    # provider.get_user_token(target_org_id)
-    needs_auth = False
-except TokenProviderError:
-    needs_auth = True
-
-if needs_auth:
-    # Trigger the auth flow inline. Read skills/auth/SKILL.md.
-    #
-    # The default path is paste-from-devtools — works deterministically
-    # in any environment (terminal, Cowork, CI). Tell the user how to
-    # grab their bearer token(s) from platform.sparelabs.com DevTools
-    # (Network tab > any /v1/ request > Authorization header), use
-    # AskUserQuestion to collect the paste, then call:
-    #
-    #   from token_store import ingest_paste
-    #   ingest_paste(blob)
-    #
-    # The parser finds JWT-shaped strings in the paste, decodes each,
-    # classifies as superAdmin or user-by-org, persists to ~/.showtime
-    # /tokens.json (chmod 0600). Subsequent runs read from there.
-    #
-    # Don't lead with the bookmarklet flow or Claude-in-Chrome — those
-    # are alternatives documented in skills/auth/SKILL.md, not the
-    # default.
-    pass
-```
-
-The skill should communicate to the user what's happening but **not require
-them to type a separate command**. Something like:
-
-> "I need to auth with Spare first — opening your browser to capture the
->  session tokens. This takes about 30 seconds."
-
-Then run the flow, then continue with whatever the user actually asked for.
-
-If the user explicitly invoked `auth` as their top-level intent, that's the
-re-acquire path — drop any cached tokens first, then run the flow.
-
+Check for cached tokens before making API calls: `default_provider()` reads env vars, the OS keychain, and `~/.showtime/tokens.json`, treating expired tokens as missing. If it raises `TokenProviderError`, direct the user to the showtime `auth` skill's paste-from-devtools flow, then continue. On a 401 mid-flow, the client invalidates the affected token automatically — re-prompt via the same paste flow.
 
 ## When to invoke
 
@@ -84,7 +28,7 @@ re-acquire path — drop any cached tokens first, then run the flow.
 4. Applies the changes to the in-memory simulation object.
 5. Validates the updated object (`sim_config_schema.validate_or_raise`).
 6. Shows a diff to the SE for confirmation.
-7. PUTs the whole object back via `client.update_simulation(id, sim)`.
+7. PUTs the whole object back via `client.update_simulation(id, sim, expected_updated_at=...)` — the freshness guard aborts if the sim changed on the server since step 2.
 8. Confirms success and reports the new `updatedAt`.
 
 ## Implementation
@@ -93,7 +37,7 @@ re-acquire path — drop any cached tokens first, then run the flow.
 import sys, copy
 sys.path.insert(0, '<plugin_root>/lib')
 from token_provider import default_provider
-from simcity_client import SimcityClient
+from simcity_client import SimcityClient, StaleSimulationError
 from sim_config_schema import validate_or_raise
 
 client = SimcityClient(default_provider())
@@ -111,10 +55,15 @@ validate_or_raise(sim)
 # Show diff (use difflib.unified_diff on json.dumps with sort_keys=True)
 show_diff(original, sim)
 
-# Confirm with SE, then PUT
+# Confirm with SE, then PUT (freshness-guarded against concurrent edits)
 if confirmed:
-    updated = client.update_simulation(simulation_id, sim)
-    print(f"Updated. New updatedAt: {updated['updatedAt']}")
+    try:
+        updated = client.update_simulation(
+            simulation_id, sim, expected_updated_at=original.get("updatedAt")
+        )
+        print(f"Updated. New updatedAt: {updated['updatedAt']}")
+    except StaleSimulationError:
+        print("Simulation changed since read — re-reading; re-apply the edits and confirm again.")
 ```
 
 ## NL-driven edits

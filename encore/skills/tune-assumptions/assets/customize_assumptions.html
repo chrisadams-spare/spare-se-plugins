@@ -499,6 +499,14 @@ canvas { max-height: 280px; }
 </header>
 <div class="subtitle-bar">Multi-scenario ROI tuner — sliders update all three scenarios live  ·  Generate the branded PDF when you're ready</div>
 
+<!-- ==================== Profile pre-fill injection point ====================
+     Before creating this artifact, the skill replaces the {} body of the
+     script tag below with the prospect's profile JSON (agency / operational /
+     strategic / assumptions incl. lever_overrides). Leave it as {} to fall
+     back to the built-in generic defaults. Parsed once at init by
+     applyProfileData(). -->
+<script id="profile-data" type="application/json">{}</script>
+
 <!-- ============================ v0.13 Severity banner ============================ -->
 <div class="severity-banner" id="severity-banner" hidden>
   <div class="sev-counts">
@@ -521,15 +529,15 @@ canvas { max-height: 280px; }
   <div class="input-grid four">
     <div class="field">
       <label>Agency Name</label>
-      <input type="text" id="i_name" value="Hillsborough Area Regional Transit" placeholder="e.g. CapMetro">
+      <input type="text" id="i_name" value="" placeholder="e.g. CapMetro">
     </div>
     <div class="field">
       <label>Short Name</label>
-      <input type="text" id="i_short" value="HART" placeholder="e.g. CapMetro">
+      <input type="text" id="i_short" value="" placeholder="e.g. CapMetro">
     </div>
     <div class="field">
       <label>NTD ID</label>
-      <input type="text" id="i_ntd" value="40041" placeholder="e.g. 6056">
+      <input type="text" id="i_ntd" value="" placeholder="e.g. 6056">
     </div>
     <div class="field">
       <label>Service Types</label>
@@ -544,15 +552,15 @@ canvas { max-height: 280px; }
   <div class="input-grid four" style="margin-top:12px;">
     <div class="field">
       <label>City</label>
-      <input type="text" id="i_city" value="Tampa" placeholder="e.g. Austin">
+      <input type="text" id="i_city" value="" placeholder="e.g. Austin">
     </div>
     <div class="field">
       <label>State</label>
-      <input type="text" id="i_state" value="FL" placeholder="e.g. TX">
+      <input type="text" id="i_state" value="" placeholder="e.g. TX">
     </div>
     <div class="field">
       <label>Competitor / Incumbent</label>
-      <input type="text" id="i_competitor" value="Trapeze" placeholder="e.g. Routematch">
+      <input type="text" id="i_competitor" value="" placeholder="e.g. Routematch">
     </div>
     <div class="field">
       <label>Doc Title</label>
@@ -1116,6 +1124,64 @@ function applyPreset(p, activeId) {
   el.addEventListener("change", recalc);
 });
 
+// =============================================================================
+// Profile pre-fill — reads the #profile-data injection block (see top of body)
+// and applies it over the generic defaults. Invalid/empty JSON -> defaults.
+// =============================================================================
+
+function applyProfileData() {
+  const tag = document.getElementById("profile-data");
+  if (!tag) return;
+  let prof = null;
+  try { prof = JSON.parse(tag.textContent || "{}"); }
+  catch (e) { console.warn("profile-data block is not valid JSON; using defaults:", e); return; }
+  if (!prof || typeof prof !== "object" || Object.keys(prof).length === 0) return;
+
+  const a = prof.agency || {}, o = prof.operational || {},
+        s = prof.strategic || {}, asm = prof.assumptions || {};
+  const set = (id, v) => {
+    if (v === undefined || v === null || v === "") return;
+    const el = document.getElementById(id);
+    if (el) el.value = v;
+  };
+  set("i_name", a.name);
+  set("i_short", a.short_name || (a.name ? String(a.name).split(/\s+/)[0] : null));
+  set("i_ntd", a.ntd_id);
+  set("i_city", a.city);
+  set("i_state", a.state);
+  set("i_competitor", s.competitor);
+  set("i_doctitle", prof.doc_title);
+  if (Array.isArray(a.service_types) && a.service_types.length) {
+    const want = a.service_types.slice().sort().join(",");
+    const sel = document.getElementById("i_service");
+    for (const opt of sel.options) {
+      if (opt.value.split(",").sort().join(",") === want) { sel.value = opt.value; break; }
+    }
+  }
+  set("i_ridership", o.annual_ridership);
+  set("i_vh", o.annual_vehicle_hours);
+  set("i_calls", o.annual_call_volume);
+  set("i_current_otp", o.current_otp_pct);
+  set("cost_vh", asm.cost_per_vehicle_hour ?? o.cost_per_vehicle_hour);
+  set("cost_call", asm.cost_per_call ?? o.cost_per_call);
+  set("otp_window", asm.otp_window_minutes);
+  if (typeof asm.penalize_early_arrivals === "boolean") {
+    document.getElementById("penalize_early").checked = asm.penalize_early_arrivals;
+  }
+  // Per-lever overrides: { lever: { key: {conservative, midpoint, optimistic} | scalar } }
+  const lo = asm.lever_overrides || {};
+  for (const [lever, keys] of Object.entries(lo)) {
+    for (const [key, vals] of Object.entries(keys || {})) {
+      for (const sc of ["conservative", "midpoint", "optimistic"]) {
+        if (!state.scenarios[sc] || !state.scenarios[sc][lever]) continue;
+        const v = (vals && typeof vals === "object") ? vals[sc] : vals;
+        if (v !== undefined && v !== null) state.scenarios[sc][lever][key] = v;
+      }
+    }
+  }
+}
+
+applyProfileData();
 buildLeverRows();
 recalc();
 

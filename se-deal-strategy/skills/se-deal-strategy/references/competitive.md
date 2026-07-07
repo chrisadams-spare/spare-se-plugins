@@ -1,5 +1,7 @@
 # Competitive Intelligence — SE Reference
 
+> **Snapshot from early 2026 — verify anything time-sensitive (dates, go-lives, personnel) before citing to a customer.**
+
 ## Table of Contents
 1. Trapeze (Primary Incumbent)
 2. RideCo

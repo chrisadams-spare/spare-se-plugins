@@ -1,9 +1,10 @@
-// Bookmarklet source — v0.3 (multi-token capture).
+// Bookmarklet source — v0.4 (multi-token capture, per-run handshake secret).
 //
 // The auth_setup.html template inlines a minified version of this with
-// {{PORT}} replaced at runtime. Keep this file as the readable reference.
+// {{PORT}} and {{SECRET}} replaced at runtime. Keep this file as the
+// readable reference.
 //
-// Why v0.3 exists:
+// Why multi-token capture exists:
 //
 //   The Spare SPA uses two different session tokens simultaneously:
 //
@@ -21,26 +22,30 @@
 //   for everything — which produced 403s on org-scoped reads when the
 //   captured token was superAdmin-typed (or vice versa).
 //
-// v0.3 strategy:
+// Strategy:
 //
 //   1. Hook fetch + XHR.setRequestHeader to see all outbound Authorization
-//      headers (same as v0.2)
+//      headers
 //   2. For each captured Bearer header, decode the JWT payload to read
 //      `type` and `organizationId`
 //   3. POST a structured JSON body to localhost: {token, type, organizationId, expires}
+//      at /auth/<SECRET> — the per-run secret embedded in the bookmarklet URL
 //   4. Keep capturing across the 60-second window — the SPA fires both
 //      token types within seconds of each other under normal use
 //   5. The plugin's auth_bridge collects them into a structured dict
 //
 // Safety:
 //   - Captures only Authorization Bearer values matching strict JWT regex
-//   - Posts only to 127.0.0.1
+//   - Posts only to 127.0.0.1, and only with this run's one-time secret;
+//     the bridge rejects POSTs to any other path and only allows the
+//     platform.sparelabs.com origin (no wildcard CORS)
 //   - JWT decode is purely local (atob), nothing transmitted to remote
 //   - Originals restored after timeout
 //   - One-time use per click; close tab if not in use
 
 (() => {
   const PORT = 0; // {{PORT}} replaced at runtime by auth_bridge
+  const SECRET = ""; // {{SECRET}} replaced at runtime by auth_bridge — one-time handshake secret
 
   const seen = new Set();   // tokens we've already POSTed
   let captureCount = 0;
@@ -76,7 +81,7 @@
 
     captureCount += 1;
 
-    fetch("http://127.0.0.1:" + PORT + "/auth", {
+    fetch("http://127.0.0.1:" + PORT + "/auth/" + SECRET, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({

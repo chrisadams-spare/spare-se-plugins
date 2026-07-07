@@ -15,6 +15,8 @@ Usage:
         --year        "<optional year override>" \
         --output      <path to append precedents.jsonl>
 
+    python parse_matrix.py --version   # print the parser version and exit
+
 If agency and year are omitted they are inferred from the source
 filename.
 
@@ -33,6 +35,15 @@ import re
 import sys
 from dataclasses import dataclass
 from pathlib import Path
+
+
+# Single source of truth for the parser version. The write_state.py script
+# stamps this into state.json, and the fill-rfp-matrix skill compares the
+# stamped value against `parse_matrix.py --version` to decide whether the
+# cache must be rebuilt. Bump this string whenever the filtering or schema
+# detection logic below changes; that forces every SE's cache to rebuild
+# cleanly on the next fill without requiring them to manually delete anything.
+PARSER_VERSION = "1.4.0"
 
 
 REQUIREMENT_HEADER_PATTERNS = [
@@ -60,11 +71,21 @@ COMMENT_HEADER_PATTERNS = [
     "response",
 ]
 
+# Comment patterns specific enough that a header matching one of them is a
+# comment column, never a verdict column. Used to break ties when a single
+# header (e.g. a lone "Spare Response" column) matches both the verdict and
+# comment pattern lists via the generic "response" substring.
+_SPECIFIC_COMMENT_PATTERNS = [
+    "bidder details to support response",
+    "spare comments",
+    "spare response",
+]
+
 # Columns whose headers contain any of these substrings are internal scratch
 # columns (Checkmate's own "Internal Confidence" and "Internal Reasoning /
 # Sources (strip before submit)" columns, SE working notes, etc.) and must
-# never be indexed as precedent answer content. Added in v1.3.6 after observing
-# internal-note text leaking from the corpus into customer-facing drafts.
+# never be indexed as precedent answer content, after internal-note text was
+# observed leaking from the corpus into customer-facing drafts.
 INTERNAL_COLUMN_PATTERNS = [
     "internal confidence",
     "internal reasoning",
@@ -101,19 +122,36 @@ INTERNAL_CONTENT_MARKERS = [
     r"\bmight have complexity\b",
     r"\bnot likely to have\b",
     r"\brequires decision on pursuit\b",
-    # Obvious typos catching scratch-note drift (the specific misspelling
-    # observed in a live v1.3.1 run)
+    # Obvious typos catching scratch-note drift (a specific misspelling
+    # observed in a live run)
     r"\busse\b",
 ]
 INTERNAL_CONTENT_RE = re.compile("|".join(INTERNAL_CONTENT_MARKERS), re.IGNORECASE)
 
-AGENCY_RE = re.compile(
-    r"(BC Transit|Laramie|MTD|Calgary|NFTA|TCAT|SolTrans|Valley Transit|"
-    r"HOLON|GRT|PDRTA|Snyderville|Gulf Coast|GCTD|StarTran|Winnipeg|Oakville|"
-    r"Hamilton Street Railway|RTC Washoe|People's Transit|Citibus|Duluth|"
-    r"MobilityPLUS|CBRM|Champaign[- ]?Urbana)",
-    re.IGNORECASE,
-)
+# Agency names used to infer the agency from a Drive filename live in
+# agency_names.txt next to this script (one regex alternative per line).
+# MAINTAINERS: when a new agency's RFP lands in Spare General, append its
+# name to agency_names.txt; do not edit the regex here.
+_AGENCY_NAMES_FILE = Path(__file__).resolve().parent / "agency_names.txt"
+
+
+def _load_agency_pattern() -> str:
+    try:
+        lines = _AGENCY_NAMES_FILE.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        print(
+            f"warning: agency name list not found at {_AGENCY_NAMES_FILE}; "
+            "agency inference from filenames is disabled",
+            file=sys.stderr,
+        )
+        return r"(?!x)x"  # never matches
+    entries = [ln.strip() for ln in lines if ln.strip() and not ln.strip().startswith("#")]
+    if not entries:
+        return r"(?!x)x"
+    return "(" + "|".join(entries) + ")"
+
+
+AGENCY_RE = re.compile(_load_agency_pattern(), re.IGNORECASE)
 YEAR_RE = re.compile(r"(20\d{2})")
 
 
@@ -139,10 +177,12 @@ def _is_internal_column(header: str) -> bool:
     return any(pat in t for pat in INTERNAL_COLUMN_PATTERNS)
 
 
-def _find_header_col(row_values, patterns):
+def _find_header_col(row_values, patterns, exclude=frozenset()):
     """Return the earliest column index whose header matches `patterns` AND is
-    NOT an internal / strip-before-submit column."""
+    NOT an internal / strip-before-submit column AND is not in `exclude`."""
     for idx, val in enumerate(row_values):
+        if idx in exclude:
+            continue
         t = _norm(val)
         if not t:
             continue
@@ -157,13 +197,56 @@ def _find_header_col(row_values, patterns):
     return None
 
 
+def _find_header_col_by_pattern(row_values, patterns, exclude=frozenset()):
+    """Pattern-priority variant of _find_header_col: earlier (more specific)
+    patterns win over column order. Used for the comment column, whose most
+    specific headers ("Bidder Details to Support Response", "Spare Response")
+    must beat the generic trailing "response" pattern."""
+    for pat in patterns:
+        for idx, val in enumerate(row_values):
+            if idx in exclude:
+                continue
+            t = _norm(val)
+            if not t:
+                continue
+            if _is_internal_column(val):
+                continue
+            if pat in t:
+                return idx
+    return None
+
+
 def _detect_schema(rows):
     for i, row in enumerate(rows[:30]):
         req_col = _find_header_col(row, REQUIREMENT_HEADER_PATTERNS)
         if req_col is None:
             continue
-        verdict_col = _find_header_col(row, VERDICT_HEADER_PATTERNS)
-        comment_col = _find_header_col(row, COMMENT_HEADER_PATTERNS)
+        verdict_col = _find_header_col(
+            row, VERDICT_HEADER_PATTERNS, exclude={req_col}
+        )
+        comment_col = _find_header_col_by_pattern(
+            row, COMMENT_HEADER_PATTERNS, exclude={req_col}
+        )
+        if verdict_col is not None and verdict_col == comment_col:
+            # One column matched both pattern sets ("response" appears in both
+            # lists, so a lone "Bidder Response" or "Spare Response" header
+            # matches both). Detection must be mutually exclusive: a column is
+            # either the verdict or the comment, never both. Decide by
+            # specificity, then re-search the other role excluding the column.
+            # Sheets with separate verdict and comment columns never hit this
+            # branch, so their behavior is unchanged.
+            if any(pat in _norm(row[verdict_col]) for pat in _SPECIFIC_COMMENT_PATTERNS):
+                # Specific comment header (e.g. "Spare Response"): keep it as
+                # the comment column; find the verdict elsewhere, if any.
+                verdict_col = _find_header_col(
+                    row, VERDICT_HEADER_PATTERNS, exclude={req_col, comment_col}
+                )
+            else:
+                # Generic verdict-style header (e.g. "Bidder Response" alone):
+                # keep it as the verdict column; find the comment elsewhere.
+                comment_col = _find_header_col_by_pattern(
+                    row, COMMENT_HEADER_PATTERNS, exclude={req_col, verdict_col}
+                )
         return i, req_col, verdict_col, comment_col
     return None
 
@@ -229,7 +312,7 @@ def extract_rows(path: Path):
             # Skip rows whose comment is clearly SE scratch-note text. These
             # are draft / working matrices where internal notes ended up in
             # the comment column instead of a polished customer answer. See
-            # v1.3.5 Rule 26 for the failure mode and INTERNAL_CONTENT_MARKERS
+            # Rule 26 for the failure mode and INTERNAL_CONTENT_MARKERS
             # above for the scan patterns.
             if comment and INTERNAL_CONTENT_RE.search(comment):
                 continue
@@ -257,6 +340,7 @@ def infer_year(file_name: str) -> int | None:
 
 def main() -> int:
     p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--version", action="version", version=PARSER_VERSION)
     p.add_argument("--input", type=Path, required=True)
     p.add_argument("--source-file", required=True)
     p.add_argument("--source-id", required=True)

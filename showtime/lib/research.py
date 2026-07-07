@@ -68,9 +68,11 @@ def fetch_gtfs_feed_metadata(feed_url: str) -> Dict[str, Any]:
         }
 
     v0.2: implement by streaming the .zip and reading feed_info.txt + counting
-    rows in routes.txt / stops.txt / shapes.txt.
+    rows in routes.txt / stops.txt / shapes.txt. For now, derive zones from
+    GTFS via the create-simulation skill's research workflow and
+    org_client.create_zone().
     """
-    raise NotImplementedError("Wire in v0.2; for now use the existing spare:import-gtfs-zones skill")
+    raise NotImplementedError("Wire in v0.2")
 
 
 def estimate_fleet_size(population: int, modes: List[str]) -> int:

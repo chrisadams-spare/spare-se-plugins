@@ -38,7 +38,7 @@ Create these via `org_client.create_fleet()`, `org_client.create_service()`, org
 
 3. **Demographic context** — for the demo to feel plausible, match service density to population. Use:
    - U.S. Census ACS / Canadian StatsCan for population
-   - The bundled `county_demographic_projections_ssp2.csv` from the se-roi-report skill (3,221 U.S. counties)
+   - The bundled `county_demographic_projections_ssp2.csv` from encore's se-analysis-report skill (3,221 U.S. counties)
    - Ballpark: 10K population → 2-4 vehicles, 25K → 8-12, 100K → 30-50
 
 4. **Sister-agency comparison** — if the target is small or obscure, find a similar-sized agency that's better-documented and use it as a template, with the SE's confirmation.
@@ -104,4 +104,4 @@ Show this to the SE before doing anything. Get explicit confirmation per section
 
 ## Implementation hooks
 
-The web-research and GTFS-parsing logic lives in `lib/research.py` (TODO for v0.2). For v0.1, the skill itself coordinates the research steps using its own search/fetch tools and the existing `org_client.create_zone()` skill for the actual zone import.
+The web-research and GTFS-parsing logic lives in `lib/research.py` (TODO for v0.2). For v0.1, the skill itself coordinates the research steps using its own search/fetch tools and `org_client.create_zone()` for the actual zone import.

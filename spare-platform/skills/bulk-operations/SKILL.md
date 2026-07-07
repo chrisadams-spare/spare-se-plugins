@@ -44,7 +44,9 @@ endpoint_bulkByQuery
   body:              { ... }              // optional shared mutation body (e.g. cancel reason)
 ```
 
-It **defaults to dry-run**: returns `matched`, a `sample`, and changes nothing. Re-run with `confirm: true` to apply. Org-scoping (`__organizationId`) carries through to the mutation automatically.
+It **defaults to dry-run**: returns `matched`, a `sample`, and changes nothing. Re-run with `confirm: true` to apply. If the scan hit `maxRecords` (`truncated: true`), the server refuses `confirm:true` until you either raise `maxRecords` or pass `confirmTruncated: true` acknowledging a partial match set. Org-scoping (`__organizationId`) carries through to the mutation automatically. `endpoint_batchCall` supports `dryRun: true` to preview the first 3 expanded requests + total count without executing.
+
+**Confirmation gate for destructive runs:** before any `confirm:true` run that deletes, cancels, or archives, use the **AskUserQuestion tool** as an explicit gate — state the matched/total count, the operation, and the target org (name + id) in the question, and proceed only on an affirmative answer. Always dry-run first; the dry-run numbers are what you put in the question.
 
 ## Workflow
 

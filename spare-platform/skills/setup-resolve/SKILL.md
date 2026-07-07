@@ -16,12 +16,10 @@ Resolve runs on the same Engage case infrastructure as eligibility, with `produc
 2. Case statuses - `POST-engage-case-statuses` per case type (e.g. New, Under Investigation, Awaiting Response, Resolved, Closed). Each needs `caseTypeId`, `label`, `key`, `order` ("a","b",...), `theme`, `stage` (`inProgress` or `done`).
 3. Intake forms - `POST-engage-forms` (complaint intake fields: source, category, description, ADA / Title VI flags) and attach via `POST-engage-case-forms`.
 4. Filled cases - `POST-engage-cases` across statuses and intake sources (web, phone, AI Voice, QR/outside form). Include SLA-style deadlines and ADA/Title VI/NTD categorization in form data. Attach tags (`POST-engage-case-tags`) and link to a rider and a past request (`POST-engage-caseObjectLinks`) - the linked request is THE Resolve differentiator, so make sure at least one case links to a real request.
-5. (Optional) RBAC / contractor access and a known-good demo case (the playbook references COM-14 in Spare Platform Demo) for a clean open-the-case moment.
+5. (Optional) RBAC / contractor access and a known-good demo case for a clean open-the-case moment (see `references/org-conventions.md` for the snapshot example).
 
 ## After
-Report counts (case types w/ prefixes, statuses, forms, cases by status/source, linked requests) with ids. Auto-execute in UAT test orgs; never prod, never destructive.
+Verify by re-GETting, not by self-reporting: re-run the LIST ops and compare actual counts (case types w/ prefixes, statuses, forms, cases by status/source, linked requests) against the intended plan — optionally via a subagent — then report with ids. Auto-execute in UAT test orgs; never prod, never destructive.
 
-
-## Spreading cases across statuses + cleanup (from real runs)
-- New cases land in the case type's DEFAULT status on creation (you cannot set the status in the create body). To spread filled cases realistically across the pipeline, after creating each case call `PATCH-engage-case` (`/engage/cases/{id}`) with `{ "statusId": "<target status id>" }`. Capture the status ids you created and distribute cases across them (some New/Received, some In Review, some Approved/Resolved).
-- Cleanup is archive, not delete: hard delete (`DELETE-engage-case`) requires the `DELETE_ANY_CASE` permission, which org keys usually lack (403). To tear down a demo non-destructively, `PATCH-engage-case` with `{ "isArchived": true }` per case, and `PATCH-engage-caseType` with `{ "status": "archived" }` to retire the demo case type (its statuses retire with it). Never rely on hard delete.
+## Spreading cases across statuses + cleanup
+See `engage-eligibility` → "Spreading cases across statuses + cleanup (from real runs)" for the PATCH-status spread pattern and the archive-not-delete teardown.

@@ -18,9 +18,9 @@ If the prospect confirmed numbers that differ from what NTD reported (or what yo
 
 1. **`lib/scenarios.py`**, if a deployment delivered numbers that systematically beat (or fell short of) one scenario's lever assumptions. The Conservative / Midpoint / Optimistic presets only stay calibrated if the team feeds back actual results.
 2. **`lib/roi_engine.py`**, if a lever's formula needs a correction (new ramp factor, new cost structure, mode-specific behavior). Validate against the DS-tool reference responses in `tests/` before merging; the engine matches DS to the cent and that property must not regress.
-3. **`lib/data/ntd_agencies.csv`**, if a Canadian / non-NTD-reporting agency you worked with isn't in the bundled fallback. The live FTA fetch covers US agencies; the bundled snapshot is the only path for everyone else.
-4. **`lib/pdf_report.py`**, if the prospect-facing review surfaced a layout issue (a section that confuses readers, a metric that's missing). The HART report is the canonical visual reference; keep the local renderer aligned.
-5. **`skills/agency-intake/SKILL.md`**, if the intake flow surfaced a question worth asking by default (e.g., new strategic priority that comes up in every paratransit deal).
+3. **`lib/data/ntd_agencies.csv`**, if a Canadian / non-NTD-reporting agency you worked with isn't in the bundled fallback. The live FTA fetch covers US agencies; the bundled snapshot is the only path for everyone else. Note the snapshot's data year when refreshing rows.
+4. **`skills/se-analysis-report/assets/report-template/report_template.py`**, if the prospect-facing review surfaced a layout issue (a section that confuses readers, a metric that's missing). The HART report is the canonical structural reference; keep the renderer aligned.
+5. **`skills/start-roi/references/intake.md`**, if the intake flow surfaced a question worth asking by default (e.g., new strategic priority that comes up in every paratransit deal).
 
 ## How to contribute
 
@@ -28,7 +28,7 @@ This plugin is checked into [oskardunklee-spare/spare-se-plugins](https://github
 
 1. Branch off `main`
 2. Make the update in the relevant skill, library file, or reference data
-3. Run the smoke test: `python scripts/smoke_test.py` should produce a PDF without errors against the bundled CSV
+3. Run the golden-master tests: `python3 tests/golden_master.py` should render all archetypal profiles without errors
 4. Bump the version in `.claude-plugin/plugin.json` per semver
 5. Open a PR; SE team lead reviews and merges
 
@@ -38,7 +38,7 @@ If you're not sure whether a learning belongs in the plugin, err on the side of 
 
 - **Customer-identifying data without permission**. The bundled `ntd_agencies.csv` ships publicly with the plugin. Do not add internal projections, contract values, or anything a prospect or competitor would object to seeing.
 - **Speculative lever assumptions**. Only adjust scenario presets when a real deployment produced numbers that justify the change. Cite the source (deal name, results dashboard link) in a code comment when you do.
-- **Deal-specific narrative content in the PDF renderer**. The renderer should stay agency-agnostic. Per-deal narrative belongs in the YAML profile's `strategic` block, not in `pdf_report.py`.
+- **Deal-specific narrative content in the PDF renderer**. The renderer should stay agency-agnostic. Per-deal narrative belongs in the YAML profile's `strategic` block, not in the report template.
 
 ## Keeping the plugin honest
 

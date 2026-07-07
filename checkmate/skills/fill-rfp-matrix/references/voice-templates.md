@@ -2,6 +2,8 @@
 
 **Read this first.** These templates are skeletons, not sentences. Every filled-in row must be tailored to the specific requirement text of that row. If two rows in the same section end up with identical or near-identical comments, you did it wrong, the requirement text differs between rows, so the comment should too.
 
+**This file is the single source of truth for Spare's tone principles, opener patterns, and banned phrases.** The `fill-rfp-matrix`, `enforce-spare-voice`, and `review-rfp-draft` skills all reference the lists here rather than carrying their own copies; when a new banned phrase or opener pattern is discovered, add it here and nowhere else.
+
 ## Spare's voice: what it sounds like (read this before drafting)
 
 Answers must read like Spare wrote them. Spare does not sound like a generic enterprise-software vendor. If a draft reads like it could've come from any transit vendor's sales pitch, rewrite.
@@ -9,7 +11,7 @@ Answers must read like Spare wrote them. Spare does not sound like a generic ent
 ### Five tone principles
 
 1. **Active voice, concrete verbs.** Spare *does* things; things don't *get supported by configurable attributes*. Use "tags," "sends," "stores," "syncs," "tracks" — not "supports categorization of," "is reflected in," "exchanges data with." If a sentence can be rewritten with a direct verb, rewrite it.
-2. **Short sentences. One idea per sentence.** Spare's answers don't stack five dependent clauses. If a sentence has three commas and a conjunction, split it.
+2. **Short sentences. One idea per sentence.** Spare's answers don't stack five dependent clauses. If a sentence has three commas and a conjunction, split it. Target 15-25 words.
 3. **No hedge filler.** Cut `typically`, `fully documented`, `comprehensively`, `robust`, `seamlessly`, `leveraging`. These are the words an RFP evaluator has seen from every vendor and learned to tune out.
 4. **Plain language for technical concepts.** *"The ERP owns capitalization decisions and Spare reflects them"* beats *"capitalization threshold logic is typically owned in the ERP and passed to Spare EAM via the Open API integration."* Same information, half the words, three times the clarity.
 5. **Confident, not salesy.** State what Spare does. Don't puff it up with adjectives. "Spare EAM has an Open API" is a full and sufficient sentence; "Spare EAM leverages a robust, fully documented Open API to seamlessly enable integration" is the enterprise-vendor equivalent and reads as empty.
@@ -28,7 +30,7 @@ The left column is what generic-vendor Claude produces. The right column is what
 
 ### Opener variety: Spare must be prominent, not always first
 
-A common failure mode: every row opens with `Spare EAM ___`, making the matrix read as a stamped template even when each individual comment is correct. Spare must be a prominent named entity in the opening clause, but does not have to be the literal first word.
+A common failure mode: every row opens with `Spare EAM ___`, making the matrix read as a stamped template even when each individual comment is correct. Spare must be a prominent named entity in the opening clause, within the first 5-7 words, but does not have to be the literal first word (Rule 8).
 
 **Valid opener patterns. Rotate these across consecutive rows.**
 
@@ -42,7 +44,7 @@ A common failure mode: every row opens with `Spare EAM ___`, making the matrix r
 | `[Entity] in Spare [Product] [verb]` | *Asset lifecycle data in Spare EAM follows the agency's depreciation schedule.* |
 | `Through Spare's [feature]` | *Through Spare's role-based access control, sensitive fields like pay rates are visible only to authorized roles.* |
 
-**Rule of thumb:** in any 5 consecutive rows of the same section, use at least 2 different opener patterns. Three rows in a row that all start with `Spare EAM ___` is a sign of stamping; rotate.
+**Rule of thumb:** in any 5 consecutive rows of the same section, use at least 2 different opener patterns. Three rows in a row that all start with `Spare EAM ___` is a sign of stamping; rotate. The literal-first-word `Spare` openers are still valid and useful; they're just not the only valid pattern.
 
 **Banned (non-opener-Spare):** the answer must still anchor on Spare somewhere prominent. These are NOT valid:
 
@@ -59,18 +61,20 @@ If `Spare` doesn't appear within the first 5-7 words of the opening clause, rewr
 Any of these showing up in a draft is a rewrite trigger:
 
 - `fully documented` — just say "public" or "documented," once, and stop
-- `typically owned` / `typically maintained` / `typically handled by` — "the ERP owns X" is cleaner
+- `typically` in any form, including `typically owned` / `typically maintained` / `typically handled by` — "the ERP owns X" is cleaner
 - `will be scoped during discovery to confirm` (as a trailing clause covering every detail) — one "we'll confirm at implementation" per row is plenty
-- `leveraging` / `leveraged` in any form
+- `leverage` / `leveraging` / `leveraged` in any form
 - `is reflected in` / `is passed to` / `is exchanged with` — use active verbs: "flows to," "sends," "syncs"
 - `comprehensively` / `robustly` / `seamlessly`
+- `robust` / `cutting-edge` / `best-in-class` / `powerful` as standalone adjectives for the platform
+- `elevate` as a verb
 - `the platform exposes` (in more than one row; vary the subject)
 - `Because X is Y, ...` as a sentence opener for integration explanations — the causal framing reads textbook-y
 - Strings of enterprise nouns: *"asset master, purchase orders, receipts, and inventory transactions for procurement and payables"* — list when necessary but don't pile on
 
 ## Anti-pattern: lifting precedent comment text verbatim
 
-The precedent corpus contains answered rows from past Spare RFPs. Those rows vary in quality: some are polished final submissions, others are draft / working matrices where SEs left behind scratch notes, open questions, and product-team shorthand in the comment field. Examples from live v1.3.1 runs where precedent-note text leaked into customer-facing drafts:
+The precedent corpus contains answered rows from past Spare RFPs. Those rows vary in quality: some are polished final submissions, others are draft / working matrices where SEs left behind scratch notes, open questions, and product-team shorthand in the comment field. Examples from live runs where precedent-note text leaked into customer-facing drafts:
 
 | Leaked draft | What got carried forward |
 |---|---|
@@ -93,9 +97,9 @@ If the precedent comment visibly reads as a draft note rather than a polished an
 
 ## Anti-pattern: forcing a broken 'Spare' opener
 
-Every customer-facing comment opens with `Spare` or `Spare's`. But if the natural continuation of that opener produces broken English, rewrite the sentence; don't force it.
+Customer-facing comments lead with Spare prominently in the opening clause. But if the natural continuation of that opener produces broken English, rewrite the sentence; don't force it.
 
-Example from a live v1.3.1 run:
+Example from a live run:
 
 Bad: *"Spare's within Spare EAM, alerting user if item needing repair is within warranty date is covered with one noted sub-feature."*
 
@@ -109,7 +113,7 @@ Rule: if the opener doesn't parse as a grammatical English sentence, the row is 
 
 ## Anti-pattern: quoted-requirement + colon-intro template
 
-A subset of the requirement-splicing failure that produces its own distinct ugly output. Claude wraps the requirement in quotation marks, appends "in Spare EAM:", then gives the actual answer. Example from a live v1.3.1 run:
+A subset of the requirement-splicing failure that produces its own distinct ugly output. Claude wraps the requirement in quotation marks, appends "in Spare EAM:", then gives the actual answer. Example from a live run:
 
 Bad: *Spare addresses "track non-capitalized items (i.e., items of value below the depreciation threshold amount) or ability to integrate with ERP to fulfill this requirement" in Spare EAM: supports categorizing assets with configurable attributes that can flag capitalization status.*
 
@@ -124,7 +128,7 @@ The quotes + colon construction reads as *"I pasted your question back at you, h
 
 | Bad draft | Good draft |
 |---|---|
-| *Spare addresses "track non-capitalized items (i.e., items of value below the depreciation threshold amount) or ability to integrate with ERP to fulfill this requirement" in Spare EAM: supports categorizing assets with configurable attributes that can flag capitalization status.* | *Spare EAM categorizes assets with configurable attributes that can flag capitalization status against the agency's threshold. Capitalization decisions are typically owned in the agency's ERP and passed to Spare EAM via the Open API integration; specific scope is confirmed during implementation.* |
+| *Spare addresses "track non-capitalized items (i.e., items of value below the depreciation threshold amount) or ability to integrate with ERP to fulfill this requirement" in Spare EAM: supports categorizing assets with configurable attributes that can flag capitalization status.* | *Spare EAM categorizes assets with configurable attributes that can flag capitalization status against the agency's threshold. The agency's ERP owns capitalization decisions and passes the flag to Spare EAM via the Open API integration; specific scope is confirmed during implementation.* |
 | *Spare addresses "have multiple account distributions (including multiple funds) or ability to integrate with ERP to fulfill this requirement" in Spare EAM: supports cost allocation across multiple accounts when pushed from the ERP.* | *Spare EAM supports cost allocation across multiple accounts when the distribution is provided by the agency's ERP. For multi-fund capital assets, the account distribution is maintained in the ERP and reflected in Spare EAM via the Open API integration.* |
 
 ## Anti-pattern: splicing the requirement text into the answer
@@ -151,7 +155,7 @@ Good versions of the examples above:
 
 ## Anti-pattern: copy-paste across rows
 
-**This is the most common failure mode and it is a blocker.** Example of what NOT to do (taken from a v0.4.0 run that shipped wrong):
+**This is the most common failure mode and it is a blocker.** Example of what NOT to do (taken from a live run that shipped wrong):
 
 Row 19: *"Spare EAM captures the operational data at the asset and work order level and exchanges it with MTD's Microsoft Dynamics 365 ERP via Spare's Open API..."*
 
@@ -213,16 +217,7 @@ Third, [tool specific to the capability, sourced].
 Spare exposes a public Open API covering [specific entities named in the sourced precedent: work orders, assets, parts, duties, requests, etc.]. [Optional specifics from the precedent: auth method, webhook support, rate limits, sync cadence.] Specific integration scope with the agency's [integration category, e.g. ERP, fare system, telematics provider, scheduling system, GIS, etc.] is confirmed during discovery and implementation.
 ```
 
-**Do not name a specific third-party product in the comment unless that product is explicitly named in the current deal's `<agency>-deal-context.md` artifact.** This applies to every integration type, not just ERPs:
-
-| Category | Common names to gate behind deal-context |
-|---|---|
-| ERP / GL | Microsoft Dynamics 365, Workday, SAP, NetSuite, PeopleSoft, Oracle |
-| Scheduling / paratransit | Trapeze, Ecolane, RouteMatch, myAvail |
-| Fare / payment | Cubic, Moneris, Genfare, Stripe |
-| Telematics / AVL | Geotab, Samsara, INIT, Clever Devices |
-| CRM / ITSM | Salesforce, HubSpot, ServiceNow |
-| Implementation partners | Crowe, Deloitte, Accenture, etc. |
+**Do not name a specific third-party product in the comment unless that product is explicitly named in the current deal's `<agency>-deal-context.md` artifact.** This applies to every integration type, not just ERPs. The categorized watchlist of common third-party names to gate behind deal-context (ERP / GL, scheduling, fare / payment, telematics / AVL, CRM / ITSM, implementation partners) lives in `skills/review-rfp-draft/references/watchlists.md`; the review skill scans against that same list.
 
 Precedents in the corpus are from specific past agencies and often carry customer-specific integration names (e.g. MTD's Dynamics 365 implementation, a specific agency's fare system, a specific telematics provider). Those names must not be carried into a new draft for a different agency. The review skill flags any unsourced third-party name as a blocker, regardless of integration type.
 
@@ -242,7 +237,7 @@ Better to say "the agency's X" and let implementation scope the specifics than t
 
 ### ERP-partner template
 
-**This is the template that broke in v0.4.0.** It was stamped onto 16+ rows verbatim. Do not reuse the boilerplate; every instance must name the specific capability from the row.
+**This is the template that broke in an early run.** It was stamped onto 16+ rows verbatim. Do not reuse the boilerplate; every instance must name the specific capability from the row.
 
 **Use this template ONLY when the agency's `<agency>-deal-context.md` explicitly names the ERP.** If the deal context doesn't name one, fall back to the Integration / API answer template above and say "the agency's ERP," not a guessed product name.
 
@@ -278,20 +273,22 @@ When sourced evidence indicates a specific feature is not currently available. S
 
 Avoid in customer-facing comments:
 
-- *"leveraging cutting-edge technology"*
-- *"seamlessly integrates"*
+- *"leveraging cutting-edge technology"* (and `leverage` / `leveraging` / `leveraged` in any form)
+- *"seamlessly integrates"* (and `seamlessly` anywhere)
 - *"best-in-class"*
-- *"robust and scalable"* (specify what scales, citing a source)
+- *"cutting-edge"*
+- *"robust and scalable"* / *"robust"* as a standalone adjective (specify what scales, citing a source)
 - *"We pride ourselves on..."*
 - The em-dash character (`U+2014`) anywhere
 - *"elevate"* as a verb
 - *"streamlined"* as a pure adjective (OK as a verb with an object)
-- *"powerful"* as an adjective for the platform
-- **"Spare EAM supports this requirement as part of its standard feature set. Configuration and specific workflow details will be confirmed during system design and discovery."** This exact vapid sentence shipped in a v0.4.0 run as 50+ row answers. It is meaningless. If you find yourself drafting it, stop and re-read the requirement.
-- Meaningless hedge phrases from v1.3.1 runs: *"with the caveat noted"*, *"with one noted sub-feature"*, *"with one scoped sub-feature flagged"*, *"sub-feature flagged"*, *"is covered with the caveat noted"*. These phrases are Claude-invented filler that reads as vague and defensive. If the precedent genuinely indicates a partial or noted capability, say so in specific terms from the precedent (e.g. *"Spare EAM supports X; Y requires configuration at implementation"*) rather than wrapping it in hedge vocabulary.
+- *"powerful"* as an adjective for the platform (including *"powerful platform"*)
+- *"typically"* as a hedge (including *"typically owned"*, *"typically maintained"*, *"typically handled by"*)
+- **"Spare EAM supports this requirement as part of its standard feature set. Configuration and specific workflow details will be confirmed during system design and discovery."** This exact vapid sentence shipped in an early run as 50+ row answers. It is meaningless. If you find yourself drafting it, stop and re-read the requirement.
+- Meaningless hedge phrases from live runs: *"with the caveat noted"*, *"with one noted sub-feature"*, *"with one scoped sub-feature flagged"*, *"sub-feature flagged"*, *"is covered with the caveat noted"*. These phrases are Claude-invented filler that reads as vague and defensive. If the precedent genuinely indicates a partial or noted capability, say so in specific terms from the precedent (e.g. *"Spare EAM supports X; Y requires configuration at implementation"*) rather than wrapping it in hedge vocabulary.
 - *"This is tracked on Spare's product roadmap"* as a fallback closer. Only include roadmap language when a sourced precedent or docs page explicitly confirms the feature is on the roadmap. Otherwise it's a guess that can become a contractual obligation.
 - *"This would be addressed as a configuration or custom enhancement during implementation"* as a universal vapid fallback. Use only when the precedent or docs explicitly confirm it.
-- Vendor-register phrases that signal generic enterprise-software voice (added v1.3.8): *"fully documented"*, *"typically owned"*, *"typically maintained"*, *"typically handled by"*, *"leveraging"*, *"leveraged"*, *"is reflected in"*, *"is passed to"*, *"is exchanged with"*, *"comprehensively"*, *"robustly"*, *"seamlessly"*, *"the platform exposes"* (when repeated across rows). These show up in the "generic vendor voice" column of the before/after table above; the Spare-voice rewrites use concrete verbs instead.
+- Vendor-register phrases that signal generic enterprise-software voice: *"fully documented"*, *"typically owned"*, *"typically maintained"*, *"typically handled by"*, *"leveraging"*, *"leveraged"*, *"is reflected in"*, *"is passed to"*, *"is exchanged with"*, *"comprehensively"*, *"robustly"*, *"seamlessly"*, *"the platform exposes"* (when repeated across rows). These show up in the "generic vendor voice" column of the before/after table above; the Spare-voice rewrites use concrete verbs instead.
 
 ## Product-name catalog
 

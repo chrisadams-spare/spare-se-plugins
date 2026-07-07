@@ -17,7 +17,7 @@ Fill and review RFP compliance matrices for Spare's Solutions Engineering team. 
 
 That's it. No separate corpus-building step, no shared file to manage, no weekly schedule to configure. The first time you fill a matrix, Checkmate walks Spare General (15-25 minutes) and caches the result locally at `checkmate/data/cache/precedents.jsonl` inside the plugin workspace folder on your Mac. Every subsequent fill does a quick metadata-only diff against Drive (seconds) and re-parses only files that actually changed.
 
-The cache is per-user, never shared, and gitignored. Each SE's first fill pays the one-time cost; after that, fills start in seconds unless Spare General content changes.
+The cache is per-user, never shared, and gitignored. Each SE's first fill pays the one-time cost; after that, fills start in seconds unless Spare General content changes. The fill skill also supports running the corpus walk as a scheduled task so the cache is warm before a deadline fill.
 
 The plugin ships with a 10-row sample `precedents.jsonl` for smoke-testing the install; real fills never use it.
 
@@ -38,7 +38,7 @@ Standalone uses:
 1. At the start of every fill, `fill-rfp-matrix` does a metadata-only Drive list of `Spare General` (Shared Drive root ID `0AIjutkwbzFjJUk9PVA`), diffs against the local manifest, and re-parses only files that have been added or changed. By default it filters to files modified in the past 18 months.
 2. Every discovered `.xlsx`, `.csv`, or Google Sheet is downloaded and parsed by a bundled Python script. The parser excludes internal columns (`Internal Confidence`, `Internal Reasoning / Sources (strip before submit)`, etc.) and rows with obvious scratch-note content (`TBD`, `might not want`, etc.).
 3. Every answered row is extracted as a `(requirement, verdict, comment)` tuple with source metadata.
-4. The extracted rows merge into `~/.cache/checkmate/precedents.jsonl` (or the plugin workspace cache).
+4. The extracted rows merge into the per-user cache at `$CLAUDE_PLUGIN_ROOT/data/cache/precedents.jsonl` (installs from older releases may still serve a corpus from the legacy `~/.cache/checkmate/` path).
 5. The `checkmate-precedents` MCP server hot-reloads the corpus into memory and indexes it with TF-IDF vectors.
 6. For each matrix row, `fill-rfp-matrix` calls `search_precedents(requirement_text=<row>)`. The tool returns the top-3 nearest matches with similarity scores, verdicts, comment text, and citations.
 7. The drafted comment derives from one of the returned matches. No match above threshold (default 0.3) means the verdict is `I` and the comment is blank.
@@ -46,7 +46,7 @@ Standalone uses:
 9. `enforce-spare-voice` runs next: rewrites every comment in Spare voice (active verbs, short sentences, no hedge filler, no vendor-register phrases, varied openers).
 10. `review-rfp-draft` runs last: re-runs the precedent search on each filled row, verifies citations, catches repetition, flags blockers, and produces a triage report.
 
-Rule 2 (source every row live) is enforced in code rather than in prose. A tool call with structured output cannot be faked by the model.
+Rule 2 (source every row live) is enforced in code rather than in prose.
 
 ## Why local cache + change detection instead of a shared corpus?
 
@@ -64,7 +64,7 @@ Spare General content can change during the day. Checkmate detects changes via a
 The full methodology lives in `skills/fill-rfp-matrix/references/methodology-rules.md`. Short version:
 
 - Invoking Checkmate means the bid decision is already made. No no-bid recommendations or fit-check summaries.
-- Every fill starts with a live walk of `Spare General`. No stale caches.
+- Every fill starts with a change-detection pass against `Spare General`. No stale caches.
 - Every row's first action is a `search_precedents` tool call.
 - Every row's Internal Reasoning column leads with a source tag (`[PRECEDENT]`, `[DOCS]`, `[NOTION]`, `[GLEAN]`, `[KLUE]`, `[DEAL-CONTEXT]`, or `[NO-SOURCE]`).
 - No source = verdict `I` + blank/stub comment + Low confidence. No drafting answers from implicit knowledge.

@@ -29,7 +29,7 @@ The skill ships transit-specific reference material it pulls from when relevant:
 
 ## Using it
 
-Install from the team marketplace (Cowork → **Settings → Plugins**), then just start talking about a deal — the skill triggers on deal-strategy, discovery, on-site prep, stakeholder mapping, competitive positioning, deal reviews, and the like, or on any mention of a customer/prospect name in a sales context.
+Install from the team marketplace (Cowork → **Settings → Plugins**), then just start talking about a deal — the skill triggers on deal-strategy, discovery, on-site prep, stakeholder mapping, competitive positioning, deal reviews, and the like. Adjacent asks route to their own skills: demo prep goes to generate-demo-flow or showtime, ROI numbers to encore, RFP responses to checkmate, and demo org setup to spare-platform.
 
 ## Owner
 

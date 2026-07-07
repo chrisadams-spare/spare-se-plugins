@@ -6,6 +6,10 @@ generated-output context, and returns a list of Findings.
 A Finding is just a dict with severity ("critical" | "warning" | "info"),
 a message, and optionally a suggested fix. The audit-simulation skill collects
 findings from all checks and groups them in the report.
+
+Note: not every check described in the audit-simulation SKILL.md is automated
+here yet — see ALL_CHECKS for what actually runs. The SKILL.md lists which
+checks remain manual.
 """
 from __future__ import annotations
 
@@ -140,7 +144,7 @@ def check_fleet_has_vehicles(sim: Dict[str, Any], org: Dict[str, Any], **_) -> L
                 severity=SEVERITY_CRITICAL,
                 check_name="fleet_has_vehicles",
                 message=f"Fleet {fleet_id} has no active vehicles. Sim will produce 0 duties regardless of dutiesPerDay={fleet_sim.get('dutiesPerDay', 0)}.",
-                suggested_fix="Add vehicles to the fleet via spare:create-fleets or the platform UI.",
+                suggested_fix="Add vehicles via showtime create-simulation's inline org-prep (org_client.create_vehicle), the spare-platform plugin's setup-demand-response skill, or the platform UI.",
                 metadata={"fleet_id": fleet_id, "fleet_simulation_index": i},
             ))
     return findings
@@ -161,7 +165,7 @@ def check_service_has_zone(sim: Dict[str, Any], org: Dict[str, Any], **_) -> Lis
                 severity=SEVERITY_CRITICAL,
                 check_name="service_has_zone",
                 message=f"Service {service_id} has no zones. All requests against this service will fail at booking.",
-                suggested_fix="Add a zone to the service via spare:import-gtfs-zones or the platform UI.",
+                suggested_fix="Add a zone via showtime create-simulation's inline org-prep (org_client.create_zone), the spare-platform plugin's setup-demand-response skill, or the platform UI.",
                 metadata={"service_id": service_id, "service_simulation_index": i},
             ))
     return findings

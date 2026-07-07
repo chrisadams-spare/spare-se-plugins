@@ -58,20 +58,20 @@
 </head>
 <body>
   <h1>Showtime — Auth Setup</h1>
-  <p class="sub">One-time bookmarklet install for the simcity API auth bridge.</p>
+  <p class="sub">Bookmarklet install for the simcity API auth bridge. The bookmarklet URL embeds a one-time secret for this run — re-drag it each time you run the handshake.</p>
 
   <div class="port-banner">
-    Listening on <code>http://127.0.0.1:{{PORT}}/auth</code> — keep this terminal session open until the handshake completes.
+    Listening on <code>http://127.0.0.1:{{PORT}}/auth/&lt;one-time secret&gt;</code> — keep this terminal session open until the handshake completes. Only POSTs carrying this run's secret are accepted.
   </div>
 
   <div class="step">
     <strong>Step 1 — Install the bookmarklet</strong>
-    Drag the button below into your bookmark bar. You only do this once.
+    Drag the button below into your bookmark bar. The link contains a per-run handshake secret, so replace the old bookmarklet each time you run auth.
   </div>
 
   <p>
     <a class="bookmarklet"
-       href="javascript:(()=>{const P={{PORT}};const seen=new Set();let n=0;const oF=window.fetch,oH=XMLHttpRequest.prototype.setRequestHeader;const J=/^eyJ[A-Za-z0-9_-]+\.eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/;function r(){window.fetch=oF;XMLHttpRequest.prototype.setRequestHeader=oH;}function dec(t){try{const p=t.split('.')[1].replace(/-/g,'+').replace(/_/g,'/');return JSON.parse(atob(p));}catch(e){return null;}}function s(tok){if(seen.has(tok))return;seen.add(tok);const d=dec(tok);if(!d)return;n+=1;fetch('http://127.0.0.1:'+P+'/auth',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:tok,type:d.type,organizationId:d.organizationId||null,expires:d.expires||null})}).catch(()=>{});}function t(v){if(typeof v!=='string'||!v.startsWith('Bearer '))return;const tok=v.substring(7);if(J.test(tok))s(tok);}XMLHttpRequest.prototype.setRequestHeader=function(name,v){if(name&&name.toLowerCase()==='authorization')t(v);return oH.apply(this,arguments);};window.fetch=function(input,init){let a=null;const h=(init&&init.headers)||(input&&input.headers);if(h instanceof Headers)a=h.get('authorization');else if(h&&typeof h==='object')a=h.Authorization||h.authorization;if(a)t(a);return oF.apply(this,arguments);};['focus','visibilitychange','online'].forEach(e=>{try{window.dispatchEvent(new Event(e));}catch(x){}});setTimeout(()=>{r();if(n===0)alert('Showtime: no auth headers captured in 60 seconds. Click somewhere to trigger an API call, then click the bookmarklet again.');else alert('Showtime: captured '+n+' token(s). Return to your terminal — the plugin handled the rest.');},60000);})();">
+       href="javascript:(()=>{const P={{PORT}},S='{{SECRET}}';const seen=new Set();let n=0;const oF=window.fetch,oH=XMLHttpRequest.prototype.setRequestHeader;const J=/^eyJ[A-Za-z0-9_-]+\.eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/;function r(){window.fetch=oF;XMLHttpRequest.prototype.setRequestHeader=oH;}function dec(t){try{const p=t.split('.')[1].replace(/-/g,'+').replace(/_/g,'/');return JSON.parse(atob(p));}catch(e){return null;}}function s(tok){if(seen.has(tok))return;seen.add(tok);const d=dec(tok);if(!d)return;n+=1;fetch('http://127.0.0.1:'+P+'/auth/'+S,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:tok,type:d.type,organizationId:d.organizationId||null,expires:d.expires||null})}).catch(()=>{});}function t(v){if(typeof v!=='string'||!v.startsWith('Bearer '))return;const tok=v.substring(7);if(J.test(tok))s(tok);}XMLHttpRequest.prototype.setRequestHeader=function(name,v){if(name&&name.toLowerCase()==='authorization')t(v);return oH.apply(this,arguments);};window.fetch=function(input,init){let a=null;const h=(init&&init.headers)||(input&&input.headers);if(h instanceof Headers)a=h.get('authorization');else if(h&&typeof h==='object')a=h.Authorization||h.authorization;if(a)t(a);return oF.apply(this,arguments);};['focus','visibilitychange','online'].forEach(e=>{try{window.dispatchEvent(new Event(e));}catch(x){}});setTimeout(()=>{r();if(n===0)alert('Showtime: no auth headers captured in 60 seconds. Click somewhere to trigger an API call, then click the bookmarklet again.');else alert('Showtime: captured '+n+' token(s). Return to your terminal — the plugin handled the rest.');},60000);})();">
       Send Token to Showtime
     </a>
   </p>
@@ -87,7 +87,7 @@
   </div>
 
   <footer>
-    The bookmarklet hooks <code>window.fetch</code> and <code>XMLHttpRequest.setRequestHeader</code>, decodes JWT payloads locally (no network calls), classifies tokens by <code>type</code> and <code>organizationId</code>, and POSTs structured JSON to <code>http://127.0.0.1:{{PORT}}/auth</code>. Nothing is sent to remote servers; the bookmarklet doesn't run unless you click it; originals are restored after the 60-second window.
+    The bookmarklet hooks <code>window.fetch</code> and <code>XMLHttpRequest.setRequestHeader</code>, decodes JWT payloads locally (no network calls), classifies tokens by <code>type</code> and <code>organizationId</code>, and POSTs structured JSON to <code>http://127.0.0.1:{{PORT}}/auth/&lt;secret&gt;</code>. The listener binds to 127.0.0.1 only, accepts only the Spare platform origin, and rejects any POST without this run's one-time secret. Nothing is sent to remote servers; the bookmarklet doesn't run unless you click it; originals are restored after the 60-second window.
   </footer>
 </body>
 </html>

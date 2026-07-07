@@ -4,24 +4,23 @@ End-to-end ROI analyses for transit prospects, runnable from Cowork or terminal.
 
 ## What it does
 
-The standard ROI workflow at Spare goes intake → calculation → deliverable PDF. Historically that meant logging into the DS tool, pasting NTD aggregates by hand, picking a scenario, then waiting for the PDF render. Encore collapses the whole chain into one chat session.
+The standard ROI workflow at Spare goes intake → calculation → deliverable PDF. Historically that meant logging into the DS tool, pasting NTD aggregates by hand, picking a scenario, then waiting for the PDF render. Encore collapses the whole chain into one chat session — and one skill:
 
-- *"Start an ROI for Whitehorse Transit"* → agency-intake walks through the 5-step setup, looks up the agency in the FTA NTD, saves a YAML profile, hands off.
-- *"Run the midpoint ROI"* → roi-quick reads the profile, runs all five levers locally, prints the headline numbers in chat in milliseconds.
-- *"Give me the PDF"* → download-report renders the brand-consistent ROI PDF to your outputs folder.
+- *"Start an ROI for Whitehorse Transit"* → start-roi's guided intake walks through the setup, looks up the agency in the FTA NTD, saves a YAML profile, and continues into the flow.
+- *"Give me the headline numbers"* → start-roi's headline mode runs all five levers locally and prints the numbers in chat in milliseconds. No PDF.
+- *"Analyze this trip manifest"* → start-roi's CSV branch ingests the file, derives the baseline, and carries it through to the report.
+- *"Give me the PDF"* → start-roi's render-only mode produces the brand-consistent ROI PDF from the saved profile.
 - *"Build the what we learned doc"* → build-what-we-learned renders the qualitative onsite-diagnosis companion PDF (the two pair together as the post-onsite deliverable).
 
 ## Skills
 
-- **`start-roi`** — Canonical entry point for any ROI request. Ingests data (CSV / PDF / paste / agency name), runs severity classification, walks the SE through field suggestions, opens the Customize Assumptions tuner, renders the PDF. One prompt, one report.
-- **`agency-intake`** — Friendly 5-step intake. Identify the prospect, look up FTA NTD data live, confirm the operational baseline (trips, vehicle hours, call volume, costs), capture strategic priorities + narrative seed/tags, save a YAML profile to `~/.encore/prospects/<slug>.yaml`. Designed so first-time users (AE, BDR) can finish without prior Spare knowledge.
-- **`roi-quick`** — Headline ROI numbers from a saved profile. Sub-second, offline. Default scenario is Midpoint; supports Conservative / Optimistic / "compare all three."
-- **`roi-detailed`** — Advanced Mode for when an agency provides a CSV of real operational data.
-- **`tune-assumptions`** — Customize Assumptions tuner artifact. Sliders for every lever (optimization, self-serve, AI Voice, commingling, open fleet) plus cost/VH, cost/call, OTP window. Generate-PDF button calls back into the engine. v0.15.2 added the commingling controls; previously commingling was unreachable through the tuner.
-- **`download-report`** — Render the brand-consistent ROI PDF via the `generate_roi_pdf` MCP tool. Same calculation engine and canonical template that `start-roi` and `roi-detailed` use; this skill is the standalone entry point when the SE already has a profile and just wants the PDF.
-- **`build-what-we-learned`** — Render the qualitative onsite-diagnosis companion PDF. Pairs with `download-report` to produce the post-onsite doc pair. Gated on `metadata.onsite_completed` so the diagnosis can't be generated before the onsite actually happens.
-- **`se-analysis-report`** — Claude-composed consulting-grade variant. Used when the SE wants Claude to author the prose section by section rather than render from the profile. Shares the canonical PDF template with `download-report`.
-- **`auth`** — Capture a DS-tool session token. Only needed for `roi-detailed` (Advanced Mode CSV) and the optional "verify against DS" cross-check.
+- **`start-roi`** — The single entry point for any ROI request. Ingests whatever exists (CSV / PDF / paste / agency name / nothing), runs severity classification, walks through sourced suggestions for missing fields, opens the pre-filled Customize Assumptions tuner, renders the PDF. Modes: guided intake (no data), CSV branch, headline-numbers-only (no PDF), and render-only (PDF from an existing profile). See `skills/start-roi/references/` for mode details.
+- **`tune-assumptions`** — Customize Assumptions tuner artifact. Sliders for every lever (optimization, self-serve, AI Voice, commingling, open fleet) plus cost/VH, cost/call, OTP window. The Generate-PDF button calls the bundled engine directly.
+- **`se-analysis-report`** — Consulting-grade, Claude-authored simulation report. Requires actual Spare Engine simulation data (directly or via showtime's `sim_handoff v1` file — see `skills/se-analysis-report/references/sim-handoff-schema.md`). Shares the canonical PDF template with start-roi.
+- **`build-deck`** — Gamma-ready slide deck companion to the ROI PDF, generated from the same profile and engine results.
+- **`build-what-we-learned`** — Render the qualitative onsite-diagnosis companion PDF. Pairs with the ROI PDF as the post-onsite doc pair. Gated on `metadata.onsite_completed` so the diagnosis can't be generated before the onsite actually happens.
+
+> **Migration note (v1.4.0):** the formerly separate skills `agency-intake`, `roi-quick`, `roi-detailed`, and `download-report` are now modes of `start-roi` (guided intake, headline mode, CSV branch, and render-only mode respectively). The `auth` skill and the DS-token stack were removed entirely — encore needs no DS-tool authentication.
 
 ## Data sources
 
@@ -30,11 +29,11 @@ The standard ROI workflow at Spare goes intake → calculation → deliverable P
 - `6y83-7vuw` — "NTD Annual Data View - Service (by Agency)" — all-mode rollup
 - `4fir-qbim` — "2022-2024 NTD Annual Data - Service (by Mode)" — per-mode breakdown
 
-Live data is cached for 30 days. If FTA is unreachable, encore falls back to a bundled snapshot at `lib/data/ntd_agencies.csv`. Canadian and other non-NTD-reporting agencies live entirely in the bundled snapshot.
+Live data is cached for 30 days. If FTA is unreachable, encore falls back to a bundled snapshot at `lib/data/ntd_agencies.csv`. Canadian and other non-NTD-reporting agencies live entirely in the bundled snapshot. **The bundled snapshot is dated** — each row carries its data year (currently 2024); refresh it annually by exporting the latest annual CSV from the dataset page (a yearly scheduled task is a good way to remember).
 
 **ROI engine** (`lib/roi_engine.py`) is reverse-engineered from real DS-tool API responses across all three scenarios and validated to the cent. Five levers: optimization / dispatching, self-serve rider tools, AI voice, commingling (multi-service), open fleet / TNC. Year-1 figures account for adoption ramp; long-run figures reflect steady state.
 
-**PDF renderer** routes every report through Chris Adams' canonical template at `skills/se-analysis-report/assets/report-template/report_template.py`. Spare purple palette, Poppins typography, full-bleed cover. Single source of visual truth — `download-report`, `se-analysis-report`, `start-roi`, and `tune-assumptions`'s Generate-PDF button all render through it.
+**PDF renderer** routes every report through Chris Adams' canonical template at `skills/se-analysis-report/assets/report-template/report_template.py`. Spare purple palette, Poppins typography, full-bleed cover. Single source of visual truth — start-roi (all modes), `se-analysis-report`, and `tune-assumptions`'s Generate-PDF button all render through it.
 
 ## Profile schema (v3)
 
@@ -58,14 +57,14 @@ strategic:
     - Improve OTP from 88% to 92%
     - Replace aging Trapeze platform
   competitor: Trapeze
-  naming:                                  # v0.14.1+: per-agency branding
+  naming:                                  # per-agency branding
     paratransit_service: "STAR"
     microtransit_service: "FLEX"
     incumbent_paratransit: "Trapeze"
     incumbent_microtransit: "Moovit"
     call_languages: ["Arabic", "Spanish", "Hindi", "Mandarin"]
     regional_descriptor: "New York"
-  narrative:                               # v0.16.0+: lever ordering
+  narrative:                               # lever ordering
     seed: "Free-text capture of what the SE heard at intake."
     tags: ["cost_savings", "partnership"]  # primary-first; valid tags below
 assumptions:                               # tunable via tune-assumptions
@@ -74,7 +73,7 @@ assumptions:                               # tunable via tune-assumptions
   otp_window_minutes: 15
   penalize_early_arrivals: true
   lever_overrides: {}
-observations:                              # v0.15.0+: post-onsite findings
+observations:                              # post-onsite findings
   by_lever:
     optimization:   null    # SE drops verbatim observation here post-onsite
     self_serve:     null
@@ -87,7 +86,7 @@ metadata:
   ntd_source: fta_live                     # fta_live | bundled | manual
   intake_user: oskar.dunklee@spare.com
   schema_version: 3
-  onsite_completed: false                  # v0.15.0+: gates what-we-learned
+  onsite_completed: false                  # gates what-we-learned
   onsite_date: null                        # populated when flag flips
 ```
 
@@ -95,9 +94,9 @@ Old schemas auto-migrate on load.
 
 **Narrative tag catalog** (`lib/narrative.py::TAGS_LABELS`): `cost_savings` (Cost savings / right-sizing), `productivity` (Productivity / PPVH improvement), `rider_experience` (Rider experience), `modernization` (Platform modernization), `partnership` (Long-term partnership), `compliance` (Compliance / ADA). When tags are populated, the lever table and "Where Spare Stands Apart" bullets reorder so the top of each section serves the primary tag first.
 
-## Multi-modal scope (v1.1.1+)
+## Multi-modal scope
 
-The engine produces a single combined ROI deliverable spanning up to three modules. Modules are gated by `modules.fixed_route` / `modules.eam` flags (or by presence of the top-level `fixed_route` / `eam` block). DR-only profiles render identically to pre-v1.1.
+The engine produces a single combined ROI deliverable spanning up to three modules. Modules are gated by `modules.fixed_route` / `modules.eam` flags (or by presence of the top-level `fixed_route` / `eam` block). DR-only profiles render identically to single-module output.
 
 - **Demand Response** (paratransit) — the historical default. Five levers: optimization, self-serve rider app, AI Voice, commingling, open-fleet overflow.
 - **Fixed Route** — supervisor/dispatch capacity recovery + route-deviation automation. Inputs (top-level `fixed_route.*`):
@@ -107,7 +106,7 @@ The engine produces a single combined ROI deliverable spanning up to three modul
   - `annual_ridership` (minor)
   - `route_deviations_per_month` (important, benchmark 300/mo when absent)
   - `call_center_is_systemwide` (important, defaults true)
-  
+
   Two sub-levers: (1) **supervisor + dispatch capacity recovery** valued as FTE-equivalent (0.5 / 0.75 / 1.0 at Conservative / Midpoint / Optimistic) × the loaded dispatcher rate, framed as **capacity returned to operations, not headcount reduction** (agencies are short-staffed and a layoff framing is wrong); (2) **route-deviation automation** = `deviations/mo × 12 × minutes_each × automation_pct × dispatcher_per_minute`. Defaults: 7.5 min/deviation, 50/70/85% automated. AI Voice deflection is NOT modeled here — when `call_center_is_systemwide=true`, the DR AI Voice lever already runs on the combined call volume in `operational.annual_call_volume`. Double-counting is prevented.
 - **EAM (Fleet Maintenance)** — `annual_maintenance_spend × efficiency_pct` (uptime/PM-compliance/reactive-repair reduction, NOT labor) + incumbent license retirement. Inputs (top-level `eam.*`):
   - `annual_maintenance_spend` (critical)
@@ -133,7 +132,7 @@ Full walkthrough: `docs/pre-post-onsite-flow.md`.
 
 ## Render-time guards
 
-Every PDF render runs through three guards:
+Every PDF render runs through these guards:
 
 - **Severity gate** (`lib/severity.py`). Hard-blocks render if any field marked `severity="critical"` is missing. The block envelope includes per-field actionable next-step text so the SE (or AE / BDR) knows exactly what to ask the agency for.
 - **Number consistency audit** (post-render PDF parse). Verifies every canonical engine-output figure (per-scenario year-1, long-run, 5-year cumulative) appears in the rendered PDF. Catches the bug class where one figure is computed once but rendered differently in one of the tables.
@@ -142,12 +141,12 @@ Every PDF render runs through three guards:
 - **Acronym auto-insertion** (`lib/acronyms.py`). First occurrence of every glossary acronym expands ("Boardings Per Vehicle Hour (BPVH)"); subsequent occurrences stay bare. Plural-aware.
 - **Onsite-completion gate** (`build-what-we-learned`). The qualitative companion PDF refuses to render until the profile shows evidence of a completed onsite.
 
-## Post-onsite doc pair (`build-what-we-learned` + `download-report`)
+## Post-onsite doc pair
 
 After a real onsite discovery visit, the SE produces two PDFs that ship together. The qualitative doc reads first, the financial doc reads second:
 
 - **`build-what-we-learned`** captures what Spare observed on the floor: a verbatim cover quote, leadership themes, one workflow per page with named heroes (first name plus role), what is working at the agency today, and how the day changes with Spare. No numeric service-level commitments, no productivity-target promises. The doc observes and diagnoses; it does not project.
-- **`download-report`** carries the projection: scenario ranges, five-year outlook, per-lever breakdown, methodology, risk assessment.
+- **start-roi's render-only mode** carries the projection: scenario ranges, five-year outlook, per-lever breakdown, methodology, risk assessment.
 
 The qualitative doc's last paragraph hands off to the financial doc by name. The financial doc's first section references the qualitative diagnosis by name. Both render through Chris Adams' canonical template so the two PDFs read as a visual pair.
 
@@ -164,8 +163,9 @@ prospect call coming up
   |               (showtime:create-simulation, showtime:audit-simulation,
   |                showtime:roi-from-simulation hands sim outputs to encore)
   |
-  ├─> encore:   agency-intake → tune-assumptions → download-report
-  |             (after onsite: build-what-we-learned for the doc pair)
+  ├─> encore:   start-roi (intake → tuner → PDF)
+  |             (after onsite: build-what-we-learned for the doc pair;
+  |              sim outputs: se-analysis-report)
   |
   └─> checkmate: respond to the RFP that follows
                  (checkmate:fill-rfp-matrix, checkmate:review-rfp-draft)
@@ -173,7 +173,7 @@ prospect call coming up
 
 Each plugin reads from the same prospect profile when possible. The handoff points:
 
-- **Showtime → encore.** `showtime:roi-from-simulation` queries Analytics V2 cubes for BPVH / OTP / trip counts from a completed simulation, packages them in the format encore consumes, hands off.
+- **Showtime → encore.** `showtime:roi-from-simulation` queries Analytics V2 cubes for BPVH / OTP / trip counts from a completed simulation and writes a `sim_handoff v1` YAML that `encore:se-analysis-report` consumes. The versioned schema lives at `skills/se-analysis-report/references/sim-handoff-schema.md`.
 - **Encore → checkmate.** When the prospect's RFP arrives, checkmate reads the encore profile so the RFP responses cite the same operational data and projection as the ROI deliverable.
 
 ## Testing
@@ -192,6 +192,7 @@ The canonical PDF template (`report_template.py`), the brand-style guide, the AP
 
 | Version | Highlights |
 |---------|------------|
+| 1.4.0   | Entry-point collapse: start-roi becomes the only general entry point, absorbing the guided intake, headline-numbers, CSV, and render-only flows as modes (see migration note above). DS-token auth stack removed. Customize Assumptions artifact gains real profile pre-fill via an injection block. sim_handoff v1 schema documented for the showtime handoff. se-analysis-report visual guidance reconciled with the actual purple/Poppins template and slimmed via references. |
 | 1.1.1   | Schema reworked to match SE intake patterns: top-level `fixed_route.*`, `eam.*`, `modules.*` blocks (v1.1.0 nested-under-operational paths still accepted for back-compat). FR lever model rewritten: supervisor/dispatch FTE-equivalent capacity recovery (0.5/0.75/1.0 at C/M/O, framed as capacity returned NOT headcount reduction) + route-deviation automation (`deviations/mo × 12 × minutes_each × automation_pct × dispatcher_per_minute`). EAM efficiency now reads `eam.efficiency_pct` from the profile (scalar or per-scenario dict). Engine version string bumped to 1.1.1. Plugin description rewritten to name FR + EAM as first-class modules. `apply_minor_defaults` respects pillar scope so DR-only profiles never get FR/EAM defaults written. Acceptance: BRTA midpoint Y1 lands $487K against ~$243K DR-only baseline; software_retiring delta verified at exactly $130K. |
 | 1.1.0   | Multi-modal scope (first cut). New Fixed Route + EAM pillars and `extras` line-item channel. Severity gate scopes per-pillar. Multi-modal cover + section structure. BRTA archetype added to golden masters. |
 | 1.0.1   | Closed three pre-onsite leaks in the financial ROI: AI Voice "Where Spare Stands Apart" bullet, post-launch support paragraph referencing "the companion What We Learned," and reinvestment-narrative "Throughout the onsite" line. All flex on `onsite_completed` now. Onsite flag accepts `metadata.onsite_completed`, `discovery.onsite_completed`, or `discovery.mode: onsite`. |

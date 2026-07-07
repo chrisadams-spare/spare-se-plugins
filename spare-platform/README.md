@@ -87,11 +87,15 @@ The three tools are identical to Spare's gateway, so existing skills work unchan
 
 | Skill | Purpose |
 |-------|---------|
-| `using-spare-mcp` | How to call the three tools correctly (objects not strings, types, discovery flow). Applies to every product. |
-| `list-data` | Pagination conventions for `LIST-*` / list endpoints. |
+| `using-spare-mcp` | How to call the tools correctly (objects not strings, types, discovery flow), auth, pagination conventions, org-scoping, and analytics export reports. Applies to every product. (Absorbs the former `list-data` and `analytics-exports` skills.) |
+| `bulk-operations` | Bulk create/update/delete via `endpoint_batchCall` and filter-based mutation via `endpoint_bulkByQuery` (dry-run doctrine, confirmation gates). |
 | `engage-eligibility` | Engage workflows — cases, case types, assessments, certifications, appointments, and **creating/listing form fields** via custom schemas. |
 | `eam-assets` | EAM workflows — assets, asset conditions, inspections, work orders (dot-notation operationIds). |
-| `analytics-exports` | Analytics export reports — driver metric report, driver report, ridership. |
+| `setup-demand-response` / `setup-eam` / `setup-eligibility` / `setup-resolve` | Build a product demo org from scratch in a UAT test org. |
+| `rebuild-transit-day` / `rebase-duties` / `org-snapshot` | Rebuild an agency's operating day for simulation, shift duties to a new date, snapshot/reset an org. |
+| `replicate-from-sample` | Recreate dropped-in Spare content exactly in a UAT demo org. |
+
+Persona/org demo constants used by the setup skills live in `references/org-conventions.md` (a snapshot — edit for your org/user).
 
 ## Install
 
@@ -130,6 +134,8 @@ runs in the VM). No dotfile rename needed.
 | `SPARE_API_BASE_URL` | no | `https://api.uat.sparelabs.com` | Origin to call. Set to `https://api.sparelabs.com` for production, or a regional host. |
 | `SPARE_MCP_READONLY` | no | (off) | Set to `true` to block all non-GET operations — safe exploration. |
 | `SPARE_ADMIN_TOKEN` | no | — | superAdmin/master token for admin-scoped specs (org enumeration, simulations). Optional. |
+| `SPARE_ALLOW_PROD_WRITES` | no | (off) | **UAT write-guard override.** By default the server refuses every non-GET/HEAD request whose resolved host is not `*.uat.sparelabs.com`, to protect production data. Set to `true` only when you intentionally need to write against production or another host. Reads are always allowed. |
+| `SPARE_ORG_HEADER` | no | `x-spare-organization` | Header name used to carry `__organizationId` org-scoping. See the warning below. |
 
 The origin you set is used for **all** products; each spec contributes only its path prefix
 (e.g. `/v1`). A product on a different host (EAM) can override with a per-entry `baseUrl`.
@@ -189,4 +195,8 @@ Adds organization-discovery (`LIST-organizations`, `GET-organization`, `LIST-glo
 
 ## Demo-org setup, org-scoping & auth
 
-Org/admin/SimCity endpoints use a Spare session/superAdmin bearer (via `set_api_key` or `SPARE_API_KEY`), not an `spk_` key. Org-scoped reads/writes take `params.query.__organizationId`, sent as a header (`SPARE_ORG_HEADER`, default `x-spare-organization` — confirm per environment). Demo-content writes auto-run only for `isTestOnly` orgs on UAT; never prod, never destructive. Content rules: drivers use username+PIN AND email+password; vehicles always carry a vehicleType. See the `using-spare-mcp` skill.
+Credentials go to two different tools: org API keys (`spk_...`) to **`set_api_key`** (env: `SPARE_API_KEY`) for org content, and the superAdmin/master session token to **`set_admin_token`** (env: `SPARE_ADMIN_TOKEN`) for admin-scoped specs (org enumeration, simulations — `spk_` keys are rejected there). Org-scoped reads/writes under an admin token take `params.query.__organizationId`, sent as a header.
+
+> **Warning — org-scoping header name unverified.** The default header name `x-spare-organization` is a guess that has not been confirmed against a live request. Verify it in your environment (inspect a real org-scoped request from the admin console) and override with the `SPARE_ORG_HEADER` env var if it differs.
+
+Demo-content writes auto-run only for `isTestOnly` orgs on UAT; never prod, never destructive (and the UAT write-guard blocks non-UAT writes unless `SPARE_ALLOW_PROD_WRITES=true`). Content rules: drivers use username+PIN AND email+password; vehicles always carry a vehicleType. See the `using-spare-mcp` skill.

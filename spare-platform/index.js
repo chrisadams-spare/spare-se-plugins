@@ -94,7 +94,7 @@ const TOOLS = [
   {
     name: "endpoint_batchCall",
     description:
-      "Bulk-execute ONE operationId across many records in a single tool call, server-side, with a bounded concurrency pool. USE THIS instead of calling endpoint_callByOperationId in a loop for batch create / update / delete / archive of riders, drivers, vehicles, duties (shifts), requests, assets, cases, etc. Provide EITHER `items` (explicit array of per-record { params, body }) OR `count` + `body` (repeat a template; string values support tokens {{i}}, {{n}}, {{uuid}}, {{randInt:a:b}}, {{pick:a|b|c}}). Returns a compact summary (counts, created ids, sample errors); set returnBodies:true for full results. Respects read-only mode. For very large jobs (>~1000) call this in chunks.",
+      "Bulk-execute ONE operationId across many records in a single tool call, server-side, with a bounded concurrency pool. USE THIS instead of calling endpoint_callByOperationId in a loop for batch create / update / delete / archive of riders, drivers, vehicles, duties (shifts), requests, assets, cases, etc. Provide EITHER `items` (explicit array of per-record { params, body }) OR `count` + `body` (repeat a template; string values support tokens {{i}}, {{n}}, {{uuid}}, {{randInt:a:b}}, {{pick:a|b|c}}). Returns a compact summary (counts, created ids, sample errors); set returnBodies:true for full results. Set dryRun:true to preview the first 3 fully-expanded request bodies and the total count without executing anything. Respects read-only mode. For very large jobs (>~1000) call this in chunks.",
     inputSchema: {
       type: "object",
       properties: {
@@ -111,6 +111,7 @@ const TOOLS = [
         concurrency: { type: "number", description: "Parallel requests (default 10, max 25)." },
         continueOnError: { type: "boolean", description: "Keep going after failures (default true)." },
         returnBodies: { type: "boolean", description: "Return full per-record bodies instead of just ids (default false)." },
+        dryRun: { type: "boolean", description: "Preview only: expand the template/items and return the first 3 fully-expanded requests plus the total count WITHOUT executing anything (default false)." },
       },
       required: ["operationId"],
     },
@@ -130,6 +131,7 @@ const TOOLS = [
         idParam: { type: "string", description: "Path-parameter name the mutation op expects for the id (default \"id\")." },
         body: { type: "object", description: "Shared body sent with each mutation (e.g. a cancellation reason or PATCH fields). Optional." },
         confirm: { type: "boolean", description: "Must be true to actually mutate. Default false = dry-run preview only." },
+        confirmTruncated: { type: "boolean", description: "Required in addition to confirm:true when the scan hit maxRecords (result truncated) — acknowledges that only a partial match set was scanned and will be mutated." },
         pageSize: { type: "number", description: "LIST page size (default 200, max 200)." },
         maxRecords: { type: "number", description: "Safety cap on records scanned (default 5000)." },
         concurrency: { type: "number", description: "Parallel mutations (default 10, max 25)." },
@@ -255,6 +257,16 @@ async function main() {
         const items = expandItems(batchArgs);
         if (!items.length) {
           return textResult({ success: false, error: "Provide `items` (non-empty array), `itemsFile`, or `count` (>0) with a `body`/`params` template." });
+        }
+        if (args.dryRun === true) {
+          return textResult({
+            success: true,
+            dryRun: true,
+            operationId: args.operationId,
+            totalItems: items.length,
+            preview: items.slice(0, 3),
+            note: "Dry run — nothing executed. These are the first 3 fully-expanded requests. Re-run without dryRun to execute all items.",
+          });
         }
         const summary = await runBatch(record, items, engine.ctx, {
           concurrency: args.concurrency,

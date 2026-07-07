@@ -1,7 +1,7 @@
 """CDTA-shaped deck generator for Gamma (v1.3.0).
 
 Produces a Gamma-ready markdown string with explicit card breaks (`---`)
-that mirrors the CDTA May 2026 deck flow. The output is designed for
+that mirrors the CDTA deck flow (first shipped May 2026). The output is designed for
 Gamma's `preserve` text mode so exact numbers and quotes aren't
 rewritten by Gamma's prose-pass.
 

@@ -4,7 +4,7 @@ Verified live endpoints (data.transportation.gov, Socrata-backed):
 
   - dataset 6y83-7vuw   "NTD Annual Data View - Service (by Agency)"
         One row per (agency x report_year). All-mode totals. The agency-level
-        rollup encore wants for the headline numbers in roi-quick.
+        rollup encore wants for start-roi's headline mode.
 
   - dataset 4fir-qbim   "2022-2024 NTD Annual Data - Service (by Mode)"
         One row per (agency x mode x time_period). Filter
@@ -18,8 +18,10 @@ Strategy:
   2. Fall back to bundled `lib/data/ntd_agencies.csv` if live fails.
 
 The bundled CSV is a small illustrative snapshot for offline / smoke tests
-- the real data lives at FTA. Maintainers can refresh the bundled snapshot
-by exporting the latest annual CSV from the dataset page.
+- the real data lives at FTA. It is a DATED snapshot: each row carries its
+data year (currently 2024). Maintainers should refresh it annually by
+exporting the latest annual CSV from the dataset page (a yearly scheduled
+task is a good reminder).
 
 Usage:
 

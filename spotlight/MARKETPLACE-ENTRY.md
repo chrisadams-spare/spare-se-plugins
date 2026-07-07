@@ -10,7 +10,7 @@
 {
   "name": "spotlight",
   "source": "./spotlight",
-  "description": "Spare's brand system as a portable skill — generates on-brand HTML and PDF documents (palette, Bricolage Grotesque + Inter, white-card system, light/dark rhythm). Renders to PDF with no browser via WeasyPrint. Works offline; referenceable by other SE skills.",
+  "description": "Spare's brand system as a portable skill — generates on-brand HTML and PDF documents (palette, Bricolage Grotesque + Inter, white-card system, light/dark rhythm). Renders to PDF with no browser via WeasyPrint. Fonts load from Google Fonts online; offline @font-face path documented. Referenceable by other SE skills.",
   "version": "0.1.0"
 }
 ```

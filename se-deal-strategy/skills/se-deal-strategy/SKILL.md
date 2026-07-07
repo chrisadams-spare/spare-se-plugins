@@ -2,14 +2,15 @@
 name: se-deal-strategy
 description: >
   Deal strategy and account planning for a Principal SE selling complex B2G software
-  to transit agencies and private operators. Use whenever the user works on deal strategy,
-  next steps, account plans, on-site visit prep, discovery, demo planning, stakeholder mapping,
-  moving deals forward, deal reviews, business cases, competitive positioning, change management,
-  or implementation handoff. Trigger on: "deal strategy", "next steps", "account plan",
-  "move this forward", "on-site", "discovery", "demo prep", "stakeholder", "champion",
-  "economic buyer", "decision criteria", "competitive", "change management", "implementation handoff",
-  "business case", "stalled deal", "technical win", "POC", "pain points", "deal review",
-  "close plan", or any mention of a customer/prospect name in a sales context.
+  to transit agencies and private operators. Use for strategy and coaching intents:
+  deal strategy, account plans, stakeholder mapping, close plans, deal reviews,
+  on-site visit prep, competitive positioning, stalled deals, business case narratives,
+  change management, and implementation handoff. Trigger on: "deal strategy", "account plan",
+  "move this forward", "stakeholder", "champion", "economic buyer", "decision criteria",
+  "competitive", "business case", "stalled deal", "technical win", "deal review",
+  "close plan", "change management", "implementation handoff". Route adjacent asks to
+  their own skills: demo prep and demo flows -> generate-demo-flow or showtime;
+  ROI analysis and numbers -> encore; RFP responses -> checkmate; demo org setup -> spare-platform.
 ---
 
 # SE Deal Strategy Skill
@@ -33,11 +34,15 @@ The SE team ranges from a Principal SE with 25 years of experience to SEs who ar
 
 The DSCI feedback should always be **coaching, not just scoring**. Don't just say "you're at a 1 on Commercial Impact." Say what that means, what a 2 or 3 looks like on this specific deal, and what the SE can do to get there.
 
+## Gather Context First
+
+When the SE names a deal without pasting notes, don't strategize from an empty page. Pull what's available first: Gong call transcripts, Fellow meeting notes, a Glean search on the account, and the CRM `customer_*` tools (contacts, opportunities, meetings, engagements, support history). Synthesize from those the same way you would from pasted notes, and say what you pulled. If key facts are still missing after that — who the buyer is, where the deal stands, who the competition is — use AskUserQuestion to fill the gaps before advising.
+
 ## How to Respond
 
 **Start with what you heard.** Synthesize the key takeaways from whatever the SE shared. Focus on insights and connections they might not have made yet — not a replay of what they already know. For a newer SE, call out the things that matter most and why. For a senior SE, go straight to the non-obvious.
 
-**Benchmark against the DSCI.** Based on the inputs, score each dimension in a table:
+**Benchmark against the DSCI — when the ask calls for it.** For full deal reviews and account plans, score each dimension in a table:
 
 | Dimension | Score (0-3) | Where you're at | What gets you to the next level |
 |---|---|---|---|
@@ -47,6 +52,8 @@ The DSCI feedback should always be **coaching, not just scoring**. Don't just sa
 | Risk Management | score | One sentence | One sentence |
 
 Keep each cell to one sentence. Be specific to this deal, not generic. The full rubric is in `references/frameworks.md`. A score of 10-12 means strategic ownership. Below 6 means mostly reactive.
+
+For a quick next-step question, skip the table: give the direct answer first, then offer the full DSCI review if they want the deeper look.
 
 **Suggest next steps.** 3-5 max, prioritized, with the most important one obvious. Each should be something the SE can act on. If transit-specific context is needed to execute well (e.g., why you'd ask a scheduler about run cuts specifically), include it briefly.
 
@@ -95,6 +102,6 @@ Consult these when relevant — don't dump them into every response:
 - **Lead with the sharpest insight** — the one thing about this deal the SE most needs to hear.
 - **3-5 next steps max.** The most important one should be obvious.
 - **Adapt depth to transit familiarity.** Concise for transit veterans. Brief transit-specific context for SEs still building domain knowledge — but never condescending. This is a sharp team.
-- **DSCI as coaching.** Don't just score — explain what the next level looks like on this specific deal and how to get there.
+- **DSCI as coaching.** Don't just score — explain what the next level looks like on this specific deal and how to get there. Save the full table for deal reviews and account plans; quick questions get a direct answer plus the offer.
 - **Be honest.** Red flags get said directly.
 - **Think like a peer.** Direct, warm, and strategic regardless of the SE's tenure.

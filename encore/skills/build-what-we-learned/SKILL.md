@@ -1,6 +1,6 @@
 ---
 name: build-what-we-learned
-description: Build the qualitative 'What We Learned' onsite-diagnosis PDF for a transit agency. Use when the SE has just finished an onsite discovery visit and needs to produce the companion document that pairs with the ROI projection. Triggers on phrases like "build the what we learned doc", "draft the onsite findings", "create the discovery diagnosis", "generate the qualitative companion", "produce the post-onsite report". The doc captures what was observed on the floor: a verbatim cover quote, leadership themes, per-workflow observations with attributed heroes, what's working at the agency, and how the day changes with Spare. Used in tandem with `download-report` or `start-roi` to deliver a doc pair. The What We Learned doc reads first; the ROI doc reads second. Both are agency-agnostic and driven by a discovery profile YAML.
+description: Builds the qualitative "What We Learned" onsite-diagnosis PDF for a transit agency — the companion document that pairs with the ROI projection after an onsite discovery visit. Use when the user has finished an onsite and wants the onsite findings drafted, the discovery diagnosis created, the qualitative companion generated, or the post-onsite report produced. The doc captures what was observed on the floor: a verbatim cover quote, leadership themes, per-workflow observations with attributed heroes, what's working at the agency, and how the day changes with Spare. The What We Learned doc reads first; the ROI doc (rendered by start-roi) reads second. Both are agency-agnostic and driven by a discovery profile YAML. For the financial projection itself, route to start-roi.
 ---
 
 # build-what-we-learned
@@ -79,15 +79,15 @@ The CDTA reference profile is at `encore/lib/data/discovery_profile_example.yaml
 
 ## How to use
 
-When the SE asks for the doc, the skill body does this:
+When the user asks for the doc:
 
-1. **Check for a discovery profile.** Look in `~/.encore/discovery/<slug>.yaml` first; if absent, ask the SE to provide the onsite notes (workflows, quotes, themes).
+1. **Check for a discovery profile.** Look in `~/.encore/discovery/<slug>.yaml` first; if absent, ask for the onsite notes (workflows, quotes, themes).
 
 2. **Validate the profile.** The renderer runs two pre-flight checks:
-   - **Commitment-language scan.** Phrases like "Spare commits," "Spare guarantees," "Spare promises" are flagged. SE removes or rewords before render.
-   - **Em-dash scan.** Any `--` between words is flagged. Em-dashes are an AI-generated tell; rewrite as commas, periods, or parens.
+   - **Commitment-language scan.** Phrases like "Spare commits," "Spare guarantees," "Spare promises" are flagged. Remove or reword before render.
+   - **Em-dash scan.** Any `--` between words is flagged. Rewrite as commas, periods, or parens.
 
-   Both run as warnings, not blocks. The SE can ship anyway, but should know.
+   Both run as warnings, not blocks. The user can ship anyway, but should know.
 
 3. **Call the MCP tool.**
 
@@ -110,23 +110,14 @@ A 6-7 page PDF at `<out_dir>/<slug>_what_we_learned_<date>.pdf`. Brand-consisten
 - **First-name + role attribution only.** "Scott · Senior Dispatcher" not "Senior dispatcher at CDTA." Names earn the doc's credibility.
 - **Strengths section is non-optional.** Naming what's working at the agency is what makes the diagnosis of what's broken credible. Three short bullets minimum.
 - **The financial handoff is one paragraph.** No numbers, no scenarios. The handoff points the reader at the ROI doc.
-- **Em-dashes (--) and "Spare commits" phrases get flagged.** The renderer reports them as warnings; SE clears before sharing externally.
+- **Em-dashes (--) and "Spare commits" phrases get flagged.** The renderer reports them as warnings; clear them before sharing externally.
 
 ## Companion skills
 
-- **`start-roi`** — the unified ROI flow. Use first if the SE wants both docs from the same onsite.
-- **`download-report`** — produces the financial ROI PDF. Use after this skill when the SE wants both docs delivered as a pair.
+- **`start-roi`** — the ROI flow and the financial ROI PDF (use its render-only mode to produce the pair's second doc, or the full flow if the profile needs work).
 - **`tune-assumptions`** — pre-PDF tuning artifact for the ROI side.
+- **`build-deck`** — the presentation companion when the deal needs slides too.
 
-## Skill routing
+## Routing
 
-This skill fires when the SE explicitly asks for the discovery doc. It does NOT fire on a generic "build a report" prompt that doesn't reference discovery, onsite, or what-we-learned. Triggers:
-
-- "Build the what we learned doc"
-- "Draft the onsite findings"
-- "Create the discovery diagnosis"
-- "Generate the qualitative companion"
-- "Produce the post-onsite report"
-- "I just got back from the onsite, draft the diagnosis"
-
-If the SE is asking for the financial projection, route to `start-roi` or `download-report` instead.
+This skill fires when the user explicitly asks for the discovery doc (onsite findings, discovery diagnosis, qualitative companion, post-onsite report). It does NOT fire on a generic "build a report" prompt — those route to `start-roi`.

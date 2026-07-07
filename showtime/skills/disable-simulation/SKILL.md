@@ -1,71 +1,17 @@
 ---
 name: disable-simulation
-description: Stop a running simulation by flipping its status to "disabled". Use when the SE says "kill the demo", "stop the simulation", "disable sim X", "turn off the demo", "the demo is over". Wraps the read-modify-PUT cycle that flips status. Optionally also resets duties and requests if the SE wants a clean slate before re-enabling later.
+description: Stop a running simulation by flipping its status to "disabled" — for ending a demo, turning off a sim that is no longer needed, or cleaning up before re-enabling later. Wraps the read-modify-PUT cycle that flips status, re-fetching the simulation immediately before the write. Optionally also resets duties and requests for a clean slate.
 ---
 
 # Disable Simulation
 
 Stop a simulation from publishing live messages and generating duties. The simulation object stays around (so the SE can re-enable it later or use it as a template), but vehicles disappear from the live map within ~30 seconds.
 
-## Step 0 — Ensure auth (transparent precondition)
+The client re-fetches the simulation immediately before flipping status and compares `updatedAt` — if the sim changed since read, the write aborts with a "simulation changed since read — re-read and re-apply" error rather than overwriting a concurrent edit.
 
-Before doing anything else: check whether the plugin has the tokens it needs
-to talk to Spare. If they're missing or expired, run the auth flow **inline,
-without asking the user to invoke it explicitly**. The user said *"do this
-thing"* — they didn't say *"first authenticate, then do this thing."* Auth is
-infrastructure, not a step the user needs to think about.
+## Step 0 — Auth check
 
-Concretely:
-
-```python
-import sys
-sys.path.insert(0, '<plugin_root>/lib')
-from token_provider import default_provider, TokenProviderError
-
-provider = default_provider()
-
-# Probe — does a quick token lookup work, or do we need to acquire?
-try:
-    provider.get_superadmin_token()
-    # If you already know the target org, also probe its user token:
-    # provider.get_user_token(target_org_id)
-    needs_auth = False
-except TokenProviderError:
-    needs_auth = True
-
-if needs_auth:
-    # Trigger the auth flow inline. Read skills/auth/SKILL.md.
-    #
-    # The default path is paste-from-devtools — works deterministically
-    # in any environment (terminal, Cowork, CI). Tell the user how to
-    # grab their bearer token(s) from platform.sparelabs.com DevTools
-    # (Network tab > any /v1/ request > Authorization header), use
-    # AskUserQuestion to collect the paste, then call:
-    #
-    #   from token_store import ingest_paste
-    #   ingest_paste(blob)
-    #
-    # The parser finds JWT-shaped strings in the paste, decodes each,
-    # classifies as superAdmin or user-by-org, persists to ~/.showtime
-    # /tokens.json (chmod 0600). Subsequent runs read from there.
-    #
-    # Don't lead with the bookmarklet flow or Claude-in-Chrome — those
-    # are alternatives documented in skills/auth/SKILL.md, not the
-    # default.
-    pass
-```
-
-The skill should communicate to the user what's happening but **not require
-them to type a separate command**. Something like:
-
-> "I need to auth with Spare first — opening your browser to capture the
->  session tokens. This takes about 30 seconds."
-
-Then run the flow, then continue with whatever the user actually asked for.
-
-If the user explicitly invoked `auth` as their top-level intent, that's the
-re-acquire path — drop any cached tokens first, then run the flow.
-
+Check for cached tokens before making API calls: `default_provider()` reads env vars, the OS keychain, and `~/.showtime/tokens.json`, treating expired tokens as missing. If it raises `TokenProviderError`, direct the user to the showtime `auth` skill's paste-from-devtools flow, then continue. On a 401 mid-flow, the client invalidates the affected token automatically — re-prompt via the same paste flow.
 
 ## When to invoke
 
@@ -77,9 +23,9 @@ re-acquire path — drop any cached tokens first, then run the flow.
 ## What it does
 
 1. Resolves the simulation ID (from explicit input, or by listing the SE's enabled sims and asking).
-2. Reads the current simulation.
+2. Re-fetches the current simulation immediately before the write.
 3. Sets `status: "disabled"`.
-4. PUTs the full object back.
+4. PUTs the full object back (freshness-guarded on `updatedAt`).
 5. Confirms.
 
 ## Implementation
@@ -103,7 +49,7 @@ for sim in client.list_all_simulations():
             client.disable(sim["id"])
 ```
 
-The `client.disable()` helper handles the read-modify-write cycle.
+The `client.disable()` helper handles the read-modify-write cycle, including the fresh GET before the PUT and the `updatedAt` freshness guard.
 
 ## Optional cleanup
 
@@ -123,6 +69,7 @@ If no, leave them in place — sometimes the SE wants to re-enable with the same
 - **Sim is already disabled.** Skill no-ops gracefully and tells the SE.
 - **Sim's `enabledUntil` is in the past.** The status is already effectively disabled (the API auto-flips after the deadline). Skill confirms and exits.
 - **Many enabled sims across orgs.** The skill lists them, lets the SE pick which to disable, and confirms each one — never bulk-disables silently.
+- **`StaleSimulationError` on the PUT.** Someone (or something) edited the sim between read and write. Re-fetch, confirm the SE still wants to disable, and retry.
 
 ## Naming
 

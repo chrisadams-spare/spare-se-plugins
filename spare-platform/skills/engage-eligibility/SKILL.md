@@ -90,12 +90,19 @@ Get the form's `fieldGroupId` (`GET`/`LIST-engage-forms`), then `LIST-customSche
 
 > **Efficiency — fill in ONE sweep, never form-by-form with the user.** Pull the case type's forms (`LIST-engage-forms`, filter by `caseTypeId`), list all custom-schema fields once (paged, `limit=50`), bucket them by `fieldGroupId`, build every form's metadata in one pass, then bulk `POST-engage-case-forms`. For a full case type (~30 forms), delegate the list-bucket-fill sweep to a subagent (pass the `caseId` + an applicant persona for plausible values) and have it return a per-form summary.
 
+## Spreading cases across statuses + cleanup (from real runs)
+
+Shared by `setup-eligibility` and `setup-resolve` (Resolve runs on the same Engage case infrastructure):
+
+- New cases land in the case type's DEFAULT status on creation (you cannot set the status in the create body). To spread filled cases realistically across the pipeline, after creating each case call `PATCH-engage-case` (`/engage/cases/{id}`) with `{ "statusId": "<target status id>" }`. Capture the status ids you created and distribute cases across them (some New/Received, some In Review, some Approved/Resolved).
+- Cleanup is archive, not delete: hard delete (`DELETE-engage-case`) requires the `DELETE_ANY_CASE` permission, which org keys usually lack (403). To tear down a demo non-destructively, `PATCH-engage-case` with `{ "isArchived": true }` per case, and `PATCH-engage-caseType` with `{ "status": "archived" }` to retire the demo case type (its statuses retire with it). Never rely on hard delete.
+
 ## Cautions
 
 - **Sensitive data.** Eligibility records are PII and often medical/ADA-protected. Only read what the task needs; never page through bulk applicant data without a reason.
 - **Read-only first.** When exploring, prefer GET endpoints. If the server is started with `SPARE_MCP_READONLY=true`, writes are blocked by design — that's a safe default for investigation.
 - **Confirm before writing.** Creating cases, recording determinations, or sending letters changes an applicant's record. Confirm intent and verify the body schema with `endpoint_getDoc` first.
-- **Pagination.** Use the `list-data` skill conventions (`limit`/`skip`) on all Engage list endpoints.
+- **Pagination.** Use the `using-spare-mcp` pagination conventions (`limit`/`skip`) on all Engage list endpoints.
 
 ## If Engage isn't loaded
 

@@ -1,5 +1,7 @@
 # Spare Reference Deployments — SE Quick Guide
 
+> **Snapshot from early 2026 — verify anything time-sensitive (dates, go-lives, personnel) before citing to a customer.**
+
 ## How to Use This
 
 Match 1-2 deployments to each prospect's pain. Lead with the reference that maps closest to their situation, and have a secondary ready. Use the quantitative before/after figures as proof points, not just logos.
@@ -33,7 +35,7 @@ Match 1-2 deployments to each prospect's pain. Lead with the reference that maps
 
 **Key outcomes (so far)**:
 - Eligibility live Dec 2025: ~1,500 apps/month, 120 appointments/week, <7 day wait, 1,600+ auto-generated letters. Described internally as "one of the smoothest launches" OCTA has experienced.
-- Operations go-live targeting July 3, 2026
+- Operations go-live was targeting July 3, 2026 — verify current status
 - AI Voice LOI signed to deploy alongside operations
 - Baseline OTP ~60% under Trapeze — significant room for improvement
 

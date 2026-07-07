@@ -1,6 +1,6 @@
 ---
 name: auth
-description: Bootstrap or refresh authentication for the showtime plugin. Use when the user says "auth showtime", "log in to showtime", "refresh tokens", or when any other showtime skill fails because tokens are missing. Captures both Spare token types (superAdmin + per-org user) — by default via paste from browser devtools, since this works in any environment (terminal, Cowork). Bookmarklet handshake and Claude-in-Chrome agent capture are documented as optional alternatives.
+description: Bootstrap or refresh authentication for the showtime plugin. Captures both Spare token types (superAdmin + per-org user) via paste-from-devtools by default, since that works in any environment (terminal, Cowork, CI). Applies when tokens need to be set up or refreshed, or when another showtime skill fails with missing/expired tokens or a 401. The bookmarklet handshake and Claude-in-Chrome agent capture are documented as explicit opt-in alternatives.
 ---
 
 # Showtime Auth
@@ -15,6 +15,8 @@ The Spare SPA holds and uses both simultaneously. Showtime needs both to operate
 ## The default path: paste from devtools
 
 This is the path that works **deterministically in every environment** — terminal Claude Code, Cowork, anywhere. No bookmarklet, no Claude-in-Chrome integration, no localhost networking. The user pastes one or two strings into chat; the plugin parses, classifies, and persists them.
+
+The plugin's `default_provider()` is **non-interactive**: on a cache miss (or after a 401 invalidates a token) it raises `TokenProviderError` pointing here — it never auto-launches a browser or blocks on a handshake.
 
 ### Step-by-step
 
@@ -53,7 +55,7 @@ This is the path that works **deterministically in every environment** — termi
    > - superAdmin token (no expiry)
    > - user token for org `8b712919-81dc-4d6b-80bf-31049b7ef87f` (expires in 6 months)
    >
-   > Tokens stored in `~/.showtime/tokens.json` (chmod 0600). Subsequent showtime invocations will use them automatically until they expire."
+   > Tokens stored in `~/.showtime/tokens.json` (created atomically with 0600 perms). Subsequent showtime invocations will use them automatically until they expire."
 
 5. **If something's missing**, prompt for the specific gap. E.g., if only superAdmin came through:
 
@@ -73,24 +75,24 @@ Resolution order in `TokenProvider`:
 1. **Env var override** (`SPARE_SUPERADMIN_TOKEN`, `SPARE_USER_TOKEN_<orgId>`, or legacy `SPARE_SESSION_TOKEN` → superadmin slot).
 2. **In-memory cache** (within a single plugin invocation).
 3. **OS keychain** (`showtime / superadmin`, `showtime / user-<orgId>`) — used in environments that have a working keyring backend (typically terminal Claude Code on macOS/Linux/Windows).
-4. **File store** at `~/.showtime/tokens.json` (chmod 0600). Used as fallback when keychain is unavailable, e.g. in Cowork's sandbox.
-5. **Fresh acquisition** — this skill kicks in via the paste flow above.
+4. **File store** at `~/.showtime/tokens.json` (created atomically with 0600 perms). Used only when the keychain is unavailable or a keychain write fails — a successful keychain write does NOT leave a duplicate plaintext copy on disk.
+5. **Fresh acquisition** — the non-interactive default raises `TokenProviderError` directing the SE here (this paste flow).
 
-Writes go to both keychain (best-effort) and file (always-on), so any backend that reads the slot finds it.
+Cached and stored tokens carry an `expires` claim; the provider checks it (with a ~60s skew) before returning a token and treats expired tokens as a cache miss, so an expired token triggers this skill rather than a mystery 401.
 
 ## Optional alternative paths
 
-If for some reason the paste flow doesn't work for a particular SE — or they specifically prefer a more automated experience — two alternatives exist:
+If for some reason the paste flow doesn't work for a particular SE — or they specifically prefer a more automated experience — two alternatives exist. Both are explicit opt-ins; the plugin never triggers them automatically.
 
-### Bookmarklet handshake
+### Bookmarklet handshake (opt-in)
 
-The plugin generates a one-time install page (`~/.showtime/auth_setup.html`), opens it in the SE's browser, the SE drags the bookmarklet into their bookmark bar, then clicks it on `platform.sparelabs.com`. The bookmarklet captures both tokens via fetch/XHR interceptors and POSTs them to a localhost listener.
+The plugin generates a one-time install page (`~/.showtime/auth_setup.html`), opens it in the SE's browser, the SE drags the bookmarklet into their bookmark bar, then clicks it on `platform.sparelabs.com`. The bookmarklet captures both tokens via fetch/XHR interceptors and POSTs them to a localhost listener. The listener binds to 127.0.0.1, allows only the platform origin, and requires a per-run handshake secret embedded in the bookmarklet URL — so the bookmarklet must be re-dragged for each run.
 
 Caveats:
-- Requires localhost networking between browser and plugin runtime. Works in terminal Claude Code; may not work in Cowork's sandbox.
+- Requires localhost networking between browser and plugin runtime. Works in terminal Claude Code; does not work in Cowork's sandbox.
 - 60-second timeout race — if no API request fires during the capture window, the SE has to click again.
 
-Run via:
+Opt in via `SHOWTIME_INTERACTIVE_AUTH=1` (makes `default_provider()` return the bookmarklet provider) or run directly:
 ```python
 import sys
 sys.path.insert(0, '<plugin_root>/lib')
@@ -100,7 +102,7 @@ bundle = run_auth_bridge()  # blocks while bookmarklet handshake completes
 merge_into_store(bundle)
 ```
 
-### Agent-driven (Claude in Chrome)
+### Agent-driven (Claude in Chrome, opt-in)
 
 When `mcp__Claude_in_Chrome__*` tools are available, the agent can drive the browser itself: navigate to platform, inject the same fetch/XHR interceptor JS, capture both tokens automatically. Same auth_bridge listener; just a different trigger.
 
@@ -114,11 +116,11 @@ When `mcp__Claude_in_Chrome__*` tools are not available, **don't silently fall b
 
 - **No tokens captured from paste** — check the JWT shape regex matched anything. If the user pasted something that doesn't contain `eyJ.*\.eyJ.*\..*`, ask them to re-grab from devtools.
 - **Only superAdmin captured, no user token** — prompt for a user-context token specifically.
-- **Token expired (401 from API)** — `SimcityClient`/`OrgClient` auto-invalidate the affected scope on 401. The next call hits this skill, which re-prompts for a fresh paste.
+- **Token expired (401 from API)** — `SimcityClient`/`OrgClient` auto-invalidate the affected scope on 401. The next call raises `TokenProviderError`, which routes here for a fresh paste.
 - **`~/.showtime/tokens.json` not writable** — file system or perms issue. The plugin still works in-memory for the current invocation but nothing persists. Tell the user.
 
 ## What this skill does NOT do
 
 - Drive the SE's password/SSO login. If their session has expired in the browser, they need to log into platform.sparelabs.com themselves first, then re-paste.
 - Validate token signatures. We trust JWT payloads enough to read `type` and `organizationId`; the API does the actual auth check on first use.
-- Auto-refresh expired tokens. When a 401 comes back, we invalidate and re-prompt.
+- Auto-refresh expired tokens. When a token expires (or a 401 comes back), we invalidate and re-prompt.

@@ -295,7 +295,7 @@ def _generate_roi_pdf(args: dict[str, Any]) -> dict[str, Any]:
     profile_yaml = args.get("profile_yaml") or ""
     if not profile_yaml.strip():
         return {"error": (
-            "No prospect profile was provided. Run the agency-intake skill "
+            "No prospect profile was provided. Run start-roi's guided intake "
             "first to build one (it walks through agency lookup + NTD data + "
             "operational baseline in five steps), then re-run this. If the "
             "profile already exists at ~/.encore/prospects/<slug>.yaml, pass "
@@ -309,14 +309,14 @@ def _generate_roi_pdf(args: dict[str, Any]) -> dict[str, Any]:
             f"The profile YAML couldn't be parsed: {e}. This usually means "
             f"a stray indentation or an unquoted special character. Open the "
             f"profile file in a text editor and check the line referenced "
-            f"above, or re-run agency-intake to rebuild from a clean template."
+            f"above, or re-run start-roi's guided intake to rebuild from a clean template."
         )}
 
     if not isinstance(profile, dict):
         return {"error": (
             "The profile YAML parsed but isn't structured as a mapping (the "
             "top level should be `agency:`, `operational:`, etc.). Re-run "
-            "agency-intake to rebuild from a clean template."
+            "start-roi's guided intake to rebuild from a clean template."
         )}
 
     agency = profile.get("agency") or {}
@@ -2900,7 +2900,7 @@ def _generate_what_we_learned_pdf(args: dict[str, Any]) -> dict[str, Any]:
     profile_yaml = args.get("profile_yaml") or ""
     if not profile_yaml.strip():
         return {"error": (
-            "No prospect profile was provided. Run the agency-intake skill "
+            "No prospect profile was provided. Run start-roi's guided intake "
             "first to build one (it walks through agency lookup + NTD data + "
             "operational baseline in five steps), then re-run this. If the "
             "profile already exists at ~/.encore/prospects/<slug>.yaml, pass "
@@ -2914,14 +2914,14 @@ def _generate_what_we_learned_pdf(args: dict[str, Any]) -> dict[str, Any]:
             f"The profile YAML couldn't be parsed: {e}. This usually means "
             f"a stray indentation or an unquoted special character. Open the "
             f"profile file in a text editor and check the line referenced "
-            f"above, or re-run agency-intake to rebuild from a clean template."
+            f"above, or re-run start-roi's guided intake to rebuild from a clean template."
         )}
 
     if not isinstance(profile, dict):
         return {"error": (
             "The profile YAML parsed but isn't structured as a mapping (the "
             "top level should be `agency:`, `operational:`, etc.). Re-run "
-            "agency-intake to rebuild from a clean template."
+            "start-roi's guided intake to rebuild from a clean template."
         )}
 
     agency = profile.get("agency") or {}

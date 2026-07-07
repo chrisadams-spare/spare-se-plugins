@@ -15,18 +15,17 @@ Read `using-spare-mcp` and `engage-eligibility` first (Engage three-tier form fi
 1. Case statuses - `POST-engage-case-statuses`. A realistic pipeline: New, In Review, Functional Assessment, Approved, Denied, Expired. Capture the returned ids in a key map.
 2. Case types - `POST-engage-caseTypes` (e.g. ADA Paratransit Eligibility, Recertification, Travel Training). Add tags via `POST-engage-case-type-tags`; enable rider linking via `POST-engage-caseTypeObjectLink` so cases bridge to riders.
 3. Forms / assessments - `POST-engage-forms` (paper-application digitization + functional assessment). Preserve field labels and option lists. Then `POST-engage-case-forms` to attach forms to the case types.
-4. Applicant riders - `POST-rider` (persona default Oskar Dunklee + a varied set: different eligibility/accessibility).
+4. Applicant riders - `POST-rider` (demo rider persona per `references/org-conventions.md`, plus a varied set: different eligibility/accessibility).
 5. Filled cases - `POST-engage-cases` spread ACROSS the statuses (some New, some In Review, some Approved/Expired) so the dashboard and automations look real. Fill form responses, attach tags (`POST-engage-case-tags`) and rider links (`POST-engage-caseObjectLinks`). Optionally `POST-engage-cases-apply-triage`.
 6. Memberships (the bridge to booking) - set rider eligibility type + expiration; use `POST-groupMemberships` for conditional eligibility groups (distance, travel-trained).
 
 ## After
-Report counts per object (statuses, case types, forms, cases by status, riders, memberships) with ids. Auto-execute in UAT test orgs; never prod, never destructive.
+Verify by re-GETting, not by self-reporting: re-run the LIST ops and compare actual counts per object (statuses, case types, forms, cases by status, riders, memberships) against the intended plan — optionally via a subagent — then report with ids. Auto-execute in UAT test orgs; never prod, never destructive.
 
 ## Field gotchas (from real runs)
 - `displayIdPrefix` is REJECTED on `product: "engage"` case types ("Display ID prefix can only be set for Resolve case types"). Only set it for Resolve. For eligibility (engage) case types, omit it.
 - Case statuses require a `caseTypeId` (statuses belong to a case type) plus `label`, `key`, `order` (lexicographic string e.g. "a","b","c"), `theme`, and `stage` (create accepts only `inProgress` or `done`). Create the case type first, then its statuses.
 
 
-## Spreading cases across statuses + cleanup (from real runs)
-- New cases land in the case type's DEFAULT status on creation (you cannot set the status in the create body). To spread filled cases realistically across the pipeline, after creating each case call `PATCH-engage-case` (`/engage/cases/{id}`) with `{ "statusId": "<target status id>" }`. Capture the status ids you created and distribute cases across them (some New/Received, some In Review, some Approved/Resolved).
-- Cleanup is archive, not delete: hard delete (`DELETE-engage-case`) requires the `DELETE_ANY_CASE` permission, which org keys usually lack (403). To tear down a demo non-destructively, `PATCH-engage-case` with `{ "isArchived": true }` per case, and `PATCH-engage-caseType` with `{ "status": "archived" }` to retire the demo case type (its statuses retire with it). Never rely on hard delete.
+## Spreading cases across statuses + cleanup
+See `engage-eligibility` → "Spreading cases across statuses + cleanup (from real runs)" for the PATCH-status spread pattern and the archive-not-delete teardown.

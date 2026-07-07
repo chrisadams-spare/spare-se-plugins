@@ -3,9 +3,11 @@
 Spare's brand system as a portable Claude skill. Generates Spare-branded
 **HTML and PDF** documents that look like a senior Spare designer built them — the
 5-color palette, Bricolage Grotesque + Inter type, the white-card / colored-icon-tile
-component system, and the light/dark rhythm. Bundles the design tokens, fonts, and
-vector logo, and renders to PDF with no browser required, so it works **offline with
-no Spare-platform connector**.
+component system, and the light/dark rhythm. Bundles the design tokens and
+vector logo, and renders to PDF with no browser required, with **no Spare-platform
+connector**. Fonts load from Google Fonts when online; for offline/air-gapped
+renders, download the `.woff2` files per `assets/fonts/README.md` and switch the
+theme to its provided `@font-face` block.
 
 ## Install
 
@@ -46,7 +48,7 @@ skills/spotlight/
 ├── SKILL.md                      entry point + format routing
 ├── references/                   brand-guidelines · voice-and-tone · per-format recipes
 ├── assets/theme/                 sl-theme.css + color-tokens.json
-├── assets/fonts/                 Bricolage Grotesque + Inter (online by default)
+├── assets/fonts/                 download steps for offline fonts (Google Fonts by default)
 ├── assets/logos/                 Spare wordmark (vector svg + white) + SOURCES.md
 ├── assets/templates/             one-pager.html, dark/feature HTML-slide starters
 └── scripts/                      html_to_pdf.py · brand_lint.py

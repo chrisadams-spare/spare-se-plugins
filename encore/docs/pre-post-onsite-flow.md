@@ -1,6 +1,6 @@
 # Pre→Post Onsite ROI Flow
 
-How to render an ROI before an onsite, and then re-render the same profile after the onsite with the agency-voiced observations layered in. Introduced in v0.15.0.
+How to render an ROI before an onsite, and then re-render the same profile after the onsite with the agency-voiced observations layered in.
 
 ## The two states
 
@@ -20,12 +20,12 @@ The same prospect profile can render two different ROI reports depending on whet
 Agency hasn't had an onsite. They've sent over data (NTD baseline, trip manifests, sim outputs from a Spare Engine run). SE wants a credible projection to send before the day-onsite is scheduled.
 
 ```bash
-# Profile gets created by agency-intake. onsite_completed defaults to false.
-encore agency-intake "Whitehorse Transit"
+# Profile gets created by start-roi's guided intake. onsite_completed defaults to false.
+encore start-roi "Whitehorse Transit"
 # Optional: tune assumptions
 encore tune-assumptions whitehorse-transit
-# Render the data-only ROI
-encore download-report whitehorse-transit
+# Render the data-only ROI (start-roi render-only mode)
+encore start-roi whitehorse-transit --render-only
 ```
 
 Result: a 12-section ROI PDF that says "What the Data Shows for Whitehorse Transit," methodology lead reads as a data-driven projection, lever-table prose stays grounded in what the metrics and simulation imply.
@@ -89,7 +89,7 @@ This refuses to render until `onsite_completed: true`. Once it does, you get the
 ### 4. Re-render the ROI
 
 ```bash
-encore download-report whitehorse-transit
+encore start-roi whitehorse-transit --render-only
 ```
 
 Same agency, same engine, different document. Now reads:
@@ -105,7 +105,7 @@ The financial numbers may shift if `new_metrics` updated the baseline. The narra
 The post-onsite output is two PDFs that ship together:
 
 1. **`<agency>_What_We_Learned_<date>.pdf`** — qualitative diagnosis, one workflow per page, verbatim cover quote, named heroes from the agency's team. Renders via `build-what-we-learned`.
-2. **`<agency>_Spare_Paratransit_ROI_<date>.pdf`** — financial projection with the onsite observations layered in. Renders via `download-report` (or `generate_roi_pdf` directly).
+2. **`<agency>_Spare_Paratransit_ROI_<date>.pdf`** — financial projection with the onsite observations layered in. Renders via start-roi's render-only mode (or `generate_roi_pdf` directly).
 
 Ship them as a pair. The qualitative doc reads first; the financial doc reads second.
 
@@ -120,18 +120,18 @@ Specific things that are NEVER permitted pre-onsite:
 - Any reference to a `What We Learned` companion document
 - Specific workflow observations as if Spare had heard them firsthand
 
-The `build-what-we-learned` skill hard-blocks on this. The ROI skill flexes its prose around the flag without blocking, since the data-driven version is a legitimate output.
+The `build-what-we-learned` skill hard-blocks on this. The ROI render flexes its prose around the flag without blocking, since the data-driven version is a legitimate output.
 
 ## Migrating an older profile
 
-Profiles created on schema_version 1 or 2 (pre-v0.15.0) auto-migrate on load:
+Profiles created on schema_version 1 or 2 auto-migrate on load:
 
 - `metadata.onsite_completed` defaults to `false`
 - `metadata.onsite_date` defaults to `null`
 - `observations.by_lever.*` defaults to `null` for all five levers
 - `observations.new_metrics` defaults to `[]`
 
-After migration, the profile renders identically to its pre-v0.15.0 behavior in the pre-onsite state. If the profile was for a deal where the onsite had happened, the SE flips `onsite_completed: true` manually (and optionally backfills `observations.by_lever` from the onsite notes).
+After migration, the profile renders identically to its previous behavior in the pre-onsite state. If the profile was for a deal where the onsite had happened, the SE flips `onsite_completed: true` manually (and optionally backfills `observations.by_lever` from the onsite notes).
 
 ## File locations
 

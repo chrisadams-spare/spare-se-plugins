@@ -1,14 +1,16 @@
 ---
 name: spotlight
-description: Spare's brand system for generating on-brand documents as HTML and PDF — one-pagers, proof points, ROI briefs, investigations, case studies, reports, and HTML slides. Use whenever building a Spare-branded deliverable, or any time the user asks for something to "look like Spare," "match Spare branding," "on-brand," or "Spare-styled." Provides the canonical color palette (Spare Purple #5D1B69, Yellow, Coral, Blue), Bricolage Grotesque + Inter typography, the white-card / colored-icon-tile component system, the light/dark rhythm, and the bundled CSS theme, fonts, and vector logo. Renders to PDF with no browser required via WeasyPrint. Other SE skills (encore, checkmate, se-roi-report) can read this skill's references before rendering any customer-facing document. Fully standalone — no Spare-platform connector required.
+description: Spare's brand system for generating on-brand documents as HTML and PDF — one-pagers, proof points, ROI briefs, investigations, case studies, reports, and HTML slides. Use whenever building a Spare-branded deliverable, or any time the user asks for something to "look like Spare," "match Spare branding," "on-brand," or "Spare-styled." Provides the canonical palette (Spare Purple, Yellow, Coral, Blue), Bricolage Grotesque + Inter typography, the white-card / colored-icon-tile component system, the light/dark rhythm, and the bundled CSS theme and vector logo. Renders to PDF with no browser required via WeasyPrint. Other SE skills (encore — including its ROI skills — and checkmate) can read this skill's references before rendering any customer-facing document. Fully standalone — no Spare-platform connector required.
 ---
 
 # Spare Brand
 
 The single source of truth for what a Spare document looks and sounds like. This
 skill turns any output into something a senior Spare designer would recognize as
-on-brand. It bundles the real Sightline design tokens, the two brand fonts, and
-the logo, so it works offline with no platform dependency.
+on-brand. It bundles the real Sightline design tokens and the logo, with no
+platform dependency. Fonts load from Google Fonts when online; for offline or
+air-gapped renders, download the two `.woff2` files per `assets/fonts/README.md`
+and switch `sl-theme.css` to its ready-made `@font-face` block.
 
 ## Core philosophy (read first, applies to every format)
 
@@ -38,12 +40,16 @@ native Sightline rendering exactly (pixel-faithful), then exports to PDF via
 
 - `assets/theme/sl-theme.css` — the full brand stylesheet (tokens + components).
 - `assets/theme/color-tokens.json` — machine-readable palette, scales, rules.
+- `assets/fonts/README.md` — fonts pull from Google Fonts by default; this README
+  has the exact download steps and filenames for fully-offline rendering.
 - `assets/logos/` — full Spare wordmark in vector: `spare-logo.svg` (fill
   `currentColor`, so it adapts to light/dark from a CSS token) and
   `spare-logo-white.svg` (for dark backgrounds). Embed inline so the path inherits
   color. PNG logomark/favicon variants are listed in `assets/logos/SOURCES.md`.
 - `assets/templates/` — ready-to-copy starters: `one-pager.html` (report layout),
   `dark-cover-slide.html` and `feature-columns-slide.html` (HTML slides).
+  These link `../theme/sl-theme.css` relatively — any copy placed outside
+  `assets/templates/` must inline the full CSS in a `<style>` tag (or fix the href).
 
 ## Scripts
 

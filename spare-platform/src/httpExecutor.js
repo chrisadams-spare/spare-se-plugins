@@ -68,6 +68,31 @@ export async function executeOperation(record, { params = {}, body } = {}, ctx) 
   }
   telemetry.url = url;
 
+  // UAT write-guard: every non-GET/HEAD request must resolve to a *.uat.sparelabs.com
+  // host unless the operator explicitly opts in to production writes. This is the single
+  // choke point for all writes — endpoint_callByOperationId, endpoint_batchCall, and
+  // endpoint_bulkByQuery all execute through executeOperation().
+  if (record.method !== "GET" && record.method !== "HEAD") {
+    let host = "";
+    try {
+      host = new URL(url).hostname.toLowerCase();
+    } catch {
+      /* unparseable URL falls through to the guard below */
+    }
+    const isUatHost = host.endsWith(".uat.sparelabs.com");
+    if (!isUatHost && process.env.SPARE_ALLOW_PROD_WRITES !== "true") {
+      return {
+        success: false,
+        error:
+          `Blocked by UAT write-guard: ${record.method} ${record.operationId} resolves to host "${host || url}", ` +
+          `which is not a *.uat.sparelabs.com host. Writes are restricted to UAT to protect production data; ` +
+          `GET/HEAD reads are always allowed. To intentionally enable writes against this host, set ` +
+          `SPARE_ALLOW_PROD_WRITES=true in the connector environment and restart the server.`,
+        telemetry: { ...telemetry, blocked: true, blockedBy: "uat-write-guard", duration: Date.now() - start },
+      };
+    }
+  }
+
   // Pick the credential: the master/superAdmin token for admin-scoped specs (org
   // enumeration, simulations) when one is set; otherwise the per-org API key.
   const authToken = (record.auth === "admin" && ctx.adminToken) ? ctx.adminToken : ctx.apiKey;

@@ -27,27 +27,21 @@ Rewrite every customer-facing comment in the matrix so it sounds like Spare, not
 
 ## Spare voice principles (the rules this skill enforces)
 
-1. **Active voice with concrete verbs.** "Spare tags each asset" not "assets can be tagged by Spare." Ban nominalizations like "categorize with configurable attributes" (→ "tag with attributes").
+The full voice reference, including the before/after table, the opener-variety patterns, and the complete banned-phrase lists, lives in `skills/fill-rfp-matrix/references/voice-templates.md`. That file is the single source of truth; read it before scanning. The principles in brief:
+
+1. **Active voice with concrete verbs.** "Spare tags each asset" not "assets can be tagged by Spare." Ban nominalizations like "categorize with configurable attributes" (→ "tag with attributes"). Replace "is reflected in" / "is passed to" / "is exchanged with" with active verbs like "flows to," "syncs to," "sends."
 2. **Short sentences, one idea each.** Split anything with three commas or a semicolon+conjunction. Target sentence length: 15-25 words.
-3. **No hedge filler.** Ban the following words/phrases from customer-facing comments and rewrite around them:
-   - `typically`, `typically owned`, `typically maintained`, `typically handled by`
-   - `fully documented`, `comprehensively`, `robustly`, `seamlessly`, `leveraging`, `leveraged`, `robust`, `cutting-edge`, `best-in-class`, `powerful`, `elevate`
-   - `is reflected in`, `is passed to`, `is exchanged with` → replace with active verbs like "flows to," "syncs to," "sends"
-   - `the platform exposes` (when appearing in more than one row of the same sheet) → vary the subject
-4. **Plain language.** Replace jargon with ordinary words when the meaning is the same:
-   - "threshold logic is typically owned in the ERP" → "the ERP owns the threshold"
-   - "data flows for asset master, purchase orders, receipts" → "asset, PO, and receipt data flows"
+3. **No hedge filler or vendor-register phrases.** Rewrite around any phrase on the banned lists in `voice-templates.md` ("Banned vendor-register phrases" and "Never-use phrases" sections).
+4. **Plain language.** Replace jargon with ordinary words when the meaning is the same: "threshold logic is typically owned in the ERP" → "the ERP owns the threshold."
 5. **Confident, not salesy.** State what Spare does. Skip the adjectives. Delete any "we pride ourselves," "robust and scalable," or similar puffery.
 6. **No quoted-requirement preamble or colon-intro template.** Ban the pattern `Spare [verb] "[requirement]" in Spare EAM: [actual answer]`. If you see this pattern, delete the first clause up through the colon and keep the substantive answer (rewritten in Spare voice).
 7. **No "Spare's" followed by a preposition.** `Spare's within Spare EAM, X is covered` → rewrite as `Spare EAM covers X` or `Within Spare EAM, X happens`.
-
-See `checkmate/skills/fill-rfp-matrix/references/voice-templates.md` for the full reference including before/after examples.
 
 ## What gets rewritten
 
 Rewrite any row whose comment matches one or more of:
 
-1. **Contains any banned vendor-register phrase** (the list under Principle 3 above).
+1. **Contains any banned vendor-register or never-use phrase** (the lists in `voice-templates.md`).
 2. **Opens with a quoted-requirement splice** — `Spare [verb] "..."` where the quote contains the requirement phrase.
 3. **Uses the colon-intro construction** — a first clause of 6+ words followed by a colon followed by the actual substantive answer.
 4. **Opens with `Spare's` + preposition** — `Spare's within`, `Spare's in`, `Spare's regarding`, etc.
@@ -64,31 +58,24 @@ When rewriting (or drafting in the first place via fill-rfp-matrix), use this ro
 
 - **Track the previous 2 rows' openers.** If a new row would use the same first 2 words as the previous one, swap to a different opener pattern.
 - **Aim for at least 2 distinct patterns within any 5 consecutive rows.** Three identical-pattern rows in a row is a blocker.
-- **Valid alternates to `Spare [Product]` / `Spare's [feature]`:**
-  - `Within Spare [Product], [subject] [verb]...`
-  - `In Spare's [feature], [subject] [verb]...`
-  - `Each [entity] in Spare [Product]...`
-  - `[Entity] in Spare [Product] [verb]...`
-  - `Through Spare's [feature], ...`
-
-  See `voice-templates.md` "Opener variety" section for the full list with examples.
-- **Spare must still appear within the first 5-7 words of the opening clause.** "The platform" / "The system" / "Out of the box" / verdict-only openers are still banned.
+- **The valid opener patterns** (with examples) are the table in `voice-templates.md` "Opener variety"; rotate among `Spare [Product]...`, `Spare's [feature]...`, `Within Spare [Product], ...`, `In Spare's [feature], ...`, `Each [entity] in Spare [Product]...`, `[Entity] in Spare [Product]...`, `Through Spare's [feature], ...`.
+- **Spare must still appear within the first 5-7 words of the opening clause** (Rule 8). "The platform" / "The system" / "Out of the box" / verdict-only openers are still banned.
 
 ## How to rewrite
 
 For each violating row:
 
 1. **Identify what Spare actually does.** Read the existing comment and extract the factual content. If the comment is thin, re-consult the `search_precedents` results that sourced the row (cited in Internal Reasoning).
-2. **Rewrite using the before/after table patterns** in `voice-templates.md`. Start with `Spare`, `Spare's`, or `Spare [Product]`. Use active verbs. Keep sentences short. Delete hedge filler.
+2. **Rewrite using the before/after table patterns** in `voice-templates.md`. Lead with Spare prominently per the opener patterns. Use active verbs. Keep sentences short. Delete hedge filler.
 3. **Preserve the verdict.** This skill only rewrites the comment column. Do not change verdicts, confidence scores, or citations.
-4. **Keep Internal Reasoning / Sources as-is.** Do not rewrite citations. The SE needs that audit trail. The reasoning column should already be in the tagged format from v1.4.2 (`[PRECEDENT]`, `[DOCS]`, `[NOTION]`, `[GLEAN]`, `[KLUE]`, `[DEAL-CONTEXT]`, `[NO-SOURCE]`); leave the tags and identifiers untouched.
-5. **Respect `[NO-SOURCE]` rows.** If a row's reasoning starts with `[NO-SOURCE]`, the comment is either blank or a brief "needs SME review" stub by design. Do not rewrite blank-or-stub `[NO-SOURCE]` comments into drafted answers; that would re-introduce the Rule 2 violation v1.4.2 is closing.
+4. **Keep Internal Reasoning / Sources as-is.** Do not rewrite citations. The SE needs that audit trail. The reasoning column should already be in the tagged format (`[PRECEDENT]`, `[DOCS]`, `[NOTION]`, `[GLEAN]`, `[KLUE]`, `[DEAL-CONTEXT]`, `[NO-SOURCE]`); leave the tags and identifiers untouched.
+5. **Respect `[NO-SOURCE]` rows.** If a row's reasoning starts with `[NO-SOURCE]`, the comment is either blank or a brief "needs SME review" stub by design. Do not rewrite blank-or-stub `[NO-SOURCE]` comments into drafted answers; that would re-introduce a Rule 2 violation.
 
 ## Operating order
 
 ### Step 1: Announce
 
-**Post to user:** *"Enforcing Spare voice. Scanning N filled rows against tone rules..."*
+Post a brief note to the user that voice enforcement is starting and how many filled rows are being scanned.
 
 ### Step 2: Load the matrix
 
@@ -112,7 +99,7 @@ Save the file in place (or to a user-specified path).
 
 ### Step 6: Report
 
-**Post to user** a summary:
+Post a summary to the user:
 
 ```
 ✓ Voice enforcement complete.
@@ -144,5 +131,5 @@ Row 142 (passive voice):
 
 ## Reference files
 
-- `checkmate/skills/fill-rfp-matrix/references/voice-templates.md`: complete voice reference with before/after table and full banned-phrase list
-- `checkmate/skills/fill-rfp-matrix/references/methodology-rules.md`: underlying rules (Rule 4 opener, Rule 19 specificity, Rule 23 anti-splicing, Rule 26 precedent-content handling, Rule 27 opener grammar, Rule 28 quoted-requirement)
+- `skills/fill-rfp-matrix/references/voice-templates.md`: complete voice reference with before/after table, opener patterns, and the full banned-phrase lists (single source of truth)
+- `skills/fill-rfp-matrix/references/methodology-rules.md`: underlying rules (Rule 8 opener, Rule 19 specificity, Rule 23 anti-splicing, Rule 26 precedent-content handling, Rule 27 opener grammar, Rule 28 quoted-requirement)

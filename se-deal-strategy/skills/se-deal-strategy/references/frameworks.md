@@ -1,5 +1,7 @@
 # SE Deal Strategy Frameworks & Reference
 
+> **Snapshot from early 2026 — verify anything time-sensitive (dates, go-lives, personnel) before citing to a customer.**
+
 ## Table of Contents
 1. MEDDPICC for the Transit SE
 2. Stakeholder Mapping — B2G Transit

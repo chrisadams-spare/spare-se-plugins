@@ -10,7 +10,7 @@ Make a day-rebuild repeatable: capture the known-good configuration and ids so y
 ## Capture
 
 1. GET the service (full JSON, including matching config) and its zone(s).
-2. `endpoint_search` + LIST each supporting resource, paging past the cap: fleets, vehicle types, vehicles, drivers, duties. (For big lists use the `list-data` pagination conventions.)
+2. `endpoint_search` + LIST each supporting resource, paging past the cap: fleets, vehicle types, vehicles, drivers, duties. (For big lists use the `using-spare-mcp` pagination conventions.)
 3. Write one JSON file to the working folder, e.g. `snapshot-<org>-<date>.json`:
    ```json
    {
@@ -22,7 +22,7 @@ Make a day-rebuild repeatable: capture the known-good configuration and ids so y
      "requestSource": "<path to the request manifest, if any>"
    }
    ```
-   Store ids + the full service config (the part that's expensive to get right). This file is the baseline you reload from.
+   Store ids + the full service config (the part that's expensive to get right). This file is the baseline you reload from. In Cowork, the snapshot can also be rendered as an org-state dashboard artifact for an at-a-glance view of the captured config and counts.
 
 ## Wipe-and-reload a day — two calls
 

@@ -10,7 +10,7 @@ How Spare positions against named competitors. Use this when the agency's RFP na
 
 ## How to use positioning in RFP answers
 
-Do not lead with competitor names in customer-facing comments. The answer column should still open with `Spare` per Rule 5 and focus on what Spare does, not what the competitor doesn't. Competitive positioning is used to shape *which* Spare capabilities to foreground. Examples:
+Do not lead with competitor names in customer-facing comments. The answer column should still lead with Spare prominently per Rule 8 and focus on what Spare does, not what the competitor doesn't. Competitive positioning is used to shape *which* Spare capabilities to foreground. Examples:
 
 - If the incumbent is Fleetio and the RFP heavily emphasizes transit-specific compliance (VMRS, FTA), lean into Spare's transit-specific design and FTA compliance features.
 - If the incumbent is RTA and the RFP mentions long implementation timelines as a pain point, lean into Spare's 3-month deployment and cloud-native architecture.

@@ -10,6 +10,10 @@ only works with UAT-org-scoped keys. Showtime authenticates with a session
 JWT (your user's token), which can hit the same underlying endpoints
 directly — no second auth surface, no dependency on a plugin we don't own.
 
+Write safety: mutating requests (POST/PUT/PATCH/DELETE) are refused unless
+the client points at the UAT host (api.uat.sparelabs.com) or
+SHOWTIME_ALLOW_PROD=1 is set — same rail as simcity_client.
+
 Endpoint paths follow Spare's standard REST convention:
     LIST    GET    /v1/{resource}?organizationId=...&limit=...&skip=...
     GET     GET    /v1/{resource}/{id}
@@ -31,6 +35,7 @@ from typing import Any, Dict, Iterator, List, Optional
 
 import requests
 
+from simcity_client import assert_write_allowed
 from token_provider import TokenProvider
 
 logger = logging.getLogger(__name__)
@@ -88,6 +93,7 @@ class OrgClient:
 
         Use directly for one-off calls to endpoints not wrapped below.
         """
+        assert_write_allowed(self.base_url, method)
         url = f"{self.base_url}{path}"
         retry_done = False
         scope = f"user-{organization_id}" if organization_id else "superadmin"
@@ -118,15 +124,21 @@ class OrgClient:
         return self.request("GET", f"/v1/{resource}", organization_id=organization_id, params=params)
 
     def _list_all(self, resource: str, organization_id: str, **extra_params: Any) -> Iterator[Dict[str, Any]]:
+        # Keeps fetching while pages come back full, so pagination works even
+        # when a response omits `total` (same fix as SimcityClient.list_all_simulations).
         skip = 0
         page_size = 100
         while True:
             page = self._list(resource, organization_id, limit=page_size, skip=skip, **extra_params)
-            for item in page.get("data", []):
+            data = page.get("data", [])
+            for item in data:
                 yield item
-            total = page.get("total", 0)
             skip += page_size
-            if skip >= total:
+            total = page.get("total")
+            if total is not None:
+                if skip >= total:
+                    break
+            elif len(data) < page_size:
                 break
 
     # -- organizations (cross-org — uses superAdmin token) ------------------

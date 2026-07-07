@@ -4,7 +4,7 @@ The roi-from-simulation skill needs three categories of metrics from the test or
 Analytics V2:
 
   - BPVH (boardings per vehicle hour) by day type (weekday/Saturday/Sunday)
-  - OTP (on-time performance rate)
+  - OTP (on-time performance rate) — OPTIONAL; see caveat below
   - Trip counts by day type
 
 These come from cubes — the Spare data model. As of 2026 the relevant cubes
@@ -14,14 +14,17 @@ are:
   - Duty Report cube — primary source for BPVH (sum boardings ÷ sum revenue hours)
   - Ridership Report cube — alternate source for trip counts
 
-This module is a thin adapter. Each function takes an org ID and a date range
-and returns a single number (or a small dict for breakdowns). It does NOT
-implement the full cube query language — it builds a minimal POST body and
-ships it to the analytics endpoint.
+This module is a thin adapter. Each function takes an AnalyticsClient, an org
+ID, and a date range, and returns a per-day-type dict. It does NOT implement
+the full cube query language — it builds a minimal POST body and ships it to
+the analytics endpoint.
 
-NOTE: cube endpoint paths are inferred and should be verified against the
-production analytics API. Expect minor naming drift; the structure is right
-even if specific field names change.
+CAVEAT — endpoints inferred, verify before trusting numbers: the cube
+endpoint path (/v1/analytics/queries) and measure/dimension names are
+inferred from the platform UI's network traffic, not from published docs.
+Expect naming drift. If a query fails (404/400), the roi-from-simulation
+skill falls back to asking the SE for the numbers they already have from the
+sim run; OTP in particular is optional in the handoff.
 """
 from __future__ import annotations
 
@@ -66,9 +69,9 @@ class AnalyticsClient:
     ) -> List[Dict[str, Any]]:
         """Run a cube query and return the row set.
 
-        TODO: verify exact endpoint path and request body shape against the
-        live API. The structure here mirrors the pattern visible in the
-        platform UI's network requests when running an analytics query.
+        NOTE: exact endpoint path and request body shape are inferred from the
+        platform UI's network requests and should be verified against the live
+        API before the numbers go into a deliverable.
         """
         body = {
             "cube": cube,
@@ -99,7 +102,10 @@ def fetch_bpvh_by_day_type(
     start: datetime,
     end: datetime,
 ) -> Dict[str, Optional[float]]:
-    """Return {weekday: float, saturday: float, sunday: float} BPVH values."""
+    """Return {weekday: float, saturday: float, sunday: float} BPVH values.
+
+    One call returns ALL day types — do not call per day type.
+    """
     rows = client.query_cube(
         cube="DutyReport",
         measures=["DutyReport.totalBoardings", "DutyReport.totalRevenueHours"],
@@ -128,7 +134,13 @@ def fetch_otp_by_day_type(
     start: datetime,
     end: datetime,
 ) -> Dict[str, Optional[float]]:
-    """Return {weekday: float, saturday: float, sunday: float} OTP rates (0..1)."""
+    """Return {weekday: float, saturday: float, sunday: float} OTP rates (0..1).
+
+    One call returns ALL day types. OPTIONAL metric: the Request-cube
+    otpBasisRate measure is inferred and unverified — if this query fails,
+    the skill should pull OTP from the sim results the SE already has and
+    mark it optional in the handoff.
+    """
     rows = client.query_cube(
         cube="Request",
         measures=["Request.otpBasisRate"],
@@ -156,7 +168,10 @@ def fetch_trip_counts_by_day_type(
     start: datetime,
     end: datetime,
 ) -> Dict[str, int]:
-    """Return {weekday: count, saturday: count, sunday: count} trip totals."""
+    """Return {weekday: count, saturday: count, sunday: count} trip totals.
+
+    One call returns ALL day types.
+    """
     rows = client.query_cube(
         cube="Request",
         measures=["Request.count"],
@@ -183,14 +198,19 @@ def fetch_service_parameters(
     client: Any,  # SimcityClient or generic API client
     organization_id: str,
     service_ids: List[str],
-) -> Dict[str, Any]:
+) -> Optional[Dict[str, Any]]:
     """Pull boarding times, show rate, negotiation window, service hours from
-    the underlying service definitions. Not analytics V2 — this hits the
-    standard /v1/services endpoint.
+    the underlying service definitions (standard /v1/services, not Analytics V2).
 
-    Returns a merged dict — if the sim has multiple services, takes the union
-    of fields with sensible aggregation (e.g., averages for boarding times).
+    NOT YET IMPLEMENTED: returns None so callers can proceed with partial
+    data instead of crashing. The handoff writer must OMIT the optional
+    service_params block when this returns None; the SE can read the values
+    off the sim object's serviceSimulations[] and the platform UI instead.
+    (Implementation would GET /v1/services/{id} for each service_id via
+    OrgClient and aggregate — averages for boarding times, union of hours.)
     """
-    # TODO: implement using the same TokenProvider but against /v1/services/{id}
-    # for each service_id, then aggregate.
-    raise NotImplementedError("Wire to /v1/services in v0.2")
+    logger.info(
+        "fetch_service_parameters not implemented — returning None; "
+        "omit service_params from the handoff."
+    )
+    return None

@@ -30,7 +30,7 @@ endpoint_getDoc with operationId: "assets.getAssets"
 
 ## Common tasks
 
-- **Browse assets** — `q: "asset"` → list/get assets and their attributes. Use `list-data` pagination (`limit`/`skip`).
+- **Browse assets** — `q: "asset"` → list/get assets and their attributes. Use the `using-spare-mcp` pagination conventions (`limit`/`skip`).
 - **Asset condition / usage** — `q: "asset condition"`, `q: "odometer"`, `q: "usage"` → condition logs and meter readings over time.
 - **Inspections** — `q: "inspection"` → inspection records and templates/forms.
 - **Work orders / maintenance** — `q: "work order"`, `q: "maintenance"` → create and track maintenance work.

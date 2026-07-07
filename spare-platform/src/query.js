@@ -121,6 +121,7 @@ export async function bulkByQuery(listRecord, getMutateRecord, ctx, args = {}) {
     idParam = "id",
     body,
     confirm = false,
+    confirmTruncated = false,
     pageSize,
     maxRecords,
     concurrency,
@@ -143,11 +144,31 @@ export async function bulkByQuery(listRecord, getMutateRecord, ctx, args = {}) {
   };
 
   if (!confirm) {
+    const mutateHint = args.mutateOperationId
+      ? `Re-run with confirm:true to apply "${args.mutateOperationId}" to all ${listed.ids.length} matched record(s).`
+      : `Provide mutateOperationId and re-run with confirm:true to apply a mutation to all ${listed.ids.length} matched record(s).`;
     return {
       success: true,
       dryRun: true,
       ...base,
-      note: `Dry run — nothing changed. Re-run with confirm:true to apply "${args.mutateOperationId}" to all ${listed.ids.length} matched record(s).`,
+      note: `Dry run — nothing changed. ${mutateHint}${
+        listed.truncated ? " Note: the scan hit maxRecords, so this is a PARTIAL match set." : ""
+      }`,
+    };
+  }
+
+  // Truncation guard: if the scan stopped at maxRecords, the match set is incomplete.
+  // Refuse to mutate a partial set unless the caller explicitly acknowledges it.
+  if (listed.truncated && !confirmTruncated) {
+    return {
+      success: false,
+      refused: true,
+      ...base,
+      error:
+        `Refusing to mutate: the scan stopped at the maxRecords cap after ${listed.scanned} record(s), ` +
+        `so only a PARTIAL match set was scanned — more matching records may exist beyond the cap. ` +
+        `Either raise maxRecords to cover the full candidate set, or re-run with confirmTruncated:true ` +
+        `to knowingly mutate only the ${listed.ids.length} match(es) found so far.`,
     };
   }
 

@@ -1,12 +1,27 @@
-"""Bookmarklet → localhost auth bridge — v0.3 (multi-token).
+"""Bookmarklet → localhost auth bridge — v0.4 (multi-token, per-run secret).
 
 Spins up an ephemeral HTTP server bound to 127.0.0.1, opens a generated
 install/instructions page in the SE's default browser, and waits for the
 bookmarklet (or an agent-driven JS injection) to POST captured tokens.
 
-v0.3 capture model:
+This is the EXPLICIT OPT-IN path (BookmarkletTokenProvider /
+SHOWTIME_INTERACTIVE_AUTH=1). The default auth path is the auth skill's
+paste-from-devtools flow — see skills/auth/SKILL.md.
 
-  POST /auth  Content-Type: application/json
+Handshake security:
+
+  - The server binds to 127.0.0.1 only.
+  - Each run generates a random one-time secret that is embedded into the
+    bookmarklet URL on the rendered install page. The POST endpoint is
+    /auth/<secret>; requests to any other path get a 404. A page that merely
+    knows "showtime listens on localhost" cannot deliver tokens (or junk)
+    without the secret from this run's install page.
+  - CORS allows only the Spare platform origin (not *), since the
+    bookmarklet runs in the platform.sparelabs.com page context.
+
+v0.3+ capture model:
+
+  POST /auth/<secret>  Content-Type: application/json
     body: {"token": "...", "type": "superAdmin"|"user", "organizationId": "..."|null, "expires": int|null}
 
 The SPA uses two token types simultaneously — superAdmin for cross-org
@@ -31,6 +46,7 @@ from __future__ import annotations
 import http.server
 import json
 import logging
+import secrets
 import socket
 import socketserver
 import threading
@@ -40,6 +56,8 @@ from pathlib import Path
 from typing import Any, Dict, Optional
 
 logger = logging.getLogger(__name__)
+
+ALLOWED_ORIGIN = "https://platform.sparelabs.com"
 
 
 def run_auth_bridge(timeout_seconds: int = 90) -> Dict[str, Any]:
@@ -58,17 +76,18 @@ def run_auth_bridge(timeout_seconds: int = 90) -> Dict[str, Any]:
     Raises TimeoutError if no tokens whatsoever are captured within timeout.
     """
     port = _find_free_port()
+    handshake_secret = secrets.token_urlsafe(16)
     bundle: Dict[str, Any] = {"superadmin": None, "users": {}}
     capture_count = {"n": 0}
 
-    handler_cls = _make_handler(bundle, capture_count)
+    handler_cls = _make_handler(bundle, capture_count, handshake_secret)
     server = socketserver.TCPServer(("127.0.0.1", port), handler_cls)
     server.allow_reuse_address = True
 
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
 
-    install_page = _write_install_page(port)
+    install_page = _write_install_page(port, handshake_secret)
     _print_instructions(install_page, port)
 
     try:
@@ -103,7 +122,9 @@ def run_auth_bridge(timeout_seconds: int = 90) -> Dict[str, Any]:
     return bundle
 
 
-def _make_handler(bundle: Dict[str, Any], capture_count: Dict[str, int]):
+def _make_handler(bundle: Dict[str, Any], capture_count: Dict[str, int], handshake_secret: str):
+    expected_path = f"/auth/{handshake_secret}"
+
     class _AuthHandler(http.server.BaseHTTPRequestHandler):
         def do_OPTIONS(self) -> None:  # noqa: N802 - http.server convention
             self.send_response(204)
@@ -111,7 +132,10 @@ def _make_handler(bundle: Dict[str, Any], capture_count: Dict[str, int]):
             self.end_headers()
 
         def do_POST(self) -> None:  # noqa: N802 - http.server convention
-            if self.path != "/auth":
+            # One-time handshake secret check: the path token was generated
+            # for this run and embedded in the bookmarklet URL on the install
+            # page. Anything else is rejected without reading the body.
+            if self.path != expected_path:
                 self.send_response(404)
                 self.end_headers()
                 return
@@ -165,8 +189,9 @@ def _make_handler(bundle: Dict[str, Any], capture_count: Dict[str, int]):
             self.wfile.write(json.dumps({"ok": True, "captures": capture_count["n"]}).encode())
 
         def _cors(self) -> None:
-            # Standard CORS
-            self.send_header("Access-Control-Allow-Origin", "*")
+            # Only the Spare platform origin may POST — the bookmarklet runs
+            # in that page's context. No wildcard.
+            self.send_header("Access-Control-Allow-Origin", ALLOWED_ORIGIN)
             self.send_header("Access-Control-Allow-Methods", "POST, OPTIONS")
             self.send_header("Access-Control-Allow-Headers", "Content-Type")
             # Chrome Private Network Access — required for cross-origin requests
@@ -186,13 +211,13 @@ def _find_free_port() -> int:
         return s.getsockname()[1]
 
 
-def _write_install_page(port: int) -> Path:
+def _write_install_page(port: int, handshake_secret: str) -> Path:
     template_path = Path(__file__).parent.parent / "assets" / "auth_setup.html"
     if not template_path.exists():
         raise FileNotFoundError(f"auth_setup.html template not found at {template_path}")
 
     template = template_path.read_text()
-    rendered = template.replace("{{PORT}}", str(port))
+    rendered = template.replace("{{PORT}}", str(port)).replace("{{SECRET}}", handshake_secret)
 
     out_dir = Path.home() / ".showtime"
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -203,14 +228,14 @@ def _write_install_page(port: int) -> Path:
 
 def _print_instructions(install_page: Path, port: int) -> None:
     print("\n" + "─" * 60)
-    print("Showtime auth handshake (v0.3 — multi-token)")
+    print("Showtime auth handshake (opt-in bookmarklet path)")
     print("─" * 60)
     print(f"\n  Install page (opening in browser): {install_page.as_uri()}")
-    print(f"  Listening on:                       http://127.0.0.1:{port}/auth")
+    print(f"  Listening on:                       http://127.0.0.1:{port}/auth/<one-time secret>")
     print()
     print("  Steps:")
-    print("    1. Drag the 'Send Token to Showtime' button into your bookmark bar")
-    print("       (one-time setup; same bookmarklet for every run).")
+    print("    1. Drag the 'Send Token to Showtime' button into your bookmark bar.")
+    print("       (Re-drag it each run — the URL embeds a one-time secret.)")
     print("    2. Open https://platform.sparelabs.com and switch to the TARGET")
     print("       test-only org (the one you'll spin up a sim in) via the org")
     print("       switcher dropdown.")

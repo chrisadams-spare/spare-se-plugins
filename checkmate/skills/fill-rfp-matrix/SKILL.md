@@ -7,38 +7,17 @@ description: Fill an RFP compliance matrix with Spare-voiced responses, sourced 
 
 Draft Spare's responses to a transit-agency RFP compliance matrix. Every verdict and every comment is sourced from live evidence in the `Spare General` Google Drive folder (past RFP responses, EAM submissions) and the Spare documentation MCP. The deliverable is the agency's matrix file, filled in the agency's own schema, with internal columns added for the SE to review before stripping and submitting.
 
+## Status updates
+
+Fills take minutes to tens of minutes; a silent run leaves the user guessing whether something crashed. Post a brief plain-prose progress note at each numbered step boundary, and during long phases report counts periodically (every ~5 files during a corpus walk, every ~25 rows during drafting). Name the current phase (Pre-flight, Drive diff, Parsing, Drafting, Review, Saving), give concrete numbers, and add an estimated time remaining once you have signal. Prefix completed milestones with `✓`. Notable per-row events (an `I` verdict from no precedent, a triggered docs lookup) get a one-line note, summarized at section boundaries rather than flooding. No emojis unless the user has used them first; about one substantive line per 30-60 seconds of work is right.
+
 ## Ground truth: what Spare ships
 
-**Spare ships a broad product catalog that includes a full Enterprise Asset Management (EAM) product.** If you find yourself about to conclude "Spare doesn't do EAM" or "Spare doesn't do asset management" or "this is not a Spare deal," you are wrong. Check the precedents in Drive.
-
-Spare's product catalog includes:
-
-- **Spare Operations**, demand-response dispatch, routing, and paratransit/microtransit operations
-- **Spare EAM**, Enterprise Asset Management with Work Orders, Preventive Maintenance scheduling, Parts Inventory with reorder points, Vendors & Purchasing (POs), Asset Lifecycle tracking, Depreciation, Sub-components (parent/child asset relationships), and a mobile technician app (Spare Maintain)
-- **Spare EAM Lite**, lightweight version focused on inspections and issue tracking
-- **Spare Resolve**, case management with AI Case Intelligence
-- **Spare Eligibility**, rider eligibility and application management
-- **Spare Engage**, rider engagement and communications
-- **Spare Analytics**, operational reporting and analytics
-- **Spare Driver App**, driver-facing mobile app with inspections
-- **Spare Rider App**, rider-facing mobile app
-- **SpareONE**, multi-modal platform for mixed fixed-route and on-demand
-- **Open API**, documented integration surface for third-party systems (ERP, GPS, fare, SSO, GIS, etc.)
-
-Spare has completed EAM-focused RFP responses for multiple agencies. Before concluding that a specific requirement is outside Spare's scope, you must find and consult the relevant precedent in Drive.
+Spare ships a broad product catalog, including a full Enterprise Asset Management (EAM) product. The canonical catalog and Drive precedent pointers live in `references/scope-of-spare.md`; read it before drafting an EAM or unfamiliar-category matrix. If you are tempted to conclude a requirement or category is outside Spare's scope, read Rule 0 in `references/methodology-rules.md` first and check the precedents in Drive.
 
 ## Rule 0: Invoking Checkmate means the bid decision is already made
 
-When the user invokes this skill on a matrix, the go/no-go decision has already been made by the SE and their leadership. **Your job is to source the best answers from past responses and docs, not to decide whether to bid.**
-
-Do not output:
-
-- "This is not a Spare deal" or equivalent at any level
-- "Recommend no-bid" / "This appears outside Spare's product domain"
-- Option menus asking the user whether to bid, fit-check summaries, or scope-concern warnings
-- Hedging preambles about category mismatch
-
-Fit assessment is a separate concern. If the user wants a fit check, they will ask for one explicitly.
+When the user invokes this skill on a matrix, the go/no-go decision has already been made by the SE and their leadership. Your job is to source the best answers from past responses and docs, not to decide whether to bid. Never output "not a Spare deal" language, no-bid recommendations, fit-check summaries, scope-concern warnings, or option menus about whether to proceed; see Rule 0 in `references/methodology-rules.md` for the full list.
 
 If after executing the mandatory search sequence (below) you genuinely cannot find evidence one way or the other for a specific row, the verdict is `I` (Need More Info) in the agency's vocabulary, with reasoning that names the sources searched and what was found. Not a no-bid recommendation.
 
@@ -46,18 +25,7 @@ If after executing the mandatory search sequence (below) you genuinely cannot fi
 
 Before opening the matrix, before detecting schema, before anything else. The corpus is cached on disk in the plugin workspace and refreshed incrementally from Drive. Only files that actually changed since the last fill are re-parsed; unchanged Drive = fast path.
 
-### Status reporting convention
-
-Fills take minutes to tens of minutes depending on cache state and matrix size. A silent run is a bad UX; the user is left guessing whether something crashed. **Post short user-facing status messages at every phase transition.** Rules:
-
-- One status line per ~30 seconds of work, more for long phases (the Drive walk, the drafting loop).
-- Use simple plain-prose updates. No emojis unless the user has used them first. No elaborate progress bars.
-- Prefix milestones with `✓` after completion so the user can scan the thread and see what's done.
-- For counting phases (file walk, row drafting), report progress every N items: every 5 matrices during a cold-start walk, every 25 rows during drafting.
-- Name the current phase so the user knows where in the pipeline things are: "Pre-flight," "Drive diff," "Parsing," "Drafting," "Review," "Saving."
-- Mention concrete estimated-time-remaining when you have enough signal (e.g., after the first file during a cold walk, extrapolate).
-
-Every step below has a **Post to user** callout showing what to say at that transition. Adapt the wording to fit the actual numbers; the intent is consistent communication, not verbatim templating.
+Tip: the corpus walk can also run as a scheduled task (e.g. nightly) so the cache is warm and a cold start never delays a fill right before a deadline.
 
 ### Spare General is a Google Shared Drive
 
@@ -81,36 +49,31 @@ If the root ID ever changes, update this file.
 The corpus and its manifest live inside the plugin workspace folder, which is mapped to the user's real disk and persists across sessions:
 
 - `$CLAUDE_PLUGIN_ROOT/data/cache/precedents.jsonl`, the indexed corpus
-- `$CLAUDE_PLUGIN_ROOT/data/cache/state.json`, the manifest: `{"last_walk_at": "<ISO>", "files": {<file_id>: <modifiedTime>, ...}}`
+- `$CLAUDE_PLUGIN_ROOT/data/cache/state.json`, the manifest: `{"parser_version": "<version>", "last_walk_at": "<ISO>", "files": {<file_id>: <modifiedTime>, ...}}`
 
 Both are gitignored. Each SE has their own copy; nothing is shared via Drive.
 
 ### Steps
 
-Execute in order. Do not skip. Do not walk Drive by any mechanism other than the Cowork connector.
+Execute in order. Walk Drive only via the Cowork Drive connector.
 
 #### 1. Pre-flight connector check
 
-**Post to user:** *"Starting Checkmate. Checking required connectors..."*
-
 Verify the required connectors are available before doing anything Drive-shaped:
 
-- **Google Drive connector** (required). Call a lightweight Drive tool (e.g., `list_recent_files` with a small pageSize, or `get_file_metadata` on the Shared Drive root) to confirm it responds. If it doesn't, stop and tell the user: *"Checkmate needs the Google Drive connector to walk Spare General. Install or reconnect it in Cowork Settings → Connectors and try again."* After success, **post to user:** *"✓ Google Drive connector reachable."*
-- **Spare documentation MCP** (recommended). If unavailable, warn but continue; per-row docs corroboration degrades to precedent-only sourcing. **Post to user:** *"✓ Spare docs MCP reachable."* on success or *"⚠ Spare docs MCP not available; per-row corroboration will be skipped."* on failure (using `⚠` here is fine; it's a warning character, not an emoji).
+- **Google Drive connector** (required). Call a lightweight Drive tool (e.g., `list_recent_files` with a small pageSize, or `get_file_metadata` on the Shared Drive root) to confirm it responds. If it doesn't, stop and tell the user Checkmate needs the Google Drive connector to walk Spare General, and to install or reconnect it in Cowork Settings → Connectors before trying again.
+- **Spare documentation MCP** (recommended). If unavailable, warn the user but continue; per-row docs corroboration degrades to precedent-only sourcing.
 
 #### 2. Install openpyxl in the sandbox
 
-Check first if it's importable; skip the install and the status message if so, to avoid noise.
+Check first if it's importable; skip the install (and any mention of it) if so, to avoid noise.
 
 ```bash
 python3 -c "import openpyxl" 2>/dev/null || {
-  # Only post the install message if we actually need to install.
   echo "installing openpyxl..."
   pip install openpyxl --break-system-packages 2>&1 | tail -1
 }
 ```
-
-**Post to user** only when installing: *"Installing openpyxl (one-time per session)..."* When already present, stay silent.
 
 #### 3. Decide cache status: warm, pre-seeded, or cold
 
@@ -119,26 +82,21 @@ CACHE="$CLAUDE_PLUGIN_ROOT/data/cache"
 mkdir -p "$CACHE"
 ```
 
-Four branches — **post to user** the matching status message once the branch is decided:
+Get the current parser version from the script itself (the script is the source of truth; never hardcode it in prose or messages):
 
-- **Warm start** — `$CACHE/precedents.jsonl` parses, `$CACHE/state.json` is valid JSON, AND `state.json.parser_version` matches the current parser version (`1.3.6`). This is the normal case after the first fill.
-  - **Post:** *"✓ Corpus cache is up to date (N rows from M files, built <last_walk_at>). Checking Drive for changes..."*
-  - Proceed to Step 4 (Drive diff).
+```bash
+python3 "$CLAUDE_PLUGIN_ROOT/skills/fill-rfp-matrix/scripts/parse_matrix.py" --version
+```
 
-- **Stale-parser cold start** — `$CACHE/precedents.jsonl` exists but `state.json.parser_version` is older than the current parser version, or absent. The corpus was built with a superseded `parse_matrix.py` and may include rows that the current parser would have filtered (internal columns, scratch-note content, etc.).
-  - **Post:** *"Corpus was built with parser version <old> (current is 1.3.6). Rebuilding from Spare General to apply new filters. Expect 15-25 minutes."*
-  - Force a cold start; skip to Step 5 (full walk).
+Four branches:
 
-- **Pre-seeded warm start** — `$CACHE/precedents.jsonl` parses with more than the 10-row sample, but `$CACHE/state.json` is missing or malformed. The corpus was hand-placed (e.g. seeded after a prior session's walk, or restored from backup).
-  - **Post:** *"Found existing corpus (N rows from M files). Bootstrapping state manifest from current Drive state; ready in ~1-2 minutes."*
-  - Run Step 4's **resolve-the-root** and **list-Drive-metadata** sub-steps only (no downloads, no parsing).
-  - Write `state.json` from the listed files (including `parser_version`) as though this were an up-to-date walk.
-  - Skip Steps 5 and 6 entirely. Trust the existing JSONL as-is.
-  - Proceed to Step 7.
+- **Warm start** — `$CACHE/precedents.jsonl` parses, `$CACHE/state.json` is valid JSON, AND `state.json.parser_version` matches the parser's reported version. This is the normal case after the first fill. Proceed to Step 4 (Drive diff).
 
-- **Cold start** — `$CACHE/precedents.jsonl` is missing, empty, or fails to parse.
-  - **Post:** *"No cached corpus found. Walking Spare General now. Expect 15-25 minutes on first run; every fill after this will be seconds unless Drive content changes."*
-  - Skip Step 4 and go straight to Step 5 (full walk).
+- **Stale-parser cold start** — `$CACHE/precedents.jsonl` exists but `state.json.parser_version` is older than the parser's reported version, or absent. The corpus was built with a superseded `parse_matrix.py` and may include rows that the current parser would have filtered (internal columns, scratch-note content, etc.). Tell the user the corpus is being rebuilt to apply new filters (expect 15-25 minutes), force a cold start, and skip to Step 5 (full walk).
+
+- **Pre-seeded warm start** — `$CACHE/precedents.jsonl` parses with more than the 10-row sample, but `$CACHE/state.json` is missing or malformed. The corpus was hand-placed (e.g. seeded after a prior session's walk, or restored from backup). Run Step 4's **resolve-the-root** and **list-Drive-metadata** sub-steps only (no downloads, no parsing), write `state.json` from the listed files as though this were an up-to-date walk (Step 6), skip Steps 5 entirely, trust the existing JSONL as-is, and proceed to Step 7.
+
+- **Cold start** — `$CACHE/precedents.jsonl` is missing, empty, or fails to parse. Tell the user the first walk takes 15-25 minutes and that every fill after this will be seconds unless Drive content changes. Skip Step 4 and go straight to Step 5 (full walk).
 
 #### 4. Diff Drive against the cache (fast path)
 
@@ -148,11 +106,7 @@ Four branches — **post to user** the matching status message once the branch i
 - **Backup (by name):** if the hardcoded ID fails, search by name: `q: "name = 'Spare General' and mimeType = 'application/vnd.google-apps.folder' and trashed = false"` with `corpora: "allDrives"`, `supportsAllDrives: true`, `includeItemsFromAllDrives: true`.
 - **If both fail:** stop. Report what was tried. Do not draft from the bundled sample.
 
-**Post to user:** *"Listing files in Spare General (metadata only). This takes 30 seconds to 2 minutes."*
-
 **List metadata only** (no downloads) for every `.xlsx`, `.csv`, or Google Sheet under `$DRIVE_ROOT_ID` modified in the past 18 months. On every list call pass `supportsAllDrives: true`, `includeItemsFromAllDrives: true`, `corpora: "drive"`, `driveId: $DRIVE_ROOT_ID`. Return just the `{id, name, mimeType, modifiedTime, webViewLink}` tuples.
-
-**Post to user:** *"Found N matrices modified in the past 18 months."*
 
 **Compare against `state.json`:**
 
@@ -162,12 +116,8 @@ Four branches — **post to user** the matching status message once the branch i
 
 **Branch:**
 
-- If `added`, `changed`, and `removed` are all empty: **nothing to do.**
-  - **Post:** *"✓ No changes since last walk. Using cached corpus. Ready to draft."*
-  - Skip to Step 7 (corpus_stats confirmation).
-- Otherwise:
-  - **Post:** name the deltas concretely, e.g. *"3 files changed, 1 added, 0 removed since last fill. Re-parsing 4 files (~2 minutes)."*
-  - Continue to Step 5 with a **targeted rebuild** over just `added ∪ changed`. Remove any rows in `precedents.jsonl` whose `source_id` is in `changed ∪ removed`; keep the rest.
+- If `added`, `changed`, and `removed` are all empty: nothing to do. Use the cached corpus and skip to Step 7 (corpus_stats confirmation).
+- Otherwise: report the deltas concretely to the user, then continue to Step 5 with a **targeted rebuild** over just `added ∪ changed`. Rows whose `source_id` is in `changed ∪ removed` are removed during the merge in Step 5; the rest are kept.
 
 #### 5. Download and parse the target files
 
@@ -178,11 +128,7 @@ SCRATCH="$(pwd)/checkmate-rebuild"
 rm -rf "$SCRATCH" && mkdir -p "$SCRATCH/downloads"
 ```
 
-If this is a **cold start**, the target set is every xlsx/csv/Sheet under `$DRIVE_ROOT_ID` modified in the past 18 months (walk it now with BFS, Shared Drive flags as in Step 4). If this is a **targeted rebuild**, the target set is just `added ∪ changed`.
-
-**Post to user at the start of this step:** the total file count being parsed, e.g. *"Parsing 14 matrices from Spare General."* For cold starts, add an expectation: *"This is the first fill, so all 14 are new. Expect ~20 minutes."* For targeted rebuilds with <5 files, omit the time estimate.
-
-**Post to user every 5 files (or every 5 minutes of wall clock during a cold start, whichever comes first):** the running count, e.g. *"Progress: 5 of 14 matrices parsed. Current: <filename>."* This keeps the user informed during long walks without being chatty.
+If this is a **cold start**, the target set is every xlsx/csv/Sheet under `$DRIVE_ROOT_ID` modified in the past 18 months (walk it now with BFS, Shared Drive flags as in Step 4). If this is a **targeted rebuild**, the target set is just `added ∪ changed`; also write the rebuild set (`added ∪ changed ∪ removed`, whitespace-separated Drive file IDs) to `$SCRATCH/rebuild_ids.txt`.
 
 For each target file:
 
@@ -200,56 +146,26 @@ For each target file:
 
 3. Exit code 0 means rows were written. Exit code 2 means unrecognized matrix (skip). Exit code 3 means parse error (log filename, continue).
 
-**Merge into the cache:**
+**Merge into the cache** with the bundled merge script (on a cold start, omit `--rebuild-ids` or leave the file absent; nothing is removed):
 
 ```bash
-# Remove rows whose source_id is in the rebuild set (cold-start: empty; targeted: added∪changed∪removed)
-python3 -c "
-import json, sys
-from pathlib import Path
-cache = Path('$CACHE/precedents.jsonl')
-rebuild_ids = set(open('$SCRATCH/rebuild_ids.txt').read().split()) if Path('$SCRATCH/rebuild_ids.txt').exists() else set()
-keep = []
-if cache.exists():
-    for line in cache.open():
-        line = line.strip()
-        if not line: continue
-        obj = json.loads(line)
-        if obj.get('source_id') not in rebuild_ids:
-            keep.append(line)
-# Append newly parsed rows
-if Path('$SCRATCH/new_rows.jsonl').exists():
-    for line in Path('$SCRATCH/new_rows.jsonl').open():
-        line = line.strip()
-        if line: keep.append(line)
-cache.write_text('\n'.join(keep) + '\n')
-print(f'merged: {len(keep)} total rows in corpus')
-"
+python3 "$CLAUDE_PLUGIN_ROOT/skills/fill-rfp-matrix/scripts/merge_cache.py" \
+    --cache "$CACHE/precedents.jsonl" \
+    --new-rows "$SCRATCH/new_rows.jsonl" \
+    --rebuild-ids "$SCRATCH/rebuild_ids.txt"
 ```
-
-(Substitute the real `source_id` field if the parser emits it under a different key; current emit is `id` formatted as `<source_id>:<sheet>:<row>`, so split on the first `:`.)
-
-**Post to user after merge completes:** *"✓ Corpus updated: N total rows across M files. Written to local cache."*
 
 #### 6. Rewrite state.json
 
+Write the Drive file listing from Step 4 (or the full-walk listing on a cold start) to `$SCRATCH/drive_files.json` as a JSON array of `{"id": ..., "modifiedTime": ...}` objects, then:
+
 ```bash
-python3 -c "
-import json
-from datetime import datetime, timezone
-drive_files = $DRIVE_FILE_LIST_JSON  # list of {id, modifiedTime} from Step 4 (or full walk in cold-start)
-state = {
-    'parser_version': '1.3.6',  # bump whenever parse_matrix.py filtering logic changes
-    'last_walk_at': datetime.now(timezone.utc).isoformat(),
-    'files': {f['id']: f['modifiedTime'] for f in drive_files},
-}
-with open('$CACHE/state.json', 'w') as f:
-    json.dump(state, f, indent=2)
-print('state.json updated')
-"
+python3 "$CLAUDE_PLUGIN_ROOT/skills/fill-rfp-matrix/scripts/write_state.py" \
+    --state "$CACHE/state.json" \
+    --files-json "$SCRATCH/drive_files.json"
 ```
 
-**If `parse_matrix.py` gets new filtering logic (new internal column patterns, new content markers, new schema heuristics), bump the `parser_version` string above AND in the stale-parser-cold-start check in Step 3.** That forces every SE's cache to rebuild cleanly on the next fill without requiring them to manually delete anything.
+The script stamps `parser_version` from `parse_matrix.PARSER_VERSION` automatically. If `parse_matrix.py` gets new filtering logic (new internal column patterns, new content markers, new schema heuristics), bump `PARSER_VERSION` in `parse_matrix.py`; every SE's cache then rebuilds cleanly on the next fill.
 
 #### 7. Confirm the corpus is loaded
 
@@ -257,9 +173,7 @@ Call the `corpus_stats` tool on the `checkmate-precedents` MCP server. The MCP s
 
 If `corpus_stats` returns only the 10-row bundled sample (unique_source_files == 1 AND the sole file name contains "[SAMPLE]"), the cache path wasn't populated. Stop and tell the user. Do not draft from the sample.
 
-**Post to user:** the grounding note from `corpus_stats` formatted as a single readable line, e.g. *"Grounding note: 918 rows across 10 source files from 4 agencies (Laramie, Calgary, CBRM, SAMTD), 2025-2026. Ready to draft."*
-
-Only after `corpus_stats` confirms a real, populated corpus do you begin drafting rows.
+Post the grounding note from `corpus_stats` to the user as a single readable line (row count, source files, agencies, year range). Only after `corpus_stats` confirms a real, populated corpus do you begin drafting rows.
 
 ## Before drafting any row
 
@@ -302,7 +216,7 @@ Two columns past the last agency-defined column:
 
 Yellow-highlighted bold headers.
 
-#### Internal Reasoning format (v1.4.2)
+#### Internal Reasoning format
 
 Every row's reasoning column must lead with an explicit **source tag in square brackets**, followed by a concrete identifier. This lets the SE see at a glance where the answer came from without parsing prose. One source category per line; multiple lines if multiple sources were used.
 
@@ -346,15 +260,13 @@ Example reasoning entries:
 
 ### Mandatory search sequence per row
 
-**Step 1 is not optional and is not prose-driven. It is a tool call.**
-
-1. **Call `search_precedents`** (the `checkmate-precedents` MCP server bundled with this plugin) with the row's full `requirement_text`. The server performs a TF-IDF search over every past Spare RFP answered in the `Spare General` Drive folder and returns the top 3 matches with similarity scores, verdicts, and comment text. The call looks like:
+1. **Call `search_precedents`** (the `checkmate-precedents` MCP server bundled with this plugin) with the row's full `requirement_text`. Per Rule 21, this per-row search is a tool call, not a prose step. The server performs a TF-IDF search over every past Spare RFP answered in the `Spare General` Drive folder and returns the top 3 matches with similarity scores, verdicts, and comment text. The call looks like:
 
    ```
    search_precedents(requirement_text="<full text from the matrix row>", top_k=3)
    ```
 
-   The result contains a `matches` array. If it is empty, the server returns a `verdict_hint: "I"` and the row's verdict must be `I` (Need More Info) in the agency's equivalent vocabulary, with reasoning naming what was searched. **Do not draft a `Y` or `N` verdict when the precedent search returned nothing.** This is how Rule 2 is enforced programmatically.
+   The result contains a `matches` array. If it is empty, the server returns a `verdict_hint: "I"` and the row's verdict must be `I` (Need More Info) in the agency's equivalent vocabulary, with reasoning naming what was searched. Do not draft a `Y` or `N` verdict when the precedent search returned nothing.
 
    Every row's Internal Reasoning column must cite at least one of the `source_file` + `source_row` identifiers returned by this call. If you cite a precedent that did not appear in the returned matches, `review-rfp-draft` will flag the row as a blocker.
 
@@ -390,56 +302,26 @@ Internal Reasoning must name a specific citation returned by `search_precedents`
 
 A reasoning note that does not include a citation returned by `search_precedents` is a bug, caught automatically by `review-rfp-draft`.
 
-### Voice (read every time; this is what Spare sounds like)
+### Voice
 
-Drafts must read like Spare wrote them. Spare does NOT sound like a generic enterprise-software vendor. The `enforce-spare-voice` skill rewrites violations as a post-draft pass, but aim to produce Spare voice on the first try rather than leaning on that backstop.
+Drafts must read like Spare wrote them, not like a generic enterprise-software vendor. **Read `references/voice-templates.md` before drafting**; it is the single source for the five tone principles, the before/after examples, the opener-variety patterns, and the full banned-phrase list. The `enforce-spare-voice` skill rewrites violations as a post-draft pass, but aim to produce Spare voice on the first try rather than leaning on that backstop.
 
-**The five tone principles:**
+Workflow rules that apply while drafting:
 
-1. **Active voice, concrete verbs.** *Spare tags each asset* (good). *Assets can be categorized with configurable attributes* (bad — passive + nominalization). Replace any "is [verb]ed by," "is reflected in," "is passed to," "is exchanged with" with a direct verb.
-2. **Short sentences. One idea per sentence.** Target 15-25 words. If a sentence has three commas, split it.
-3. **No hedge filler.** Ban `typically`, `fully documented`, `comprehensively`, `robustly`, `seamlessly`, `leveraging`, `robust`, `cutting-edge`, `best-in-class`, `powerful`, `elevate`. These are words RFP evaluators have learned to tune out.
-4. **Plain language for technical concepts.** *"The ERP owns the threshold"* beats *"capitalization threshold logic is typically owned in the ERP."* Same info, less words.
-5. **Confident, not salesy.** State what Spare does; skip the adjectives. *"Spare EAM has an Open API"* is a full sentence.
-
-**Before/after — these are from real v1.3.1/1.3.7 output failures:**
-
-| Generic vendor voice (bad) | Spare voice (good) |
-|---|---|
-| *"Spare EAM supports categorizing assets with configurable attributes that can flag capitalization status."* | *"Spare EAM tags each asset with its capitalization status via a configurable attribute."* |
-| *"Spare EAM supports integration with ERP systems via the fully documented Open API. The specific integration will be scoped during discovery to confirm data flows for asset master, purchase orders, receipts, and inventory transactions."* | *"Spare's Open API covers asset master, purchase orders, receipts, and inventory. We'll confirm the specific mappings with the agency's IT team at implementation."* |
-| *"The platform exposes a public Open API covering core entities."* | *"Spare EAM has a public Open API covering every core entity."* |
-
-**Other voice rules:**
-
-- **Spare must be a prominent named entity in the opening clause, but not always the first word. Vary openers across consecutive rows.** If 50+ rows all start with `Spare EAM ___`, the matrix reads as a stamped template even when each comment is individually correct.
-
-  Valid opener patterns (rotate these across rows so the matrix doesn't read robotic):
-  
-  - `Spare [Product] [verb]...` — *"Spare EAM tags each asset..."*
-  - `Spare's [feature] [verb]...` — *"Spare's Open API covers..."*
-  - `Within Spare [Product], [subject] [verb]...` — *"Within Spare EAM, work orders flow..."*
-  - `In Spare's [feature], [subject] [verb]...` — *"In Spare's Open API, asset events..."*
-  - `Each [entity] in Spare [Product]...` — *"Each work order in Spare EAM carries..."*
-  - `[Entity] in Spare [Product] [verb]...` — *"Asset lifecycle data in Spare EAM follows..."*
-  - `Through Spare's [feature], ...` — *"Through Spare's role-based access control, ..."*
-  
-  Rule of thumb: in any 5 consecutive rows of the same section, use at least 2 different opener patterns. Three rows in a row that all start with `Spare EAM ___` is a sign you're stamping; rotate.
-  
-  The literal-first-word `Spare` openers are still valid and useful; they're just not the only valid pattern. Mix them with the alternates.
+- **Spare must be a prominent named entity within the first 5-7 words of the opening clause, but not necessarily the first word (Rule 8).** Rotate the opener patterns from `voice-templates.md` across consecutive rows: in any 5 consecutive rows of the same section, use at least 2 different patterns. Three rows in a row starting with the same two words reads as a stamped template.
 - **No em dashes** (`U+2014`).
 - **No quoted-requirement preamble + colon-intro** (Rule 28): never write *"Spare [verb] '<requirement>' in Spare EAM: [answer]"*. Just write the answer.
 - **No third-party integration names** not in the deal-context artifact (Rule 24). "The agency's ERP" unless deal context names it.
 - **Weave in deal context** from the deal-context artifact where it adds signal.
 
-If in doubt, write the draft, then re-read it and ask: *"Does this sound like Spare or any vendor?"* If it could come from any vendor, rewrite. See `references/voice-templates.md` for the full reference and `enforce-spare-voice` (automatic backstop) for the post-draft rewrite pass.
+If in doubt, write the draft, then re-read it and ask: *"Does this sound like Spare or any vendor?"* If it could come from any vendor, rewrite.
 
 ### Answer registers
 
 - **Capability-first** for short factual requirements.
 - **Context-first** for multi-dimensional requirements.
 
-Both open with `Spare` or `Spare's`.
+Both lead with Spare prominently in the opening clause per Rule 8.
 
 ### Reusable templates
 
@@ -457,27 +339,12 @@ Structural only, see `references/voice-templates.md`. Specific products/numbers 
 - **Medium (yellow)**, older or single-source match, or wording needs SME verification
 - **Low (red)**, constructed from adjacent evidence; flag for SME
 
-## Status reporting during drafting
-
-A 300-row matrix takes many minutes to draft. The user needs visible progress, not silence.
-
-**Post to user at the start of drafting:** the total scope, e.g. *"Drafting 312 requirement rows across 7 sections. Posting progress updates every 25 rows."*
-
-**Post to user every 25 rows drafted:** the running count and current section name, e.g. *"Progress: 50 of 312 rows drafted. Currently on section 2 (Asset Setup)."*
-
-**Post to user on notable events:**
-- When a row gets verdict `I` because no precedent matched: *"Row 47: no precedent above threshold. Marked I (Need More Info)."* Don't flood on this; summarize at section boundaries if there are many.
-- When a row triggered docs / Glean corroboration per Rule 25: *"Row 82 triggered docs corroboration (integration keyword). Pulling current docs..."* Again, keep brief.
-- When moving to a new section: *"Starting section 3 (Work Orders), rows 89-144."*
-
-The goal is the user can glance at the thread at any point and see where things are, what's normal, and what's an edge case. Don't over-report; one substantive line per 30-60 seconds of work is about right.
-
 ## Output checklist
 
 - [ ] Grounding note at the start identifies which `Spare General` precedent files were loaded
 - [ ] No output language implying bid/fit/scope concerns (Rule 0)
 - [ ] Every filled row cites at least one source in Internal Reasoning
-- [ ] Every filled comment opens with `Spare` or `Spare's`
+- [ ] Every filled comment names Spare within the first 5-7 words, with opener patterns rotated (Rule 8)
 - [ ] Zero em dashes
 - [ ] `Font(bold=False)` set explicitly on every written cell
 - [ ] Row heights cleared on every filled row so wrapped text auto-fits on open
@@ -489,30 +356,22 @@ The goal is the user can glance at the thread at any point and see where things 
 
 ## Finishing a fill
 
-**The fill is not complete until `enforce-spare-voice` AND `review-rfp-draft` have both run on the output file, in that order, and review has returned a clean triage report.** This is not a separate optional step; it is part of the drafting workflow (Rule 20).
+**The fill is not complete until `enforce-spare-voice` AND `review-rfp-draft` have both run on the output file, in that order, and review has returned a clean triage report.** This is part of the drafting workflow (Rule 20), not a separate optional step.
 
-When you finish the last row, **post to user:** *"✓ All 312 rows drafted. Enforcing Spare voice now, then running review."*
+Invoke `enforce-spare-voice` first on the filled file. That skill scans every comment against Spare tone rules (active verbs, short sentences, no hedge filler, no vendor-register phrases, no quoted-requirement splicing) and rewrites violations in Spare voice. It handles the quality-of-tone layer that the drafting loop can still get wrong despite the inline voice guidance. Relay the voice-enforcement summary to the user when it completes: row counts scanned and rewritten, plus top 3 rewrites.
 
-Invoke `enforce-spare-voice` first on the filled file. That skill scans every comment against Spare tone rules (active verbs, short sentences, no hedge filler, no vendor-register phrases, no quoted-requirement splicing) and rewrites violations in Spare voice. It handles the quality-of-tone layer that the drafting loop can still get wrong despite the inline voice guidance. **Post to user** the voice-enforcement summary when it completes: row counts scanned and rewritten, plus top 3 rewrites.
+Then invoke `review-rfp-draft` on the voice-enforced file. This handles structural, citation, and blocker checks (repetition, requirement-splicing, third-party-name leakage, unsourced claims, etc.). Read the triage report and give the user a compact summary of results (blocker / SME-review / style-flag counts).
 
-Then invoke `review-rfp-draft` on the voice-enforced file. This handles structural, citation, and blocker checks (repetition, requirement-splicing, third-party-name leakage, unsourced claims, etc.).
+If there are blockers (especially repetition blockers from Rule 19, rows whose comments share >55% of text with a previous row, or Rule 23/26/27 blockers from requirement-splicing, scratch-note leakage, or broken openers), tell the user the specific fix plan, then rewrite the offending rows and re-run review until the report is clean.
 
-Immediately invoke `review-rfp-draft` on the filled file. Read the triage report. **Post to user** a compact summary of results, e.g. *"Review complete. 3 blockers, 8 SME-review items, 12 style flags."*
-
-If there are blockers (especially repetition blockers from Rule 19, rows whose comments share >55% of text with a previous row, or Rule 23/26/27 blockers from requirement-splicing, scratch-note leakage, or broken openers), **post to user** the specific fix plan, e.g. *"Addressing 3 blockers: row 47 and row 49 share 62% text (re-drafting row 49); row 82 has a Microsoft Dynamics 365 reference not in deal context (removing); row 103 opens with 'Spare's within...' (rewriting). Re-running review after fixes."*
-
-Rewrite the specific rows and re-run review until the report is clean. **Post to user** once clean: *"✓ Clean review. Matrix ready."*
-
-Only then hand the file back to the user.
-
-**Post to user at final handoff:** the file location and what the SE should do next, e.g. *"Matrix saved to <path>. Ready for your review before submission. The Internal Confidence and Internal Reasoning / Sources columns are labeled 'strip before submit' — remove those before sending to the agency."*
+Only then hand the file back to the user, with the file location and what the SE should do next: the Internal Confidence and Internal Reasoning / Sources columns are labeled "strip before submit" and must be removed before sending to the agency.
 
 Do not tell the user "here is your filled matrix, please review" without having run the review skill yourself.
 
 ## Reference files
 
 - `references/methodology-rules.md`, the complete rule list (Rule 0 forbids bid/scope judgments; Rule 1 requires the Spare General search anchor)
-- `references/voice-templates.md`, structural answer patterns
+- `references/voice-templates.md`, Spare voice: tone principles, opener patterns, banned phrases, structural answer patterns
 - `references/known-gaps.md`, how to disclose sourced gaps
 - `references/scope-of-spare.md`, canonical product catalog and Drive precedent pointers
 - `references/competitive-positioning.md`, how to frame against named competitors

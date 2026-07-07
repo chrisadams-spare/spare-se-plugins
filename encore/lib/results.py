@@ -106,7 +106,7 @@ def format_calculation_summary(
             note = f" - {reason}" if reason else ""
             out.append(f"- {label}{note}")
     out.append("")
-    out.append("Want the branded PDF? Run `download-report`.")
+    out.append("Want the branded PDF? Ask start-roi to render it.")
     out.append("Want to tune assumptions? Run `tune-assumptions`.")
 
     return "\n".join(out)

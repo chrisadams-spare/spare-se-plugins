@@ -19,15 +19,19 @@ Checkmate is active.
 
 ## Corpus path resolution
 
-The server looks for `precedents.jsonl` in this order, first hit wins:
+The server looks for `precedents.jsonl` in this order, first hit wins
+(this matches `_resolve_path()` in `server.py`):
 
 1. `$CHECKMATE_PRECEDENTS_PATH`, if set. The plugin does not set this
    by default; it is available for advanced overrides.
-2. `~/.cache/checkmate/precedents.jsonl`. This is the expected
-   production path. The `fill-rfp-matrix` skill populates it at the
-   start of every fill session by walking `Spare General` via the
-   Drive connector.
-3. `$CLAUDE_PLUGIN_ROOT/data/precedents.jsonl`. The bundled 10-row
+2. `$CLAUDE_PLUGIN_ROOT/data/cache/precedents.jsonl`. This is the
+   expected production path: a per-user cache inside the plugin
+   workspace folder that persists across sessions. The
+   `fill-rfp-matrix` skill populates and refreshes it by walking
+   `Spare General` via the Drive connector.
+3. `~/.cache/checkmate/precedents.jsonl`. Legacy v1.2.x path, kept for
+   backwards compatibility with corpora built by older releases.
+4. `$CLAUDE_PLUGIN_ROOT/data/precedents.jsonl`. The bundled 10-row
    sample. Used for smoke-testing the server and plugin install flow,
    not for real RFP fills.
 
@@ -77,10 +81,12 @@ and populated before any row is drafted.
 
 ## How the corpus gets populated
 
-The `fill-rfp-matrix` skill walks the `Spare General` Shared Drive via
-the Drive connector at the start of every fill, parses every matrix
-modified in the past 18 months, and writes the result to
-`~/.cache/checkmate/precedents.jsonl`. The server hot-reloads on
-mtime and serves from that file for the rest of the session. There is
-no persistent shared corpus and no scheduled rebuild; every fill sees
-fresh Drive state.
+At the start of every fill, the `fill-rfp-matrix` skill does a
+metadata-only Drive list of the `Spare General` Shared Drive, diffs it
+against a local manifest, downloads and parses only the matrices that
+were added or changed (filtered to files modified in the past 18
+months), and merges the result into
+`$CLAUDE_PLUGIN_ROOT/data/cache/precedents.jsonl`. The server
+hot-reloads on mtime and serves from that file. The cache is per-user
+and never shared; there is no scheduled rebuild, and every fill sees
+fresh Drive state via the change detection.

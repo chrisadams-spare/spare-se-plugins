@@ -9,7 +9,7 @@ Duties are date-bound and auto-cancel when the operating day slips, which otherw
 
 ## Steps
 
-1. **List the duties** for the service/fleet/old date — `endpoint_search` for the LIST-duties op, page past the cap (`list-data` conventions). Capture each duty's `id`, `startTime`, `endTime`, driver, vehicle, fleet, and start/end locations.
+1. **List the duties** for the service/fleet/old date — `endpoint_search` for the LIST-duties op, page past the cap (`using-spare-mcp` pagination conventions). Capture each duty's `id`, `startTime`, `endTime`, driver, vehicle, fleet, and start/end locations.
 2. **Compute the new start/end per duty.** Keep the **time-of-day** and shift the **calendar date** to the target. Preserve the org's timezone — shift by whole days in the org's local time, not by a fixed 24h in UTC (DST can change the offset). Keep duration identical.
 3. **Apply in one batch** with `endpoint_batchCall`, explicit `items` (each duty needs its own computed times):
    ```

@@ -1,42 +1,65 @@
 ---
 name: build-deck
-description: Build a Gamma-ready CDTA-shaped slide deck from a prospect profile, as a companion to the ROI PDF. Use when the SE says "build the deck for [agency]", "make a slide deck", "build the Gamma deck", "create the presentation". Produces a markdown file with explicit card breaks and Gamma `preserve` text mode so exact numbers and quotes aren't rewritten by Gamma's prose pass. Designed to ship alongside the ROI PDF as the presentation companion. Mirrors the CDTA May 2026 deck flow: cover → onsite quote → 2-3 "What We Learned" slides → capacity numbers → how Spare changes the day → working with Spare → where Spare stands apart → risks → sourcing → demand vs capacity → next steps.
+description: Builds a Gamma-ready slide deck from a prospect profile, as the presentation companion to the ROI PDF. Use when the user asks to build the deck for an agency, make a slide deck, build the Gamma deck, or create the presentation for a prospect. Produces a markdown file with explicit card breaks and Gamma `preserve` text mode so exact numbers and quotes aren't rewritten by Gamma's prose pass. Ships alongside the ROI PDF; requires the same saved profile and computed engine results the PDF reads.
 ---
 
-# build-deck — Gamma deck generator (v1.3.0)
+# build-deck — Gamma deck generator
 
-Produces a deck-ready markdown string for Gamma. The deck mirrors the
-CDTA May 2026 flow that landed well at the WTA Whatcom presentation.
+Produces a deck-ready markdown string for Gamma. The slide flow is the one
+first proven with the CDTA deal (and reused at WTA Whatcom): cover → onsite
+quote → "What We Learned" synthesis → capacity numbers → how Spare changes
+the day → working with Spare → where Spare stands apart → risks → sourcing →
+demand vs capacity → next steps.
 
 ## When to use this skill
 
-- SE just produced the ROI PDF via `download-report` / `start-roi` /
-  `se-analysis-report` and wants the presentation companion.
-- SE explicitly asks for the deck ("build the deck for BRTA," "make a
-  slide deck for this prospect," etc.).
+- The user just produced the ROI PDF via `start-roi` or `se-analysis-report`
+  and wants the presentation companion.
+- The user explicitly asks for the deck ("build the deck for BRTA," "make a
+  slide deck for this prospect").
 
-## When NOT to use this skill
-
-- The SE hasn't run the ROI flow yet — the deck depends on the same
-  profile + computed results that the PDF reads.
-- The SE wants a different deck structure — this generator is opinionated
-  toward the CDTA-shaped flow.
+If the ROI flow hasn't been run yet, run `start-roi` first — the deck
+depends on the same profile + computed results the PDF reads. If the user
+wants a differently-structured deck, this opinionated generator isn't the
+right tool; build it by hand.
 
 ## The flow
 
-1. **Resolve the profile.** Same logic as `download-report` —
-   `profile.resolve_profile(slug)`.
+1. **Resolve the profile.** `profile.resolve_profile(slug)` from
+   `<plugin_root>/lib`.
 
-2. **Run the engine.** Call `mcp__encore-engine__generate_roi_pdf` (the
-   ROI PDF render writes the same per-scenario results dict to disk via
-   the response envelope). Capture the returned `totals` and `audit`
-   plus the runway / growth-rate / headroom figures from the response.
+2. **Get the engine results — without rendering a second PDF.** The deck
+   needs the per-scenario results dict plus the runway / growth-rate /
+   headroom figures. Source them in this order:
 
-3. **Build the deck markdown.** Call the bundled generator:
+   - **If a PDF was generated earlier in this session**, reuse the `totals`
+     and `audit` from that `generate_roi_pdf` response envelope — don't
+     re-render.
+   - **Otherwise, run the engine locally** against the saved profile — the
+     same code path the server uses, no PDF involved:
+
+     ```python
+     import sys
+     sys.path.insert(0, "<plugin_root>/lib")
+     import profile, roi_engine, scenarios
+
+     prof = profile.resolve_profile(slug)
+     inputs = profile.calculation_inputs(prof)
+     engine_results = {
+         sc: roi_engine.calculate(**inputs, levers=scenarios.get_scenario(sc))
+         for sc in ("conservative", "midpoint", "optimistic")
+     }
+     ```
+
+     Runway / growth-rate / headroom come from the profile's
+     `operational.demand_growth_q1_q4_pct` and the engine output.
+
+   Never call `generate_roi_pdf` just to fetch numbers — it renders a
+   throwaway PDF to disk every time.
+
+3. **Build the deck markdown.**
 
    ```python
-   import sys
-   sys.path.insert(0, "<plugin_root>/lib")
    import deck_generator
 
    md = deck_generator.build_deck_markdown(
@@ -48,23 +71,20 @@ CDTA May 2026 flow that landed well at the WTA Whatcom presentation.
    )
    ```
 
-4. **Hand to Gamma.** Two paths, depending on whether the user has a
-   Gamma MCP connector wired up:
+4. **Hand to Gamma.** Two paths:
 
-   - **MCP path (preferred):** call the Gamma MCP's
-     `generate_from_template` or `generate` tool with `text_mode=preserve`
-     and the markdown string as input. Gamma renders the deck and
-     returns a shareable URL + an export link for pptx.
-
+   - **MCP path (preferred):** call the Gamma MCP's `generate` (or
+     `generate_from_template`) tool with `text_mode=preserve` and the
+     markdown as input. Gamma returns a shareable URL + pptx export link.
    - **Manual path (fallback):** write the markdown to disk via
-     `deck_generator.write_markdown_to_file(out_path, ...)` and surface
-     the file to the user with a `computer://` link. The SE pastes the
-     markdown into Gamma's "Paste in text" import path manually.
+     `deck_generator.write_markdown_to_file(out_path, ...)` and surface it
+     with a `computer://` link. The user pastes it into Gamma's "Paste in
+     text" import.
 
-5. **Surface both deliverables.** Return `computer://` links to the
-   ROI PDF + the deck (markdown or Gamma URL).
+5. **Surface both deliverables.** Return `computer://` links to the ROI PDF
+   + the deck (markdown or Gamma URL).
 
-## CDTA-shaped slide order
+## Slide order
 
 The deck always emits in this order. Slides that don't apply (e.g., no
 onsite quote when `onsite_completed=False`) are skipped, not blank-padded.
@@ -75,8 +95,8 @@ onsite quote when `onsite_completed=False`) are skipped, not blank-padded.
 4. Themes from leadership (onsite only)
 5. What we saw at each desk (onsite only) — top 4 workflows
 6. **What it means: the capacity math** — table with today vs midpoint
-7-9. How Spare changes the day — one slide per top-3 lever or pillar
-     by midpoint Y1 contribution; SE observations injected when onsite
+7-9. How Spare changes the day — one slide per top-3 lever or pillar by
+     midpoint Y1 contribution; SE observations injected when onsite
 10. Working with Spare — post-launch support cadence
 11. Where Spare Stands Apart — top 3 bullets
 12. Risks + Mitigations — table
@@ -85,30 +105,29 @@ onsite quote when `onsite_completed=False`) are skipped, not blank-padded.
 
 ## Gamma `preserve` text mode
 
-Gamma defaults to rewriting input prose. For an SE deliverable that
-must preserve exact agency numbers, quotes, and SE-authored
-observations, the `preserve` mode is mandatory. The generator emits
-explicit card breaks (`---`) so Gamma respects slide boundaries.
+Gamma defaults to rewriting input prose. For a deliverable that must
+preserve exact agency numbers, quotes, and SE-authored observations,
+`preserve` mode is mandatory. The generator emits explicit card breaks
+(`---`) so Gamma respects slide boundaries.
 
-When using the Gamma MCP, pass `text_mode=preserve` (or the equivalent
-flag for the MCP version in use). If the connector doesn't expose that
-flag, generate the deck manually using Gamma's web UI with "Paste in
-text" → "Free-form" → "Preserve content."
+When using the Gamma MCP, pass `text_mode=preserve` (or the equivalent flag
+for the MCP version in use). If the connector doesn't expose that flag,
+generate the deck manually via Gamma's web UI: "Paste in text" →
+"Free-form" → "Preserve content."
 
 ## Hard rules
 
-- **No prose Gamma generates from thin air.** Every number, quote, and
-  named individual in the deck must come from the profile (which means
-  it came from the SE during intake / onsite). If a slide would have a
-  blank value, drop the slide.
-- **The cover quote is verbatim.** Same source as the What We Learned
-  PDF: `discovery.cover.quote` + `discovery.cover.attribution`.
+- **No prose Gamma generates from thin air.** Every number, quote, and named
+  individual must come from the profile (i.e., from the user during intake /
+  onsite). If a slide would have a blank value, drop the slide.
+- **The cover quote is verbatim.** Same source as the What We Learned PDF:
+  `discovery.cover.quote` + `discovery.cover.attribution`.
 - **Top-3 levers, not all of them.** A deck with 5 lever slides is
-  unreadable. The generator sorts by midpoint Y1 contribution and takes
-  the top 3.
+  unreadable. The generator sorts by midpoint Y1 contribution and takes the
+  top 3.
 
-## Companion skill
+## Companion skills
 
-The deck pairs with `download-report` (the financial ROI PDF) and
-`build-what-we-learned` (the qualitative onsite companion). All three
-read the same profile; the deck is the third deliverable in the trio.
+The deck pairs with the financial ROI PDF (rendered by `start-roi`) and
+`build-what-we-learned` (the qualitative onsite companion). All three read
+the same profile; the deck is the third deliverable in the trio.

@@ -1,71 +1,15 @@
 ---
 name: create-simulation
-description: Set up a new Spare simulation in a test-only org from the terminal or Cowork. Use when the SE says "create a sim", "spin up a simulation", "set up a demo for [agency]", or any variant. Walks through sim type, mode, fleets, services, depot, and distributions. Inline org-prep when the target org is missing fleets/services/zones. Posts and enables, hands back a live-map URL.
+description: Set up a new Spare simulation in a test-only org from the terminal or Cowork, so vehicles appear on the live map for a sales demo. Handles requests to create, spin up, or configure a demo simulation for an agency. Walks through sim type, mode, fleets, services, depot, and distributions, with inline org-prep when the target org is missing fleets, services, or zones. Posts and enables the sim, then hands back a live-map URL.
 ---
 
 # Create Simulation
 
 The headline showtime skill. Configures a new simulation in a Spare test-only org and enables it so vehicles appear on the live map for a sales demo.
 
-## Step 0 — Ensure auth (transparent precondition)
+## Step 0 — Auth check
 
-Before doing anything else: check whether the plugin has the tokens it needs
-to talk to Spare. If they're missing or expired, run the auth flow **inline,
-without asking the user to invoke it explicitly**. The user said *"do this
-thing"* — they didn't say *"first authenticate, then do this thing."* Auth is
-infrastructure, not a step the user needs to think about.
-
-Concretely:
-
-```python
-import sys
-sys.path.insert(0, '<plugin_root>/lib')
-from token_provider import default_provider, TokenProviderError
-
-provider = default_provider()
-
-# Probe — does a quick token lookup work, or do we need to acquire?
-try:
-    provider.get_superadmin_token()
-    # If you already know the target org, also probe its user token:
-    # provider.get_user_token(target_org_id)
-    needs_auth = False
-except TokenProviderError:
-    needs_auth = True
-
-if needs_auth:
-    # Trigger the auth flow inline. Read skills/auth/SKILL.md.
-    #
-    # The default path is paste-from-devtools — works deterministically
-    # in any environment (terminal, Cowork, CI). Tell the user how to
-    # grab their bearer token(s) from platform.sparelabs.com DevTools
-    # (Network tab > any /v1/ request > Authorization header), use
-    # AskUserQuestion to collect the paste, then call:
-    #
-    #   from token_store import ingest_paste
-    #   ingest_paste(blob)
-    #
-    # The parser finds JWT-shaped strings in the paste, decodes each,
-    # classifies as superAdmin or user-by-org, persists to ~/.showtime
-    # /tokens.json (chmod 0600). Subsequent runs read from there.
-    #
-    # Don't lead with the bookmarklet flow or Claude-in-Chrome — those
-    # are alternatives documented in skills/auth/SKILL.md, not the
-    # default.
-    pass
-```
-
-The skill should communicate to the user what's happening but **not require
-them to type a separate command**. Something like:
-
-> "I need to auth with Spare first — opening your browser to capture the
->  session tokens. This takes about 30 seconds."
-
-Then run the flow, then continue with whatever the user actually asked for.
-
-If the user explicitly invoked `auth` as their top-level intent, that's the
-re-acquire path — drop any cached tokens first, then run the flow.
-
+Check for cached tokens before making API calls: `default_provider()` reads env vars, the OS keychain, and `~/.showtime/tokens.json`, treating expired tokens as missing. If it raises `TokenProviderError`, direct the user to the showtime `auth` skill's paste-from-devtools flow, then continue. On a 401 mid-flow, the client invalidates the affected token automatically — re-prompt via the same paste flow.
 
 ## What this skill does (in one breath)
 
@@ -75,8 +19,7 @@ Asks the SE which test-only org to use, inventories what's already configured (f
 
 - Create the test-only org itself. Org provisioning is still a manual UI step. The skill assumes the SE has a test-only org ready and has its `organizationId`.
 - Generate trip-level data (rider names, individual request bodies, individual duty assignments). The simcity engine generates these internally from the distribution config you pass it. Don't try to populate them — the sim engine owns that.
-- Run on production orgs. Simcity only works in test-only orgs. The skill checks and refuses if the SE points it at a production org.
-- Run on production orgs. Simcity only works in test-only orgs.
+- Run on production orgs. Simcity only works in test-only orgs. The skill checks and refuses if the SE points it at a production org, and the clients themselves refuse any write against a non-UAT API host (`api.uat.sparelabs.com`) unless `SHOWTIME_ALLOW_PROD=1` is set deliberately.
 
 Org-prep (creating fleets, services, zones, vehicles the sim references) is handled **inline by this skill** using `lib/org_client.py`, not by chaining to the standalone Spare MCP. Showtime is intentionally self-sufficient: the same session JWT that authorizes simcity calls also authorizes standard `/v1/*` operational calls on the same UAT host. No second auth surface, no second plugin to manage.
 
@@ -96,7 +39,7 @@ sim_client = SimcityClient(provider)
 org_client = OrgClient(provider)  # same provider — same auth, two surfaces
 ```
 
-If no token is available, the provider triggers the bookmarklet handshake automatically — the SE will see auth setup instructions in their terminal. They click the bookmarklet, the plugin caches the token, and the skill resumes. No manual `showtime auth` step needed for subsequent runs.
+The default provider is **non-interactive**: if no token is cached, it raises `TokenProviderError` rather than opening a browser. Route the SE to the auth skill's paste-from-devtools flow (see Step 0), then resume. Subsequent runs read the persisted tokens with no auth friction.
 
 ## The flow
 
@@ -110,7 +53,7 @@ orgs = org_client.list_organizations(limit=50)
 
 `org_client` lives in `lib/org_client.py` and uses the same session JWT as `sim_client`. Filter `orgs["data"]` for test-only orgs. Present a numbered list. If the SE provides an `organizationId` directly, skip the picker.
 
-**Refuse on production orgs.** If the picked org is not test-only (check the org's `isTestOnly` field or equivalent), stop and tell the SE: "Simcity only runs in test-only orgs. Pick a different org or provision a new test org first."
+**Refuse on production orgs.** If the picked org is not test-only (check the org's `isTestOnly` field — verify the exact field name against the org objects returned, since it isn't confirmed in this codebase), stop and tell the SE: "Simcity only runs in test-only orgs. Pick a different org or provision a new test org first." As a code-level backstop, both clients refuse writes to any host other than `api.uat.sparelabs.com` unless `SHOWTIME_ALLOW_PROD=1`.
 
 ### 2. Capture agency context (optional)
 
@@ -257,6 +200,8 @@ Live map: https://platform.sparelabs.com/{org_slug}/launch/liveMap
 Vehicles will start appearing within ~30 seconds of enable. Drop the link
 into your Zoom screenshare.
 ```
+
+Note on hosts: the live-map URL uses the user-facing platform host (`platform.sparelabs.com`) while the plugin's API calls hit `api.uat.sparelabs.com` — that platform URL is what SEs use in the browser, but verify it loads the target UAT org before the call.
 
 Recommend running `audit-simulation` on the new sim before going live to catch any obvious problems. Optionally chain it directly if the SE says yes.
 

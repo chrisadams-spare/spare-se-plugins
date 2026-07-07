@@ -2,13 +2,16 @@
 
 Why this module exists: the OS keychain path is great when it works (terminal
 Claude on macOS), but unreliable in Cowork's sandbox where keyring backends
-aren't always available, and the bookmarklet → localhost handshake depends on
-networking that may or may not work in any given runtime.
+aren't always available. This file store is the fallback used only when the
+keychain is unavailable or a keychain write fails — tokens are never
+duplicated into plaintext alongside a successful keychain write.
 
-Universal fallback: a flat JSON file at ~/.showtime/tokens.json, chmod 0600.
-Works in any environment that has filesystem access — terminal, Cowork
-sandbox, CI, anything. Tokens persist across plugin invocations within the
-same machine/sandbox.
+Universal fallback: a flat JSON file at ~/.showtime/tokens.json, created
+atomically with 0600 permissions from the start (temp file opened with
+O_CREAT|O_WRONLY and mode 0o600, then os.replace into place — the file is
+never world-readable, even transiently). Works in any environment that has
+filesystem access — terminal, Cowork sandbox, CI, anything. Tokens persist
+across plugin invocations within the same machine/sandbox.
 
 Plus a paste parser: takes a blob of text the user pastes (single token,
 multiple tokens, JWT mixed with surrounding noise from devtools, etc.) and
@@ -22,7 +25,6 @@ import json
 import logging
 import os
 import re
-import stat
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -62,12 +64,30 @@ def load_bundle() -> Dict[str, Any]:
 
 
 def save_bundle(bundle: Dict[str, Any]) -> None:
-    """Write the token bundle with restrictive perms (0600)."""
+    """Write the token bundle atomically with restrictive perms (0600).
+
+    The temp file is created with mode 0o600 from the start (os.open with
+    O_CREAT|O_WRONLY|O_EXCL), so the token data is never readable by other
+    users, even for an instant. os.replace makes the swap atomic on POSIX.
+    """
     p = store_path()
     p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_text(json.dumps(bundle, indent=2))
+    tmp = p.parent / f".{p.name}.{os.getpid()}.tmp"
+    fd = os.open(str(tmp), os.O_CREAT | os.O_WRONLY | os.O_TRUNC | os.O_EXCL, 0o600)
     try:
-        os.chmod(p, stat.S_IRUSR | stat.S_IWUSR)  # 0o600
+        with os.fdopen(fd, "w") as f:
+            f.write(json.dumps(bundle, indent=2))
+        os.replace(str(tmp), str(p))
+    except Exception:
+        try:
+            os.unlink(str(tmp))
+        except OSError:
+            pass
+        raise
+    # Belt-and-braces: ensure final perms are 0600 even if the file pre-existed
+    # with looser perms before the replace (replace keeps the temp's mode).
+    try:
+        os.chmod(str(p), 0o600)
     except Exception:
         pass
 

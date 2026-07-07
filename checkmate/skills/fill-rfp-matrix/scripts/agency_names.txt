@@ -1,0 +1,32 @@
+# Agency names used by parse_matrix.py to infer the agency from a Drive
+# filename. One entry per line. Entries are joined as case-insensitive regex
+# alternatives, so plain names work as-is and simple regex fragments
+# (e.g. "Champaign[- ]?Urbana") are allowed.
+#
+# MAINTAINERS: append new agencies here as new RFPs land in Spare General.
+# Snapshot date: 2026-07. Extend as needed.
+BC Transit
+Laramie
+MTD
+Calgary
+NFTA
+TCAT
+SolTrans
+Valley Transit
+HOLON
+GRT
+PDRTA
+Snyderville
+Gulf Coast
+GCTD
+StarTran
+Winnipeg
+Oakville
+Hamilton Street Railway
+RTC Washoe
+People's Transit
+Citibus
+Duluth
+MobilityPLUS
+CBRM
+Champaign[- ]?Urbana

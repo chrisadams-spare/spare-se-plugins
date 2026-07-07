@@ -3,7 +3,7 @@
     "encore-engine": {
       "command": "python3",
       "args": ["${CLAUDE_PLUGIN_ROOT}/mcp-servers/encore-engine/server.py"],
-      "description": "Encore engine: generate canonical 12-section ROI PDFs from a profile YAML. One tool: generate_roi_pdf(profile_yaml, out_dir?). Uses encore.lib.roi_engine + scenarios + report_template (Chris Adams' canonical template with Spare-brand polish)."
+      "description": "Encore engine. Six tools: generate_roi_pdf(profile_yaml, out_dir?) renders the canonical 12-section ROI PDF; generate_what_we_learned_pdf(profile_yaml, out_dir?) renders the qualitative onsite companion; ingest_data(path) parses trip-manifest/shift/metrics CSVs; classify_severity(profile_yaml) returns the red/amber/green field report; fetch_field_suggestions(field, profile_yaml, ...) proposes sourced values for missing fields; list_extras_prompts() returns the structured deal-specific adders. Uses encore.lib.roi_engine + scenarios + the canonical report template (Spare purple palette, Poppins)."
     }
   }
 }

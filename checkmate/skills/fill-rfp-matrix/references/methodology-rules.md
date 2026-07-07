@@ -14,7 +14,7 @@ Do not produce, at any granularity:
 - Option menus asking the user how to proceed given a perceived scope issue
 - Any hedging that implies Spare may not be the right vendor for this RFP
 
-Spare's product catalog includes Spare Operations, Spare EAM (full work-order management, PM scheduling, parts inventory, asset lifecycle, vendors/POs), Spare EAM Lite, Spare Resolve, Spare Eligibility, Spare Engage, Spare Analytics, Spare Driver App, Spare Rider App, Spare Maintain (mobile technician), SpareONE, and Open API. Spare has completed EAM RFP responses. If you find yourself about to conclude Spare doesn't ship something broad (EAM, asset management, work orders, maintenance scheduling), you are wrong; check the precedents in Drive.
+Spare's product catalog includes Spare Operations, Spare EAM (full work-order management, PM scheduling, parts inventory, asset lifecycle, vendors/POs), Spare EAM Lite, Spare Resolve, Spare Eligibility, Spare Engage, Spare Analytics, Spare Driver App, Spare Rider App, Spare Maintain (mobile technician), SpareONE, and Open API. Spare has completed EAM RFP responses. If you find yourself about to conclude Spare doesn't ship something broad (EAM, asset management, work orders, maintenance scheduling), you are wrong; check the precedents in Drive. See `scope-of-spare.md` for the full catalog.
 
 If the user wants a deal-fit assessment, they will invoke a separate skill for that. This skill does not provide one.
 
@@ -41,7 +41,7 @@ For every row, search in sequence:
 
 Only if all three are silent, verdict is `I`. Never `N` from silence. Never a row-level "not a Spare deal."
 
-## Rule 3: Cite the source in every row, with a source tag (v1.4.2)
+## Rule 3: Cite the source in every row, with a source tag
 
 Internal Reasoning must lead with an explicit source tag in square brackets so an SE can see the source category at a glance: `[PRECEDENT]`, `[DOCS]`, `[NOTION]`, `[GLEAN]`, `[KLUE]`, `[DEAL-CONTEXT]`, or `[NO-SOURCE]`. Follow the tag with a concrete identifier: file + row + similarity for precedents, full URL for docs/Notion/Glean/Klue, section name for deal-context, search-description for no-source.
 
@@ -71,9 +71,11 @@ Clear pre-existing agency annotations (numeric scores, draft notes, previous-ven
 
 Every written cell sets `Font(bold=False, name="Calibri", size=11)` explicitly. Comment cells set `Alignment(wrap_text=True, vertical="top")`. openpyxl preserves inherited styling otherwise.
 
-## Rule 8: Lead every customer-facing comment with `Spare` or `Spare's`
+## Rule 8: Lead every customer-facing comment with Spare, prominently
 
-First word. Not the topic, not the customer's problem, not a generic descriptor.
+Spare must be a prominent named entity in the opening clause, appearing within the first 5-7 words, but it does not have to be the literal first word. Rotate opener patterns across consecutive rows so the matrix doesn't read as a stamped template; the valid opener patterns and examples live in `voice-templates.md` ("Opener variety" section). Rule of thumb: in any 5 consecutive rows of the same section, use at least 2 different opener patterns.
+
+Openers where Spare doesn't appear in the first ~7 words are banned: `The platform supports...`, `The system does...`, `Out of the box, ...`, `Yes, ...`, generic noun-first openers like `Barcode scanning supports...`.
 
 ## Rule 9: No em dashes
 
@@ -103,7 +105,7 @@ When the deal-context artifact indicates a separately-procured ERP, requirements
 
 ## Rule 15: `Spare's` possessive counts as a valid opening
 
-Rule 8 accepts both `Spare` and `Spare's`.
+Rule 8 accepts both `Spare` and `Spare's` in the opening clause.
 
 ## Rule 16: Weave the deal context explicitly
 
@@ -111,7 +113,7 @@ Agency-specific framing (fleet size, adjacent systems, implementation partners) 
 
 ## Rule 17: Capability-first vs. context-first opening, picked per row
 
-Both valid. Capability-first for short factual. Context-first for multi-dimensional. Both open with `Spare` or `Spare's`.
+Both valid. Capability-first for short factual. Context-first for multi-dimensional. Both lead with Spare prominently per Rule 8.
 
 ## Rule 18: Templates are structural, not claim-carrying
 
@@ -121,7 +123,7 @@ The shapes in `voice-templates.md` are patterns. Specific products, features, nu
 
 Every row's comment must specifically address that row's requirement text. Two rows in the same section with identical or near-identical comments is a bug, not a feature. If the requirement mentions barcode scanning, the comment mentions barcode. If the requirement mentions GIS integration, the comment mentions GIS. A comment that could paste onto any row is wrong.
 
-Concretely: `review-rfp-draft` runs a deterministic similarity check and flags rows whose comments share more than 55% of their text with a previous row. The threshold was tightened from 0.70 in v1.3.2 after observing medium-repetition drift (two rows sharing 60-65% of text with only the last sentence varied) slipping past the old threshold. Expect occasional false positives on rows with legitimately overlapping vocabulary (e.g. two Open API rows); the review report is a triage, not a verdict, so the SE can acknowledge and move on.
+Concretely: `review-rfp-draft` runs a deterministic similarity check and flags rows whose comments share more than 55% of their text with a previous row. Expect occasional false positives on rows with legitimately overlapping vocabulary (e.g. two Open API rows); the review report is a triage, not a verdict, so the SE can confirm and clear those.
 
 Before handoff, skim your own output: read any 3 adjacent filled rows aloud. If they sound the same, they are the same, rewrite them.
 
@@ -129,13 +131,13 @@ Before handoff, skim your own output: read any 3 adjacent filled rows aloud. If 
 
 `fill-rfp-matrix` does not output a "done" to the user until `review-rfp-draft` has been invoked on the filled file and returned a clean report (or the SE has explicitly overridden a flag). Do not hand back a matrix that has not been reviewed. The review skill is part of the drafting workflow, not a separate optional step.
 
-## Rule 21: Per-row precedent search is a tool call, not a prose instruction (v1.0)
+## Rule 21: Per-row precedent search is a tool call, not a prose instruction
 
 Every row's first action is a call to the `search_precedents` tool on the `checkmate-precedents` MCP server bundled with this plugin. The tool returns the top-k nearest matches from the pre-indexed `Spare General` precedent corpus. The row's verdict and comment MUST derive from one or more of the returned matches; the Internal Reasoning column MUST cite at least one `source_file + source_row` from the returned matches.
 
 If `search_precedents` returns no matches above the similarity threshold, the verdict is `I` (Need More Info) in the agency's vocabulary, with reasoning naming the query text and the absence of results. Never draft a `Y`/`N`/`P` verdict from a row where the tool returned nothing.
 
-This rule supersedes and operationalizes Rules 1-3. Those rules describe what to do; Rule 21 describes how Cowork enforces it. Prose rules can be ignored by the model; a tool call with structured output cannot.
+This rule supersedes and operationalizes Rules 1-3: those rules describe what to do; Rule 21 enforces it as a tool call with structured output rather than a prose instruction.
 
 Corollary (enforced by `review-rfp-draft`): every citation in the Internal Reasoning column must correspond to a `search_precedents` result for that row's requirement. Citing a precedent that the tool did not return for that row is a hallucination blocker.
 
@@ -147,7 +149,7 @@ At the end of the diff/rebuild, `fill-rfp-matrix` calls the `corpus_stats` tool 
 
 ## Rule 23: Don't splice the requirement text into the answer
 
-A failure mode distinct from copy-paste: the model takes the raw requirement phrase and inserts it as a noun into a generic sentence template, producing broken English and vendor boilerplate tone. Seen in live v1.3.1 runs:
+A failure mode distinct from copy-paste: the model takes the raw requirement phrase and inserts it as a noun into a generic sentence template, producing broken English and vendor boilerplate tone. Seen in live runs:
 
 - *"Spare EAM addresses ability for system billing to integrate with ERP for AR."* (from requirement "Ability for system billing to integrate with ERP for AR")
 - *"Spare EAM's native functionality includes restrict access to employee & vendor pay rates."* (from requirement "Restrict access to employee & vendor pay rates")
@@ -165,7 +167,7 @@ Default framing for integration and API questions, regardless of category: *"Spa
 
 Better to be safe than to commit Spare to a specific integration we haven't confirmed. When in doubt, say "the agency's ERP" / "the agency's telematics provider" / "the agency's fare system" / etc. — not the product's name.
 
-`review-rfp-draft` maintains a list of common transit-adjacent and enterprise third-party system names across categories (ERP / GL: Microsoft Dynamics 365, Workday, SAP, NetSuite, PeopleSoft, Oracle; scheduling / paratransit: Trapeze, Ecolane, RouteMatch, myAvail; fare / payment: Cubic, Moneris, Genfare, Stripe; telematics / AVL: Geotab, Samsara, INIT, Clever Devices; CRM / ITSM: Salesforce, HubSpot, ServiceNow; implementation partners: Crowe, Deloitte, Accenture; plus others added as new RFPs introduce them) and cross-checks every filled comment against the loaded deal-context artifact. Any named system that appears in a comment but not in deal context is flagged as a blocker.
+`review-rfp-draft` maintains a watchlist of common transit-adjacent and enterprise third-party system names across categories (see `skills/review-rfp-draft/references/watchlists.md`, extended as new RFPs introduce names) and cross-checks every filled comment against the loaded deal-context artifact. Any named system that appears in a comment but not in deal context is flagged as a blocker.
 
 ## Rule 25: Triggered corroboration for precedent staleness and product-change risk
 
@@ -205,9 +207,9 @@ See `voice-templates.md` "Anti-pattern: lifting precedent comment text verbatim"
 
 ## Rule 27: Opener grammar must parse
 
-Rule 4 requires every customer-facing comment to open with `Spare` or `Spare's`. Rule 27 adds: the opener must produce a grammatical English sentence. If forcing "Spare's" creates broken construction, rewrite.
+Rule 8 requires Spare to appear prominently in the opening clause of every customer-facing comment. Rule 27 adds: the opener must produce a grammatical English sentence. If forcing "Spare's" creates broken construction, rewrite.
 
-Banned opener constructions (observed in v1.3.1 runs):
+Banned opener constructions (observed in live runs):
 
 - `Spare's within [Product], ...` — possessive + preposition
 - `Spare's regarding X, ...`
@@ -220,7 +222,7 @@ Any "Spare's" immediately followed by a preposition is broken. Rewrite as `Spare
 
 ## Rule 28: No quoted-requirement or colon-intro templates
 
-A specific variant of requirement-splicing (Rule 23) worth calling out as its own rule because it's been showing up in drafts. Claude wraps the requirement phrase in quotation marks, writes "in Spare EAM:" after it, and then gives the answer as the clause after the colon. Example from a live v1.3.1 run:
+A specific variant of requirement-splicing (Rule 23) worth calling out as its own rule because it's been showing up in drafts. Claude wraps the requirement phrase in quotation marks, writes "in Spare EAM:" after it, and then gives the answer as the clause after the colon. Example from a live run:
 
 *Spare addresses "track non-capitalized items (i.e., items of value below the depreciation threshold amount) or ability to integrate with ERP to fulfill this requirement" in Spare EAM: supports categorizing assets with configurable attributes...*
 

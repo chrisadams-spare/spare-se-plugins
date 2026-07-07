@@ -5,7 +5,7 @@ Verifies that:
   - The config schema builders produce valid simulation objects
   - The validator catches obvious mistakes
   - The audit_checks orchestrator runs without crashing
-  - TokenProvider can be instantiated
+  - TokenProvider can be instantiated, and the default is non-interactive
   - SimcityClient can be instantiated against a stub provider
 
 Does NOT make any real network calls. Run this whenever you change anything
@@ -241,12 +241,54 @@ def token_provider_instantiates():
 check("BookmarkletTokenProvider instantiates", token_provider_instantiates)
 
 
+def default_provider_is_non_interactive():
+    import os
+    os.environ.pop("SHOWTIME_INTERACTIVE_AUTH", None)
+    p = token_provider.default_provider()
+    assert isinstance(p, token_provider.NonInteractiveTokenProvider), \
+        f"default_provider() should be non-interactive, got {type(p).__name__}"
+    # Explicit opt-in returns the bookmarklet provider
+    p2 = token_provider.default_provider(interactive=True)
+    assert isinstance(p2, token_provider.BookmarkletTokenProvider)
+
+
+check("default_provider() is non-interactive (bookmarklet is opt-in)", default_provider_is_non_interactive)
+
+
+def non_interactive_raises_on_miss():
+    """With no env vars and an empty store, the non-interactive provider must
+    raise TokenProviderError (directing to the auth skill) — never launch a
+    browser or block on a handshake."""
+    import os, tempfile
+    saved = {k: os.environ.pop(k, None) for k in
+             ("SPARE_SUPERADMIN_TOKEN", "SPARE_SESSION_TOKEN", "SPARE_USER_TOKEN")}
+    tmp = tempfile.mkdtemp()
+    os.environ["SHOWTIME_TOKEN_PATH"] = str(Path(tmp) / "tokens.json")
+    try:
+        p = token_provider.NonInteractiveTokenProvider()
+        # Force a cache/keychain miss path: keychain may exist on dev machines,
+        # so accept either a token being found (dev machine) or the error.
+        try:
+            p.get_superadmin_token()
+            return "warn"  # a real cached token existed; can't exercise the miss path
+        except token_provider.TokenProviderError as e:
+            assert "auth" in str(e).lower(), f"error should direct to the auth skill: {e}"
+    finally:
+        os.environ.pop("SHOWTIME_TOKEN_PATH", None)
+        for k, v in saved.items():
+            if v is not None:
+                os.environ[k] = v
+
+
+check("NonInteractiveTokenProvider raises TokenProviderError on miss", non_interactive_raises_on_miss)
+
+
 def env_var_overrides_work():
-    """Setting SPARE_SUPERADMIN_TOKEN should bypass keychain/bookmarklet."""
+    """Setting SPARE_SUPERADMIN_TOKEN should bypass keychain/acquire."""
     import os
     os.environ["SPARE_SUPERADMIN_TOKEN"] = "eyJ.fake.superadmin"
     try:
-        p = token_provider.BookmarkletTokenProvider()
+        p = token_provider.default_provider()
         assert p.get_superadmin_token() == "eyJ.fake.superadmin"
     finally:
         del os.environ["SPARE_SUPERADMIN_TOKEN"]
@@ -261,7 +303,7 @@ def per_org_env_var_works():
     safe_key = f"SPARE_USER_TOKEN_{org_id.replace('-', '-')}"  # dashes preserved
     os.environ[safe_key] = "eyJ.fake.user"
     try:
-        p = token_provider.BookmarkletTokenProvider()
+        p = token_provider.default_provider()
         assert p.get_user_token(org_id) == "eyJ.fake.user"
     finally:
         del os.environ[safe_key]
@@ -275,7 +317,7 @@ def legacy_session_token_falls_back_to_superadmin():
     import os
     os.environ["SPARE_SESSION_TOKEN"] = "eyJ.fake.legacy"
     try:
-        p = token_provider.BookmarkletTokenProvider()
+        p = token_provider.default_provider()
         assert p.get_superadmin_token() == "eyJ.fake.legacy"
     finally:
         del os.environ["SPARE_SESSION_TOKEN"]
@@ -331,6 +373,31 @@ def org_client_uses_per_org_user_token():
 
 
 check("OrgClient routes per-org user / superadmin correctly", org_client_uses_per_org_user_token)
+
+
+def write_guard_refuses_non_uat_host():
+    import os
+    os.environ.pop("SHOWTIME_ALLOW_PROD", None)
+    # UAT host: writes allowed (no exception)
+    simcity_client.assert_write_allowed("https://api.uat.sparelabs.com", "POST")
+    # Reads always allowed
+    simcity_client.assert_write_allowed("https://api.sparelabs.com", "GET")
+    # Non-UAT writes refused
+    try:
+        simcity_client.assert_write_allowed("https://api.sparelabs.com", "POST")
+    except simcity_client.ProductionWriteRefused:
+        pass
+    else:
+        raise AssertionError("write to non-UAT host should be refused without SHOWTIME_ALLOW_PROD=1")
+    # Explicit override
+    os.environ["SHOWTIME_ALLOW_PROD"] = "1"
+    try:
+        simcity_client.assert_write_allowed("https://api.sparelabs.com", "POST")
+    finally:
+        del os.environ["SHOWTIME_ALLOW_PROD"]
+
+
+check("UAT-host write guard (SHOWTIME_ALLOW_PROD rail)", write_guard_refuses_non_uat_host)
 
 # ---------------------------------------------------------------- summary
 print("\n" + "=" * 60)

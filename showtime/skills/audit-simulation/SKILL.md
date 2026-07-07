@@ -1,71 +1,15 @@
 ---
 name: audit-simulation
-description: Run a pre-flight health check on a simulation and its target org to catch problems before going live in front of a prospect. Use when the SE says "audit my sim", "check my simulation for issues", "run a health check", "is my demo broken", "validate the sim before the demo". Reports missing addresses, vehicle conflicts, services missing zones, depots outside zones, and other failure modes.
+description: Run a pre-flight health check on a simulation and its target org to catch problems before going live in front of a prospect — missing addresses, vehicle conflicts, services missing zones, depots outside zones, and other failure modes that break demos. Useful right after creating or editing a sim, or when a live map looks wrong.
 ---
 
 # Audit Simulation
 
 A pre-flight diagnostic that scans a simulation and its target org for the failure modes that ruin demos. Run this before going live — much better to find a missing zone or a duty conflict 5 minutes before the call than to watch the live map sit empty during it.
 
-## Step 0 — Ensure auth (transparent precondition)
+## Step 0 — Auth check
 
-Before doing anything else: check whether the plugin has the tokens it needs
-to talk to Spare. If they're missing or expired, run the auth flow **inline,
-without asking the user to invoke it explicitly**. The user said *"do this
-thing"* — they didn't say *"first authenticate, then do this thing."* Auth is
-infrastructure, not a step the user needs to think about.
-
-Concretely:
-
-```python
-import sys
-sys.path.insert(0, '<plugin_root>/lib')
-from token_provider import default_provider, TokenProviderError
-
-provider = default_provider()
-
-# Probe — does a quick token lookup work, or do we need to acquire?
-try:
-    provider.get_superadmin_token()
-    # If you already know the target org, also probe its user token:
-    # provider.get_user_token(target_org_id)
-    needs_auth = False
-except TokenProviderError:
-    needs_auth = True
-
-if needs_auth:
-    # Trigger the auth flow inline. Read skills/auth/SKILL.md.
-    #
-    # The default path is paste-from-devtools — works deterministically
-    # in any environment (terminal, Cowork, CI). Tell the user how to
-    # grab their bearer token(s) from platform.sparelabs.com DevTools
-    # (Network tab > any /v1/ request > Authorization header), use
-    # AskUserQuestion to collect the paste, then call:
-    #
-    #   from token_store import ingest_paste
-    #   ingest_paste(blob)
-    #
-    # The parser finds JWT-shaped strings in the paste, decodes each,
-    # classifies as superAdmin or user-by-org, persists to ~/.showtime
-    # /tokens.json (chmod 0600). Subsequent runs read from there.
-    #
-    # Don't lead with the bookmarklet flow or Claude-in-Chrome — those
-    # are alternatives documented in skills/auth/SKILL.md, not the
-    # default.
-    pass
-```
-
-The skill should communicate to the user what's happening but **not require
-them to type a separate command**. Something like:
-
-> "I need to auth with Spare first — opening your browser to capture the
->  session tokens. This takes about 30 seconds."
-
-Then run the flow, then continue with whatever the user actually asked for.
-
-If the user explicitly invoked `auth` as their top-level intent, that's the
-re-acquire path — drop any cached tokens first, then run the flow.
-
+Check for cached tokens before making API calls: `default_provider()` reads env vars, the OS keychain, and `~/.showtime/tokens.json`, treating expired tokens as missing. If it raises `TokenProviderError`, direct the user to the showtime `auth` skill's paste-from-devtools flow, then continue. On a 401 mid-flow, the client invalidates the affected token automatically — re-prompt via the same paste flow.
 
 ## When to invoke
 
@@ -78,21 +22,23 @@ re-acquire path — drop any cached tokens first, then run the flow.
 
 The skill runs a battery of checks across the simulation object, the target org's data, and the sim's generated output (when present). Each check is independent and reports its own findings; nothing is fatal — the SE decides what to fix.
 
+**Honesty note — what's automated vs. manual:** `lib/audit_checks.py` currently automates: status sanity, live-messages-for-demo, distribution sums, depot-in-zone, fleet-has-vehicles, service-has-zone, drivers-exist, requests-missing-coordinates, duty-vehicle-conflicts, and duties-without-vehicles. The remaining checks listed below — zone polygon validity, service time rules, riders exist, duties without drivers, misbookings/cancellations vs. configured percentages, and all copyDay-specific checks — are NOT yet automated; run them manually (or via ad-hoc queries) until they land in `audit_checks.py`.
+
 ### Simulation-level checks
 
 - **Status sanity** — sim is `enabled`, `enabledUntil` is in the future, `simulationType` is `demo` for live-map use cases.
 - **Live messages on for demo** — every fleet sim has `simulateLiveMessages: true`. If `false`, vehicles won't render on the map even though duties are scheduled.
 - **Distribution sums** — manual-mode `requestsDistribution` sums to ~100, `dutiesDistribution` sums to ~100. Off-sum distributions cause unpredictable trip counts.
 - **Depot inside zone** — for manual fleet sims, the depot lat/lng falls inside at least one zone the sim's services cover. A depot in a different city causes the routing engine to issue zero-mile trips.
-- **Date sanity for copyDay** — `dateToCopy` is a real day with real trips on the production side; `dateToStartScheduling` is in the future or today; production org/fleet/service IDs resolve.
+- **Date sanity for copyDay** (manual check) — `dateToCopy` is a real day with real trips on the production side; `dateToStartScheduling` is in the future or today; production org/fleet/service IDs resolve.
 
 ### Org-level checks (for fleet/service IDs the sim references)
 
 - **Fleet has vehicles** — every `simulationFleetId` resolves to a fleet that has at least one active vehicle. A fleet with no vehicles produces zero duties regardless of how big `dutiesPerDay` is.
 - **Service has a zone** — every `simulationServiceId` has at least one zone associated. A service with no zone won't accept any requests.
-- **Zone polygons are valid** — zones have real polygon geometry (not empty / not malformed). A zone with `[]` coordinates also blocks requests.
-- **Service has time rules** — at least one operating window covering the hours the sim's `requestsDistribution` actually generates trips at. Mismatch = trips bookd but immediately cancelled by the engine for being out of service hours.
-- **Riders exist** — at least a handful of riders in the org. The sim engine will create demo riders if missing, but having a few seeded ahead of time makes the demo feel more real.
+- **Zone polygons are valid** (manual check) — zones have real polygon geometry (not empty / not malformed). A zone with `[]` coordinates also blocks requests.
+- **Service has time rules** (manual check) — at least one operating window covering the hours the sim's `requestsDistribution` actually generates trips at. Mismatch = trips booked but immediately cancelled by the engine for being out of service hours.
+- **Riders exist** (manual check) — at least a handful of riders in the org. The sim engine will create demo riders if missing, but having a few seeded ahead of time makes the demo feel more real.
 - **Drivers exist** — at least one driver per fleet. Without drivers, duties stay unassigned.
 
 ### Generated-output checks (only when the sim is currently enabled)
@@ -102,11 +48,11 @@ These query the test org's regular API for the data the sim has produced, lookin
 - **Requests missing pickup/dropoff coordinates or addresses** — query `/v1/requests?organizationId=X` (or the simulated-requests subset), check `requestedPickupLocation` and `requestedDropoffLocation` for null/empty values.
 - **Duties with vehicle conflicts** — list duties in the relevant time window; for each vehicle, check whether it's assigned to overlapping duties. The simcity engine shouldn't produce conflicts but bugs happen, especially in copyDay mode pulling a messy production day.
 - **Duties without vehicles** — duties scheduled with no vehicle assigned. These won't move on the map.
-- **Duties without drivers** — same idea.
-- **Misbookings exceeding the configured percentage** — if `misbookingsPercentage: 5` is configured, but the actual misbooked count is 30%, something's wrong with the sim configuration or the production data being copied (in copyDay mode).
-- **Cancellations exceeding configured percentages** — same logic.
+- **Duties without drivers** (manual check) — same idea.
+- **Misbookings exceeding the configured percentage** (manual check) — if `misbookingsPercentage: 5` is configured, but the actual misbooked count is 30%, something's wrong with the sim configuration or the production data being copied (in copyDay mode).
+- **Cancellations exceeding configured percentages** (manual check) — same logic.
 
-### copyDay-specific checks
+### copyDay-specific checks (all manual for now)
 
 - **Source date had trips** — if the production day being copied was a holiday or service was suspended, the sim has nothing to replay. Verify `dateToCopy` against the source service's actual ridership data.
 - **Source fleet/service still exists** — copyDay references production org IDs. If the source has been deleted or renamed, the copy fails silently.
@@ -185,4 +131,4 @@ print_audit_report(findings)
 
 ## Chaining
 
-If `audit-simulation` is invoked from `create-simulation` and finds critical issues, offer to chain into the relevant fix skills (`org_client.create_fleet()`, ``org_client.create_zone()``, etc.) before re-running the audit. Don't auto-chain — present the finding, suggest the fix, ask before proceeding.
+If `audit-simulation` is invoked from `create-simulation` and finds critical issues, offer to chain into the relevant fix paths (`org_client.create_fleet()`, `org_client.create_zone()`, etc.) before re-running the audit. Don't auto-chain — present the finding, suggest the fix, ask before proceeding.
