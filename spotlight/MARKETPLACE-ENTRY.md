@@ -1,30 +1,33 @@
-# Adding spotlight to the marketplace
+# Adding / updating spotlight in the marketplace
 
-1. Copy the `spotlight/` folder into the root of the
-   `oskardunklee-spare/spare-se-plugins` repo.
+## Updating to v0.2.0 (adds Google Docs output)
 
-2. Add this object to the `plugins` array in the repo's
-   `.claude-plugin/marketplace.json`:
+spotlight is already in `oskardunklee-spare/spare-se-plugins`. To ship this update:
+
+1. Replace the existing `spotlight/` folder at the repo root with this version.
+2. In `.claude-plugin/marketplace.json`, bump the plugin's `version` to `0.2.0` and
+   refresh its `description` to match the object below.
+3. Commit and push.
+
+Teammates pick up the update with:
+
+```
+/plugin marketplace update spare-se-plugins
+/plugin install spotlight        # (or it updates in place if already installed)
+```
+
+## Marketplace entry (current)
 
 ```json
 {
   "name": "spotlight",
   "source": "./spotlight",
-  "description": "Spare's brand system as a portable skill — generates on-brand HTML and PDF documents (palette, Bricolage Grotesque + Inter, white-card system, light/dark rhythm). Renders to PDF with no browser via WeasyPrint. Fonts load from Google Fonts online; offline @font-face path documented. Referenceable by other SE skills.",
-  "version": "0.1.0"
+  "description": "Spare's brand system as a portable skill — generates on-brand HTML, PDF, and editable Google Docs (palette, Bricolage Grotesque + Inter, white-card system, light/dark rhythm). Renders to PDF with no browser via WeasyPrint; Google Docs via a Google connector. Referenceable by other SE skills.",
+  "version": "0.2.0"
 }
 ```
 
-3. Before committing, delete the two stray files the sandbox couldn't remove:
-   `spotlight/skills/spotlight/assets/.DS_Store` and
-   `spotlight/skills/spotlight/assets/logos/spare-logo-placeholder.svg`
-   (and add `.DS_Store` to `.gitignore`).
+## First-time add (only if not already present)
 
-4. Commit and push. SEs then run:
-
-```
-/plugin marketplace add oskardunklee-spare/spare-se-plugins
-/plugin install spotlight
-```
-
-(If the marketplace is already added, they run `/plugin marketplace update` first.)
+Copy the `spotlight/` folder into the repo root and add the object above to the
+`plugins` array in `.claude-plugin/marketplace.json`.

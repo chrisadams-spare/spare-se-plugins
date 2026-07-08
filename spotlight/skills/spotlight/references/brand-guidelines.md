@@ -138,8 +138,7 @@ dots `.dot.warm|coral|blue|danger|accent|static`.
 eyebrow), `.pnl-hero` (large gradient feature panel — bento lead tile), `.layer`
 (dark stacked bars for architecture diagrams). **Never** use circles, orbit rings,
 SVG `<circle>` decoration, radial-gradient blobs, scattered dots, glassmorphism, neon
-glows, or particle effects — they render as black blobs on export. (This ban is on
-*decorative* circles; `<circle>` inside a Lucide-style icon SVG is fine.)
+glows, or particle effects — they render as black blobs on export.
 
 ## 6. Light/dark rhythm (presentation)
 

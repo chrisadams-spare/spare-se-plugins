@@ -1,10 +1,10 @@
 {
   "name": "spotlight",
-  "version": "0.1.0",
-  "description": "Spare's brand system as a portable, standalone skill. Generates Spare-branded HTML and PDF documents that look like a senior Spare designer built them — white cards with colored icon tiles, the four-color brand palette (purple, yellow, coral, blue), Bricolage Grotesque + Inter typography, and the light/dark rhythm. Bundles the Sightline design tokens and vector logo, and renders to PDF with no browser via WeasyPrint. Fonts load from Google Fonts when online; for offline or air-gapped renders, download the .woff2 files per assets/fonts/README.md and switch the theme to its provided @font-face block. No Spare-platform connector required. The single source of truth for Spare document styling, referenceable by other SE skills.",
+  "version": "0.2.0",
+  "description": "Spare's brand system as a portable skill. Generates Spare-branded HTML, PDF, and editable Google Docs that look like a senior Spare designer built them — white cards with colored icon tiles, the 5-color brand palette, Bricolage Grotesque + Inter typography, and the light/dark rhythm. Bundles the Sightline design tokens, fonts, and vector logo. HTML/PDF renders with no browser via WeasyPrint and no connector; Google Docs are produced native and editable via a Google Drive/Workspace connector. The single source of truth for Spare document styling, referenceable by other SE skills.",
   "author": {
     "name": "Chris Adams (SE)",
     "email": "chris.adams@spare.com"
   },
-  "keywords": ["spare", "branding", "design-system", "documents", "report", "one-pager", "pdf", "html", "solutions-engineering"]
+  "keywords": ["spare", "branding", "design-system", "documents", "report", "one-pager", "pdf", "html", "google-docs", "gdocs", "solutions-engineering"]
 }

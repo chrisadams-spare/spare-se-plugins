@@ -51,7 +51,7 @@
     {
       "name": "spare-platform",
       "source": "./spare-platform",
-      "description": "Unified Spare platform access \u2014 Core, EAM, Engage (eligibility), Analytics, and future products through one MCP server. Superset of, and replacement for, the Core-only `spare-api` plugin.",
+      "description": "Unified Spare platform access — Core, EAM, Engage (eligibility), Analytics, and future products through one MCP server. Superset of, and replacement for, the Core-only `spare-api` plugin.",
       "version": "1.12.1",
       "category": "solutions-engineering",
       "keywords": [
@@ -87,7 +87,7 @@
       "name": "spotlight",
       "source": "./spotlight",
       "description": "Spare brand system as a portable skill — on-brand HTML and PDF documents. Renders to PDF with no browser via WeasyPrint. Works offline.",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "category": "solutions-engineering",
       "keywords": [
         "spare",

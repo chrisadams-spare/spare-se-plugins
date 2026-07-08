@@ -12,17 +12,10 @@ Link or inline the theme in the `<head>`:
 ```
 
 For a fully portable single file (email, hand-off), inline the CSS instead:
-paste the contents of `sl-theme.css` inside a `<style>` tag.
-
-> **Template note:** the starters in `assets/templates/` link the theme *relatively*
-> (`href="../theme/sl-theme.css"`) — a copy of a template placed anywhere outside
-> `assets/templates/` will render unstyled unless you inline the full CSS in a
-> `<style>` tag (or correct the href).
-
-The theme imports Bricolage Grotesque + Inter from Google Fonts, so fonts need
-network access at render time. For **offline** PDF rendering, download the two
-font families into `assets/fonts/` and switch the `@import` to the ready-made
-`@font-face` block in `sl-theme.css` (see `assets/fonts/README.md`).
+paste the contents of `sl-theme.css` inside a `<style>` tag. The theme already
+imports Bricolage Grotesque + Inter from Google Fonts. For **offline** PDF rendering,
+download the two font families into `assets/fonts/` and replace the `@import` with
+local `@font-face` rules (see `assets/fonts/README.md`).
 
 ## 2. Choose the document shape
 
@@ -95,14 +88,10 @@ never raw `<img>` for icons.
 
 ```
 python3 scripts/html_to_pdf.py path/to/file.html path/to/out.pdf
-
-# deck slides (1920×1080) — add --slide:
-python3 scripts/html_to_pdf.py slide.html slide.pdf --slide
 ```
 
-The script tries Playwright, then a local Chrome/Chromium, then WeasyPrint
-(pure-Python, no browser) — the first available wins. Slides print one 1920×1080
-page (`--slide`); reports print Letter flow. Run `brand_lint.py` first.
+The script renders with headless Chrome at the right dimensions (slides print one
+1920×1080 page; reports print A-series/letter flow). Run `brand_lint.py` first.
 
 ## 7. Pre-flight
 
@@ -112,8 +101,6 @@ python3 scripts/brand_lint.py path/to/file.html
 
 Fix every flagged issue. The lint enforces the §15 checklist: no hardcoded brand hex,
 no monospace stats, no emoji, no fully-tinted card grids, no forbidden decorations.
-(Circles inside Lucide-style icon SVGs are fine; only bare decorative `<circle>`
-elements fail.)
 
 ## Common mistakes
 

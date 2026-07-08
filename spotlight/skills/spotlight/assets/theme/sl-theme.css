@@ -15,30 +15,6 @@
 @import url('https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Inter:wght@400;500;600;700&display=swap');
 
 /* ---------------------------------------------------------------------------
-   OFFLINE / AIR-GAPPED FONTS (optional)
-   The @import above needs network access. For a fully self-contained render:
-     1. Download the two variable .woff2 files into assets/fonts/ using the
-        exact steps + filenames in assets/fonts/README.md
-        (BricolageGrotesque-Variable.woff2, Inter-Variable.woff2).
-     2. Comment out the @import above and uncomment this block.
-
-@font-face {
-  font-family: 'Bricolage Grotesque';
-  font-style: normal;
-  font-weight: 400 800;
-  font-display: swap;
-  src: url('../fonts/BricolageGrotesque-Variable.woff2') format('woff2');
-}
-@font-face {
-  font-family: 'Inter';
-  font-style: normal;
-  font-weight: 400 700;
-  font-display: swap;
-  src: url('../fonts/Inter-Variable.woff2') format('woff2');
-}
-   --------------------------------------------------------------------------- */
-
-/* ---------------------------------------------------------------------------
    1. Design tokens (report / artifact UI)  — HSL triples, used via hsl(var())
    --------------------------------------------------------------------------- */
 :root {
