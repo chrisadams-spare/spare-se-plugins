@@ -1,6 +1,6 @@
 {
   "name": "encore",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "description": "End-to-end multi-modal ROI for transit prospects, combined into one PDF deliverable. Three calculation modules: (1) Demand Response with five levers (optimization, self-serve, AI Voice, commingling, open fleet); (2) Fixed Route with supervisor/dispatch capacity recovery framed as capacity returned, not headcount reduction, plus route-deviation automation; (3) EAM / fleet maintenance efficiency plus incumbent license retirement. Extras flow in as verbatim line items. start-roi is the single entry point (guided intake, CSV ingest, headline-numbers mode, render-only mode); tune-assumptions, se-analysis-report, build-deck, and build-what-we-learned handle tuning, sim-grounded reports, decks, and the qualitative onsite companion. Render-time guards: severity gate, number-consistency audit, NTD code lint, acronym auto-insertion, commitment-language detection. Renders through the canonical template (Spare purple palette, Poppins). No DS-tool auth required.",
   "author": {
     "name": "Oskar Dunklee (SE)",
