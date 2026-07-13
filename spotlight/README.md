@@ -1,13 +1,11 @@
 # spotlight
 
 Spare's brand system as a portable Claude skill. Generates Spare-branded
-**HTML and PDF** documents that look like a senior Spare designer built them — the
-5-color palette, Bricolage Grotesque + Inter type, the white-card / colored-icon-tile
-component system, and the light/dark rhythm. Bundles the design tokens and
-vector logo, and renders to PDF with no browser required, with **no Spare-platform
-connector**. Fonts load from Google Fonts when online; for offline/air-gapped
-renders, download the `.woff2` files per `assets/fonts/README.md` and switch the
-theme to its provided `@font-face` block.
+**HTML, PDF, and editable Google Docs** that look like a senior Spare designer built
+them — the 5-color palette, Bricolage Grotesque + Inter type, the white-card /
+colored-icon-tile component system, and the light/dark rhythm. Bundles the design
+tokens, fonts, and vector logo. The HTML/PDF path renders with no browser and no
+connector; the Google Docs path produces a native, editable Doc via a Google connector.
 
 ## Install
 
@@ -25,12 +23,14 @@ In Claude:
 Ask for any Spare-branded deliverable — "make a Spare-branded one-pager / ROI brief /
 proof point" — and the skill composes it against the bundled theme:
 
-| Output | Fidelity |
-|---|---|
-| HTML / PDF | Pixel-faithful — uses the bundled `sl-theme.css` |
+| Output | Fidelity | Needs |
+|---|---|---|
+| HTML / PDF | Pixel-faithful — uses the bundled `sl-theme.css` | nothing (standalone) |
+| Google Doc (editable) | On-brand interpretation — shaded boxes, brand colors/fonts | a Google connector |
 
-Scope: decks are made in **Gamma**, not here. Editable **Word (.docx)** is a planned
-addition; for now, polished deliverables go out as PDF.
+Use **HTML/PDF** for polished final deliverables, **Google Docs** when the customer needs
+to edit or collaborate. For a pixel-perfect doc in Drive, render HTML→PDF and upload the
+PDF. Scope: decks are made in **Gamma**; editable Word (.docx) is a possible future add.
 
 ## Reference it from other skills
 
@@ -48,9 +48,9 @@ skills/spotlight/
 ├── SKILL.md                      entry point + format routing
 ├── references/                   brand-guidelines · voice-and-tone · per-format recipes
 ├── assets/theme/                 sl-theme.css + color-tokens.json
-├── assets/fonts/                 download steps for offline fonts (Google Fonts by default)
+├── assets/fonts/                 Bricolage Grotesque + Inter (online by default)
 ├── assets/logos/                 Spare wordmark (vector svg + white) + SOURCES.md
-├── assets/templates/             one-pager.html, dark/feature HTML-slide starters
+├── assets/templates/             one-pager.html, dark/feature HTML-slides, gdoc-report.html
 └── scripts/                      html_to_pdf.py · brand_lint.py
 ```
 
@@ -78,9 +78,12 @@ headings correctly; size each report "page" to fit one sheet.
 
 ## Status
 
-- **This release:** HTML/PDF — theme, references, templates, render + lint scripts. ✅
-- **Future:** an editable Word (.docx) recipe + starter, if demand warrants. Decks
-  stay in Gamma; PowerPoint generation is intentionally out of scope.
+- **v0.1 — HTML/PDF:** theme, references, templates, render + lint scripts. ✅
+- **v0.2 — Google Docs:** `gdocs-recipe.md` + `gdoc-report.html` starter, via the
+  HTML→Drive-convert method (native, editable, on-brand). ✅
+- **Future:** a Google Docs API build (0pt borders, auto font-loading, widow/orphan +
+  keep-with-next page flow) for tighter fidelity; possibly an editable Word (.docx)
+  recipe. Decks stay in Gamma; PowerPoint generation is intentionally out of scope.
 
 ## Provenance
 
